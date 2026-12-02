@@ -1,0 +1,236 @@
+@prefix : <https://example.org/shop#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@base <https://example.org/shop> .
+
+<https://example.org/shop> rdf:type owl:Ontology ;
+                            dct:title "Shop ontology"@en ;
+                            dct:description """An example ontology about a small online shop.
+It is written in the layout that OWL editors produce: one block per term,
+grouped in sections, with a comment line above each block."""@en ;
+                            owl:versionInfo "1.2" .
+
+#################################################################
+#    Annotation properties
+#################################################################
+
+###  http://purl.org/dc/terms/description
+dct:description rdf:type owl:AnnotationProperty .
+
+
+###  http://www.w3.org/2004/02/skos/core#definition
+skos:definition rdf:type owl:AnnotationProperty .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+###  https://example.org/shop#contains
+:contains rdf:type owl:ObjectProperty ;
+          owl:inverseOf :partOfOrder ;
+          rdfs:domain :Order ;
+          rdfs:range :OrderLine ;
+          rdfs:label "contains"@en .
+
+
+###  https://example.org/shop#partOfOrder
+:partOfOrder rdf:type owl:ObjectProperty ,
+                      owl:FunctionalProperty ;
+             rdfs:domain :OrderLine ;
+             rdfs:range :Order ;
+             rdfs:label "part of order"@en .
+
+
+###  https://example.org/shop#placedBy
+:placedBy rdf:type owl:ObjectProperty ;
+          rdfs:domain :Order ;
+          rdfs:range :Customer ;
+          rdfs:label "placed by"@en ,
+                     "bestellt von"@de .
+
+
+###  https://example.org/shop#refersTo
+:refersTo rdf:type owl:ObjectProperty ;
+          rdfs:domain :OrderLine ;
+          rdfs:range :Product ;
+          rdfs:label "refers to"@en .
+
+
+###  https://example.org/shop#relatedTo
+:relatedTo rdf:type owl:ObjectProperty ,
+                    owl:SymmetricProperty ;
+           rdfs:domain :Product ;
+           rdfs:range :Product .
+
+
+#################################################################
+#    Data properties
+#################################################################
+
+###  https://example.org/shop#orderDate
+:orderDate rdf:type owl:DatatypeProperty ;
+           rdfs:domain :Order ;
+           rdfs:range xsd:date ;
+           rdfs:label "order date"@en .
+
+
+###  https://example.org/shop#price
+:price rdf:type owl:DatatypeProperty ,
+                owl:FunctionalProperty ;
+       rdfs:domain :Product ;
+       rdfs:range xsd:decimal ;
+       rdfs:label "price"@en ;
+       skos:definition "What one unit costs, before tax; a \"list price\", not what was paid."@en .
+
+
+###  https://example.org/shop#quantity
+:quantity rdf:type owl:DatatypeProperty ;
+          rdfs:domain :OrderLine ;
+          rdfs:range xsd:integer ;
+          rdfs:label "quantity"@en .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+###  https://example.org/shop#Customer
+:Customer rdf:type owl:Class ;
+          rdfs:subClassOf :Party ;
+          owl:disjointWith :Supplier .
+
+
+###  https://example.org/shop#DigitalProduct
+:DigitalProduct rdf:type owl:Class ;
+                rdfs:subClassOf :Product ;
+                owl:disjointWith :PhysicalProduct .
+
+
+###  https://example.org/shop#Order
+:Order rdf:type owl:Class ;
+       rdfs:subClassOf :Document ,
+                       [ rdf:type owl:Restriction ;
+                         owl:onProperty :contains ;
+                         owl:someValuesFrom :OrderLine
+                       ] ,
+                       [ rdf:type owl:Restriction ;
+                         owl:onProperty :placedBy ;
+                         owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ;
+                         owl:onClass :Customer
+                       ] .
+
+
+###  https://example.org/shop#OrderLine
+:OrderLine rdf:type owl:Class ;
+           rdfs:subClassOf [ rdf:type owl:Restriction ;
+                             owl:onProperty :refersTo ;
+                             owl:someValuesFrom :Product
+                           ] .
+
+
+###  https://example.org/shop#Document
+:Document rdf:type owl:Class .
+
+
+###  https://example.org/shop#Party
+:Party rdf:type owl:Class ;
+       owl:equivalentClass [ rdf:type owl:Class ;
+                             owl:unionOf ( :Customer
+                                           :Supplier
+                                         )
+                           ] .
+
+
+###  https://example.org/shop#PhysicalProduct
+:PhysicalProduct rdf:type owl:Class ;
+                 rdfs:subClassOf :Product .
+
+
+###  https://example.org/shop#Product
+:Product rdf:type owl:Class .
+
+
+###  https://example.org/shop#Supplier
+:Supplier rdf:type owl:Class ;
+          rdfs:subClassOf :Party .
+
+
+#################################################################
+#    Individuals
+#################################################################
+
+###  https://example.org/shop#Order
+:Order rdf:type owl:NamedIndividual .
+
+
+###  https://example.org/shop#anna
+:anna rdf:type owl:NamedIndividual ,
+               :Customer ;
+      rdfs:label "Anna" .
+
+
+###  https://example.org/shop#lamp
+:lamp rdf:type owl:NamedIndividual ,
+               :PhysicalProduct ;
+      :price 39.90 ;
+      :relatedTo :bulb ;
+      rdfs:label "Desk lamp"@en ,
+                 "Schreibtischlampe"@de .
+
+
+###  https://example.org/shop#bulb
+:bulb rdf:type owl:NamedIndividual ,
+               :PhysicalProduct ;
+      :price "4.50"^^xsd:decimal ;
+      :relatedTo :lamp ;
+      rdfs:label "Light bulb"@en .
+
+
+###  https://example.org/shop#order1
+:order1 rdf:type owl:NamedIndividual ,
+                 :Order ;
+        :contains :line1 ;
+        :placedBy :anna ;
+        :orderDate "2026-03-01"^^xsd:date .
+
+
+###  https://example.org/shop#line1
+:line1 rdf:type owl:NamedIndividual ,
+                :OrderLine ;
+       :partOfOrder :order1 ;
+       :refersTo :lamp ;
+       :quantity 2 .
+
+
+#################################################################
+#    Annotations
+#################################################################
+
+:Customer rdfs:label "Customer"@en ;
+          skos:definition "A party that places orders."@en .
+
+
+:Order rdfs:label "Order"@en ;
+       skos:definition "A request by one customer to buy one or more products."@en ;
+       rdfs:comment "Orders are never deleted; a cancelled order keeps its number." .
+
+
+:OrderLine rdfs:label "Order line"@en .
+
+
+:Product rdfs:label "Product"@en ;
+         skos:definition "Something the shop sells."@en ;
+         skos:altLabel "Article"@en ,
+                       "Item"@en .
+
+
+:Supplier rdfs:label "Supplier"@en .
+
+
+###  Generated by an example, not by a tool

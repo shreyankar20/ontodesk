@@ -1,0 +1,14 @@
+.git/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+uploads/
+state/
+workspace/
+README.md
+Dockerfile
+docker-compose.yml
+.dockerignore
+export/
+.env

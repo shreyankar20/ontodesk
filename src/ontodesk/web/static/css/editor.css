@@ -1,0 +1,223 @@
+/* Editing UI for the OntoDesk. Uses the page's design tokens. */
+.editbar{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap}
+.editbar .state{display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border:1px solid var(--line); border-radius:999px; font-size:12px; font-weight:600; color:var(--muted); background:var(--surface-2); white-space:nowrap}
+.editbar .state::before{content:""; width:7px; height:7px; border-radius:50%; background:var(--muted)}
+.editbar .state.on{color:var(--ink)} .editbar .state.on::before{background:var(--good)}
+.editbar .state.warn{color:var(--warn); border-color:color-mix(in srgb, var(--warn) 45%, transparent)} .editbar .state.warn::before{background:var(--warn)}
+.editbar .btn.dirty{border-color:var(--warn); color:var(--warn); font-weight:700}
+.editbar .btn.armed{background:var(--danger); border-color:var(--danger); color:#fff}
+
+.lit-actions{display:inline-flex; gap:2px; margin-left:8px; vertical-align:middle; opacity:.8; transition:opacity .12s}
+.lit:hover .lit-actions, .d-def:hover .lit-actions, .lit-actions:focus-within{opacity:1}
+.lit-actions button{border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:5px; padding:0 6px; font:600 11px/18px var(--font-ui); cursor:pointer}
+.lit-actions button:hover{color:var(--ink); border-color:var(--accent)}
+.lit-actions button.rm:hover{color:var(--danger); border-color:var(--danger)}
+.d-edit{margin-top:14px; display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.d-edit .why{font-size:12.5px; color:var(--muted)}
+
+dialog.ontodesk{border:1px solid var(--line); border-radius:12px; padding:0; background:var(--surface); color:var(--ink); width:min(560px, calc(100vw - 32px)); max-height:calc(100vh - 48px); box-shadow:0 18px 50px rgba(0,0,0,.28)}
+dialog.ontodesk::backdrop{background:rgba(10,14,22,.45)}
+dialog.ontodesk form, dialog.ontodesk .body{display:flex; flex-direction:column; gap:12px; padding:18px 20px}
+dialog.ontodesk h2{margin:0; font-size:16px}
+dialog.ontodesk .sub{margin:-6px 0 0; font-size:12.5px; color:var(--muted); word-break:break-all; font-family:var(--font-mono)}
+dialog.ontodesk label{display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--muted)}
+dialog.ontodesk input, dialog.ontodesk select, dialog.ontodesk textarea{font:14px var(--font-ui); color:var(--ink); background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:7px 9px; min-width:0}
+dialog.ontodesk textarea{min-height:110px; resize:vertical; line-height:1.5}
+dialog.ontodesk input:focus, dialog.ontodesk select:focus, dialog.ontodesk textarea:focus{outline:2px solid var(--accent); outline-offset:-1px}
+dialog.ontodesk .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+dialog.ontodesk .err{color:var(--danger); font-size:13px; min-height:18px}
+dialog.ontodesk .foot{display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap}
+dialog.ontodesk .foot .left{margin-right:auto}
+.chg-list{display:flex; flex-direction:column; gap:8px; max-height:46vh; overflow:auto}
+.chg{border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:8px; padding:8px 10px; font-size:13px; background:var(--surface-2)}
+.chg.add{border-left-color:var(--good)} .chg.remove{border-left-color:var(--danger)} .chg.lost{border-left-color:var(--warn)}
+.chg .t{font-family:var(--font-mono); font-size:12px; color:var(--muted); word-break:break-all}
+.chg .v{white-space:pre-wrap; word-break:break-word}
+.chg .old{text-decoration:line-through; color:var(--muted)}
+.chg .reason{margin-top:4px; color:var(--warn); font-size:12.5px}
+.chg-note{font-size:13px; color:var(--muted); margin:0}
+@media (max-width:560px){ dialog.ontodesk .row{grid-template-columns:1fr} }
+
+/* relations editor */
+.rel-edit{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+.rel-row{display:grid; grid-template-columns:minmax(110px, 34%) 1fr; gap:10px; padding:7px 10px; border-top:1px solid var(--line)}
+.rel-row:first-child{border-top:0}
+.rel-pred{font-family:var(--font-mono); font-size:12px; color:var(--muted); word-break:break-word}
+.rel-objs{display:flex; flex-direction:column; gap:4px; min-width:0}
+.rel-item{display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0}
+.rel-item code{font-family:var(--font-mono); font-size:12.5px; word-break:break-all}
+.rel-item code.expr{color:var(--muted)}
+.rel-item .lb, .pick .lb{color:var(--muted); font-size:12.5px}
+.rel-item .lit-actions{margin-left:auto}
+.rel-item .why, .rel-edit + .why{font-size:12px; color:var(--muted)}
+.rel-chars{display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap; margin-top:10px; font-size:13px}
+.rel-chars label{display:inline-flex; align-items:center; gap:4px; cursor:pointer}
+.rel-quick{display:flex; gap:6px; flex-wrap:wrap; margin-top:10px}
+.rel-quick .btn{padding:4px 9px; font-size:12.5px}
+.pick-list{display:flex; flex-direction:column; max-height:230px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface-2)}
+.pick{display:flex; align-items:baseline; gap:8px; padding:6px 10px; border:0; border-top:1px solid var(--line); background:none; color:var(--ink); text-align:left; cursor:pointer; font:13px var(--font-ui)}
+.pick:first-child{border-top:0}
+.pick:hover, .pick:focus-visible{background:color-mix(in srgb, var(--accent) 12%, transparent); outline:none}
+.pick.on{background:color-mix(in srgb, var(--accent) 22%, transparent)}
+.pick code{font-family:var(--font-mono); font-size:12.5px; word-break:break-all}
+.pick .kd{margin-left:auto; font-size:11px; color:var(--muted); white-space:nowrap}
+.pick-none{padding:10px; font-size:13px; color:var(--muted)}
+.pick-chosen{font-size:13px; min-height:18px}
+.pick-chosen code{font-family:var(--font-mono)}
+
+/* versions */
+.ver-list{display:flex; flex-direction:column; gap:8px}
+.ver{border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:var(--surface-2); font-size:13px}
+.ver.cur{border-color:color-mix(in srgb, var(--accent) 55%, var(--line))}
+.ver-h{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.ver-when{color:var(--muted); font-size:12px}
+.ver-why{color:var(--muted); font-size:12.5px; margin-top:2px}
+.ver-chip{display:inline-block; padding:0 7px; border:1px solid var(--line); border-radius:999px; font-size:11px; font-weight:600; color:var(--muted)}
+.ver-chip.on{color:var(--ink); border-color:var(--accent)}
+.ver-chip.chg{color:var(--warn); border-color:color-mix(in srgb, var(--warn) 45%, transparent)}
+.ver-chip.gone{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 45%, transparent)}
+.ver-lines{margin-top:6px; display:flex; flex-direction:column; gap:2px}
+.ver-line{display:flex; gap:6px; align-items:baseline; flex-wrap:wrap; word-break:break-word; padding:1px 6px; border-radius:5px}
+.ver-line .sg{font-family:var(--font-mono); font-weight:700; width:10px; flex:none}
+.ver-line.add{background:color-mix(in srgb, var(--good) 12%, transparent)} .ver-line.add .sg{color:var(--good)}
+.ver-line.rem{background:color-mix(in srgb, var(--danger) 10%, transparent)} .ver-line.rem .sg{color:var(--danger)}
+.ver-line code{font-family:var(--font-mono); font-size:12px}
+.ver-line .tag{font-size:11px; color:var(--muted)}
+.ver-blank{color:var(--muted); font-style:italic}
+.ver-act{margin-top:8px}
+.ver-act .btn{padding:3px 9px; font-size:12.5px}
+.ver-act .btn.armed{background:var(--danger); border-color:var(--danger); color:#fff}
+.ver-foot{margin-top:8px; font-size:12px}
+.ver-now{margin:0 0 8px; font-size:13px; font-weight:600}
+dialog.ontodesk.wide{width:min(720px, calc(100vw - 32px))}
+.ver-sec{margin:6px 0 0; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:700}
+.ver-lines.scroll{max-height:24vh; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:6px; background:var(--surface-2)}
+.ver-act{display:flex; gap:6px; flex-wrap:wrap}
+.ver-warn{margin:0; padding:8px 10px 8px 26px; border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius:8px; color:var(--warn); font-size:13px; display:flex; flex-direction:column; gap:4px}
+.ver-confirm{border:1px solid color-mix(in srgb, var(--danger) 50%, transparent); border-left:3px solid var(--danger); border-radius:8px; padding:10px 12px; font-size:13px; display:flex; flex-direction:column; gap:6px; background:color-mix(in srgb, var(--danger) 6%, transparent)}
+.ver-confirm[hidden]{display:none}
+.ver-confirm p{margin:0}
+.x-target{margin:0; font-size:13px} .x-target code{font-family:var(--font-mono); font-size:12.5px; word-break:break-all}
+.x-diff{margin:0; padding-left:20px; font-size:13px; display:flex; flex-direction:column; gap:4px; word-break:break-word}
+.x-pane{display:flex; flex-direction:column; gap:10px}
+dialog.ontodesk a.btn{text-decoration:none}
+
+/* side-by-side comparison, in the manner of a code diff */
+.df-grid{display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:8px; overflow:auto; max-height:46vh; background:var(--surface-2); font-family:var(--font-mono); font-size:12.5px; line-height:1.55}
+.df-head{position:sticky; top:0; z-index:1; padding:5px 10px; font:700 11px var(--font-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); background:var(--surface); border-bottom:1px solid var(--line)}
+.df-head + .df-head, .df-cell:nth-child(even){border-left:1px solid var(--line)}
+.df-cell{display:grid; grid-template-columns:2.6em 1.1em minmax(0,1fr); min-height:1.55em}
+.df-n{text-align:right; padding-right:8px; color:var(--muted); opacity:.7; user-select:none}
+.df-s{font-weight:700; user-select:none}
+.df-t{white-space:pre-wrap; word-break:break-word; padding-right:8px}
+.df-cell.rem{background:color-mix(in srgb, var(--danger) 20%, transparent)} .df-cell.rem .df-s{color:var(--danger)}
+.df-cell.add{background:color-mix(in srgb, var(--good) 20%, transparent)} .df-cell.add .df-s{color:var(--good)}
+.df-cell.gap{background:repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 14%, transparent) 6px 7px)}
+.df-badge{display:inline-block; padding:0 6px; border-radius:5px; font:700 12px var(--font-mono)}
+.df-badge.rem{background:color-mix(in srgb, var(--danger) 20%, transparent); color:var(--danger)}
+.df-badge.add{background:color-mix(in srgb, var(--good) 20%, transparent); color:var(--good)}
+dialog.ontodesk.wide{width:min(980px, calc(100vw - 32px))}
+@media (max-width:700px){ .df-grid{grid-template-columns:1fr} .df-cell.gap{display:none} .df-head + .df-head, .df-cell:nth-child(even){border-left:0} }
+.x-terms{display:flex; flex-wrap:wrap; gap:4px; max-height:112px; overflow:auto; padding:6px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2)}
+.x-term{border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:6px; padding:1px 7px; font:12px var(--font-mono); cursor:pointer; white-space:nowrap}
+.x-term:hover{border-color:var(--accent)} .x-term.on{border-color:var(--accent); background:color-mix(in srgb, var(--accent) 18%, transparent)}
+.x-term .x-k{font-weight:700; margin-right:5px; color:var(--warn)} .x-term.onlyWorkspace .x-k{color:var(--good)} .x-term.onlyOntology .x-k{color:var(--danger)}
+.x-view{display:flex; flex-direction:column; gap:8px}
+.x-view .df-grid{max-height:34vh}
+.ver-confirm.mild{border-color:color-mix(in srgb, var(--accent) 50%, transparent); border-left-color:var(--accent); background:color-mix(in srgb, var(--accent) 6%, transparent)}
+
+/* what a change affects */
+.imp-group{display:flex; flex-direction:column; gap:4px; font-size:13px}
+.imp-list{margin:0; padding-left:20px; display:flex; flex-direction:column; gap:4px; word-break:break-word}
+.imp-list.bad li::marker{color:var(--danger)} .imp-list.note{color:var(--muted)}
+.imp-pick{display:flex; flex-direction:row !important; align-items:flex-start; gap:8px; font-weight:400 !important; color:var(--ink) !important; font-size:13px !important; cursor:pointer}
+.imp-pick input{min-height:0; margin-top:3px}
+.imp-open{border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px}
+
+/* Changes: every workspace file in one place */
+.hub-list{display:flex; flex-direction:column; gap:10px; max-height:62vh; overflow:auto; padding-right:2px}
+.hub-file{border:1px solid var(--line); border-radius:10px; background:var(--surface-2)}
+.hub-file.dirty{border-color:color-mix(in srgb, var(--warn) 50%, var(--line))}
+.hub-head{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 10px}
+.hub-name{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-family:var(--font-mono); font-size:13px; word-break:break-all}
+.hub-name .ftag{margin-left:0}
+.hub-acts{display:flex; gap:6px; flex-wrap:wrap}
+.hub-acts .btn{padding:3px 10px; font-size:12.5px}
+.hub-acts .btn.call{color:var(--warn); border-color:var(--warn); font-weight:700}
+.hub-acts .btn.armed{background:var(--danger); border-color:var(--danger); color:#fff}
+.hub-body{display:flex; flex-direction:column; gap:10px; padding:0 10px 10px}
+.hub-term{display:flex; flex-direction:column; gap:4px}
+.hub-term-h{font-size:12.5px} .hub-term-h code{font-family:var(--font-mono); font-weight:700}
+.hub-term .df-grid{max-height:30vh}
+.ver-chg{margin-top:6px; display:flex; flex-direction:column; gap:8px}
+.ver-chg-h{display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12.5px}
+.ver-chg-h .btn{padding:2px 9px; font-size:12px}
+.x-pane[hidden]{display:none}
+.sw.ring{background:none !important; border:3px solid; border-radius:50%; box-sizing:border-box}
+
+/* the Read-only switch */
+.editbar .state.ro{cursor:pointer; font:inherit; font-size:12px; font-weight:600}
+.editbar .state.ro:hover{border-color:var(--accent)}
+.editbar .state.ro::before{background:var(--good)}
+.editbar .state.ro.on{color:var(--warn); border-color:color-mix(in srgb, var(--warn) 55%, transparent)} .editbar .state.ro.on::before{background:var(--warn)}
+.editbar .state.ro.nudge{animation:ro-nudge .5s ease 2}
+@keyframes ro-nudge{0%,100%{transform:none} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)}}
+.editbar .state[hidden]{display:none}
+.hub-all{display:flex; justify-content:flex-end}
+
+/* relations of a term: one statement per card, read as a sentence */
+.rel-edit{display:flex; flex-direction:column; gap:6px; border:0; border-radius:0; overflow:visible}
+.rel-card{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2)}
+.rel-card:hover{border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
+.rel-text{display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 220px}
+.rel-say{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; font-size:13px}
+.rel-me{font-family:var(--font-mono); font-size:12px; color:var(--muted); word-break:break-all}
+.rel-verb{color:var(--muted); font-style:italic; white-space:nowrap}
+.rel-verb::after{content:" \2192"; font-style:normal; opacity:.7}
+button.rel-to{border:0; background:none; padding:0; cursor:pointer; color:var(--accent); font:600 12.5px var(--font-mono); text-align:left; word-break:break-all}
+button.rel-to:hover{text-decoration:underline}
+code.rel-to{font-family:var(--font-mono); font-size:12.5px; color:var(--muted)}
+.rel-sub{display:flex; gap:8px; flex-wrap:wrap; font-size:11.5px; color:var(--muted)}
+.rel-sub code{font-family:var(--font-mono)}
+.rel-acts{display:flex; gap:6px; flex:none}
+.rel-acts .btn{padding:2px 9px; font-size:12px}
+.rel-acts .btn.rm:hover{color:var(--danger); border-color:var(--danger)}
+.rel-add{margin-top:12px; display:flex; flex-direction:column; gap:6px}
+.rel-add-h{font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-weight:700}
+.rel-add .rel-quick{margin-top:0}
+
+/* suggestions under a text field */
+.combo{position:relative; display:flex; flex-direction:column}
+.combo-list{position:absolute; z-index:5; top:calc(100% + 4px); left:0; right:0; max-height:216px; overflow:auto; padding:4px; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.32)}
+.combo-opt{padding:6px 9px; border-radius:6px; font:13px var(--font-mono); font-weight:400; color:var(--ink); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.combo-opt:hover, .combo-opt.on{background:color-mix(in srgb, var(--accent) 18%, transparent)}
+dialog.ontodesk:has(.combo-list:not([hidden])){overflow:visible}
+
+/* new term, rename, delete */
+.new-iri-row{font-size:12px; color:var(--muted); min-height:18px}
+.new-iri{font-family:var(--font-mono); color:var(--ink); word-break:break-all}
+.rn-plan{font-size:13px; display:flex; flex-direction:column; gap:6px}
+.rn-plan code{font-family:var(--font-mono)}
+.rn-plan li.warn{color:var(--warn)}
+.icon-btn.danger:hover{color:var(--danger); border-color:var(--danger)}
+
+/* edit actions on a relation chip: a faint hint, the buttons on hover or keyboard focus */
+.rchip.can-edit .chip{padding-right:20px}
+.rchip-hint{position:absolute; right:7px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--muted); pointer-events:none}
+.rchip-acts{display:none; gap:3px; margin-left:4px; flex:none}
+.rchip:hover .rchip-acts, .rchip:focus-within .rchip-acts{display:inline-flex}
+.rchip:hover .rchip-hint, .rchip:focus-within .rchip-hint{display:none}
+.rchip-acts button{border:1px solid var(--line); background:var(--surface-2); color:var(--ink); border-radius:999px; padding:0 7px; font-size:11px; line-height:18px; cursor:pointer}
+.rchip-acts button:hover{border-color:var(--accent)}
+.rchip-acts button.rm:hover{border-color:var(--danger); color:var(--danger)}
+
+/* the app's own file dialog, and where a file came from */
+.pp-where{display:flex; gap:6px}
+.pp-where input{flex:1; font-family:var(--font-mono); font-size:12.5px}
+.pp-list{display:flex; flex-direction:column; height:300px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); padding:4px}
+.pp-row{display:flex; align-items:center; justify-content:space-between; gap:10px; border:0; background:none; color:var(--ink); text-align:left; padding:6px 9px; border-radius:6px; cursor:pointer; font:13px var(--font-ui)}
+.pp-row:hover, .pp-row:focus-visible{background:color-mix(in srgb, var(--accent) 16%, transparent); outline:none}
+.pp-row.file .n{font-family:var(--font-mono); font-size:12.5px}
+.pp-row.dir .n{font-weight:600}
+.pp-row .r{font-size:11.5px; color:var(--muted); flex:none}
+.ftag.from{max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; font-family:var(--font-mono)}
