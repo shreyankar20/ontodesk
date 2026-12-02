@@ -937,7 +937,7 @@ function start() {
         // left: the side that would be changed, as it is now; right: what it becomes
         const d = exporting ? R.diffGrid(one.display, one.ontology, one.workspace, 'Actual file now', 'After export')
           : R.diffGrid(one.display, one.workspace, one.ontology, 'Workspace now', 'After update');
-        view.replaceChildren(h('div', { class: 'hub-term-h' }, h('code', {}, one.display), ' ', R.diffBadges(d.removed, d.added)), d.grid);
+        view.replaceChildren(h('div', { class: 'hub-term-h' }, h('span', {}, h('code', {}, one.display), ' ', R.diffBadges(d.removed, d.added))), d.grid);
       } catch (err) { view.replaceChildren(h('p', { class: 'chg-note' }, err.message)); }
     };
     // seen from the side that gets changed: + comes in, − goes away
