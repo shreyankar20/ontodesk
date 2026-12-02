@@ -1,0 +1,134 @@
+@prefix : <https://example.org/library#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/library> rdf:type owl:Ontology ;
+    rdfs:label "Library ontology"@en ;
+    rdfs:comment "A small example ontology about a public library."@en .
+
+:Publication rdf:type owl:Class ;
+    rdfs:label "Publication"@en ;
+    skos:definition "Anything the library lends or lets people read."@en .
+
+:Book rdf:type owl:Class ;
+    rdfs:subClassOf :Publication ;
+    rdfs:label "Book"@en ;
+    skos:definition "A bound publication with one or more authors."@en .
+
+:Magazine rdf:type owl:Class ;
+    rdfs:subClassOf :Publication ;
+    rdfs:label "Magazine"@en ;
+    skos:definition "A publication that appears in regular issues."@en .
+
+:AudioBook rdf:type owl:Class ;
+    rdfs:subClassOf :Book ;
+    rdfs:label "Audio book"@en .
+
+:Person rdf:type owl:Class ;
+    rdfs:label "Person"@en ;
+    skos:definition "A human being known to the library."@en .
+
+:Author rdf:type owl:Class ;
+    rdfs:subClassOf :Person ;
+    rdfs:label "Author"@en ;
+    skos:definition "A person who wrote at least one publication."@en .
+
+:Member rdf:type owl:Class ;
+    rdfs:subClassOf :Person ;
+    rdfs:label "Member"@en ;
+    skos:definition "A person with a library card."@en .
+
+:Loan rdf:type owl:Class ;
+    rdfs:label "Loan"@en ;
+    skos:definition "One publication lent to one member for a period."@en .
+
+:Branch rdf:type owl:Class ;
+    rdfs:label "Branch"@en ;
+    skos:definition "A library building where publications are kept."@en .
+
+:Genre rdf:type owl:Class ;
+    rdfs:label "Genre"@en .
+
+:writtenBy rdf:type owl:ObjectProperty ;
+    rdfs:domain :Book ;
+    rdfs:range :Author ;
+    owl:inverseOf :wrote ;
+    rdfs:label "written by"@en .
+
+:wrote rdf:type owl:ObjectProperty ;
+    rdfs:domain :Author ;
+    rdfs:range :Book ;
+    rdfs:label "wrote"@en .
+
+:hasGenre rdf:type owl:ObjectProperty ;
+    rdfs:domain :Publication ;
+    rdfs:range :Genre ;
+    rdfs:label "has genre"@en .
+
+:keptAt rdf:type owl:ObjectProperty ;
+    rdfs:domain :Publication ;
+    rdfs:range :Branch ;
+    rdfs:label "kept at"@en .
+
+:loanOf rdf:type owl:ObjectProperty ;
+    rdfs:domain :Loan ;
+    rdfs:range :Publication ;
+    rdfs:label "loan of"@en .
+
+:borrowedBy rdf:type owl:ObjectProperty ;
+    rdfs:domain :Loan ;
+    rdfs:range :Member ;
+    rdfs:label "borrowed by"@en .
+
+:title rdf:type owl:DatatypeProperty ;
+    rdfs:domain :Publication ;
+    rdfs:range xsd:string ;
+    rdfs:label "title"@en .
+
+:isbn rdf:type owl:DatatypeProperty ;
+    rdfs:domain :Book ;
+    rdfs:range xsd:string ;
+    rdfs:label "ISBN"@en .
+
+:dueDate rdf:type owl:DatatypeProperty ;
+    rdfs:domain :Loan ;
+    rdfs:range xsd:date ;
+    rdfs:label "due date"@en .
+
+:Fiction rdf:type owl:NamedIndividual , :Genre ;
+    rdfs:label "Fiction"@en .
+
+:Science rdf:type owl:NamedIndividual , :Genre ;
+    rdfs:label "Science"@en .
+
+:CentralBranch rdf:type owl:NamedIndividual , :Branch ;
+    rdfs:label "Central branch"@en .
+
+:AdaWriter rdf:type owl:NamedIndividual , :Author ;
+    rdfs:label "Ada Writer"@en ;
+    :wrote :TheLongRiver .
+
+:TheLongRiver rdf:type owl:NamedIndividual , :Book ;
+    rdfs:label "The Long River"@en ;
+    :title "The Long River" ;
+    :isbn "978-0-00-000000-2" ;
+    :writtenBy :AdaWriter ;
+    :hasGenre :Fiction ;
+    :keptAt :CentralBranch .
+
+:StarsExplained rdf:type owl:NamedIndividual , :Book ;
+    rdfs:label "Stars Explained"@en ;
+    :title "Stars Explained" ;
+    :hasGenre :Science ;
+    :keptAt :CentralBranch .
+
+:SamReader rdf:type owl:NamedIndividual , :Member ;
+    rdfs:label "Sam Reader"@en .
+
+:Loan001 rdf:type owl:NamedIndividual , :Loan ;
+    :loanOf :TheLongRiver ;
+    :borrowedBy :SamReader ;
+    :dueDate "2026-01-15"^^xsd:date .
