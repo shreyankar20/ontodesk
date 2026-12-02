@@ -45,22 +45,31 @@ NODES = nvmod.NodeLog(None)                             # versions of single ter
 EXPORT_ROOT: Path | None = None
 EXPORT_LABEL = ""
 LOCAL_FILES = False                                     # may files be opened by their path on this machine
+HOME: Path | None = None                                # the folder the app was started with: the first workspace; others live inside it
+SETTINGS: dict = {}                                     # what `configure` was given, to open another workspace the same way
 version_cache: "OrderedDict[tuple, dict]" = OrderedDict()   # (file id, version, rev) -> parsed statements, by subject and object
 DRAFTS = wsmod.DraftStore(os.environ.get("ONTODESK_STATE_DIR") or Path.home() / ".local" / "state" / "ontodesk")
 
 
 def configure(workspace: str | None = None, protect: list[str] | None = None, state_dir: str | None = None,
-              export_dir: str | None = None, export_label: str | None = None, local_files: bool = False) -> None:
+              export_dir: str | None = None, export_label: str | None = None, local_files: bool = False,
+              home: bool = True) -> None:
     """Point the app at a workspace folder (a Git checkout of .ttl files). Uploads keep working.
 
     `local_files`: the app may open files by their path on this machine and write back to them on Export.
-    Only for a server that runs on the user's own computer (the desktop app, or started by hand)."""
-    global WORKSPACE, DRAFTS, VERSIONS, NODES, EXPORT_ROOT, EXPORT_LABEL, LOCAL_FILES
+    Only for a server that runs on the user's own computer (the desktop app, or started by hand).
+
+    `home`: this folder is where the app starts; False when switching to another of its workspaces."""
+    global WORKSPACE, DRAFTS, VERSIONS, NODES, EXPORT_ROOT, EXPORT_LABEL, LOCAL_FILES, HOME, SETTINGS
     with lock:
         LOCAL_FILES = bool(local_files)
         EXPORT_ROOT = Path(export_dir).resolve() if export_dir and Path(export_dir).is_dir() else None
         EXPORT_LABEL = export_label or (str(EXPORT_ROOT) if EXPORT_ROOT else "")
         WORKSPACE = wsmod.Workspace(workspace, protect)
+        if home:
+            HOME = WORKSPACE.root
+            SETTINGS = {"protect": list(protect or []), "state_dir": state_dir, "export_dir": export_dir,
+                        "export_label": export_label, "local_files": local_files}
         VERSIONS = wsmod.VersionStore(WORKSPACE.root)
         NODES = nvmod.NodeLog(WORKSPACE.root)
         version_cache.clear()

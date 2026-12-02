@@ -166,11 +166,16 @@ function start() {
       h('ul', { class: 'imp-list bad' }, imp.breaks.map(b => h('li', {}, b.text)))));
     if (imp.followUps.length) out.push(h('div', { class: 'imp-group' }, h('strong', {}, 'Usually changed together with it'),
       h('ul', { class: 'imp-list' }, imp.followUps.map(f => {
-        if (!f.ops || !picked) return h('li', {}, f.text);
+        // "<why>: add <statement>." reads better as: what would be done, the statement on a line of its own, then why
+        const m = /^(.*): (add|remove) (.+?)\.( .*)?$/s.exec(f.text || '');
+        const body = m ? h('span', { class: 'imp-what' },
+          h('span', { class: 'imp-do' }, m[2] === 'add' ? 'Also add' : 'Also remove'), h('code', {}, m[3]),
+          h('span', { class: 'imp-why' }, m[1] + '.' + (m[4] || ''))) : h('span', {}, f.text);
+        if (!f.ops || !picked) return h('li', {}, body);
         const cb = h('input', { type: 'checkbox' });
         cb.checked = true; picked.add(f);
         cb.addEventListener('change', () => { if (cb.checked) picked.add(f); else picked.delete(f); });
-        return h('li', {}, h('label', { class: 'imp-pick' }, cb, h('span', {}, f.text)));
+        return h('li', { class: 'choice' }, h('label', { class: 'imp-pick' }, cb, body));
       }))));
     if (imp.notes.length) out.push(h('div', { class: 'imp-group' }, h('strong', {}, 'Also worth knowing'),
       h('ul', { class: 'imp-list note' }, imp.notes.map(n => h('li', {}, n.text)))));
@@ -266,6 +271,10 @@ function start() {
   function combo(input, options) {
     const list = h('div', { class: 'combo-list', role: 'listbox', hidden: true });
     const box = h('div', { class: 'combo' }, input, list);
+    // The field sits inside a <label>: a click anywhere in the label is passed on to the field, which opened the
+    // list again right after a choice was made. And pressing on the list's scrollbar must not take the focus away.
+    list.addEventListener('click', e => e.preventDefault());
+    list.addEventListener('mousedown', e => e.preventDefault());
     let shown = [], active = -1;
     const close = () => { list.hidden = true; active = -1; };
     const choose = v => { input.value = v; close(); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -469,12 +478,13 @@ function start() {
   const rPred = h('input', { type: 'text', autocomplete: 'off', placeholder: 'e.g. rdfs:seeAlso or one of your properties' });
   let relNames = [];
   const rPredRow = h('label', {}, 'Relation', combo(rPred, () => relNames));
+  const rCreate = h('div', { class: 'rel-create', hidden: true });       // offered when the typed relation does not exist yet
   const rSearch = h('input', { type: 'text', autocomplete: 'off', placeholder: 'Type to search by name or label' });
   const rResults = h('div', { class: 'pick-list', role: 'listbox' });
   const rPicked = h('div', { class: 'pick-chosen' });
   const rErr = h('div', { class: 'err', role: 'alert' });
   const rApply = h('button', { class: 'btn primary', type: 'submit' }, 'Apply');
-  const relForm = h('form', { method: 'dialog' }, rTitle, rSub, rPredRow,
+  const relForm = h('form', { method: 'dialog' }, rTitle, rSub, rPredRow, rCreate,
     h('label', {}, 'Points to', rSearch), rResults, rPicked, rErr,
     h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => relDlg.close() }, 'Cancel'), rApply));
   const relDlg = h('dialog', { class: 'ontodesk' }, relForm);
@@ -482,19 +492,47 @@ function start() {
   let rel = null;   // { subject, p (fixed or null), old (address or null), kind, picked }
 
   const KIND_WORD = { class: 'class', property: 'property', individual: 'individual', ontology: 'ontology' };
-  function candidates(kind, query) {
+  const PICK_SHOWN = 40;
+  // The classes a relation says it points to (rdfs:range), with their subclasses. null: it does not say.
+  const rangeCache = new Map();
+  function rangeOf(p) {
+    const S = R.state();
+    if (!p || !S) return null;
+    if (rangeCache.get('state') !== S) { rangeCache.clear(); rangeCache.set('state', S); }
+    if (rangeCache.has(p)) return rangeCache.get(p);
+    const top = S.edges.filter(e => e.from === p && e.pred === P.range && (S.nodes.get(e.to) || {}).kind === 'class').map(e => e.to);
+    let found = null;
+    if (top.length) {
+      const all = new Set(top);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const e of S.edges) if (e.pred === P.subClassOf && all.has(e.to) && !all.has(e.from)) { all.add(e.from); grew = true; }
+      }
+      const members = [...S.nodes.values()].filter(n => n.kind !== 'blank' && (n.types || []).some(t => all.has(t))).length;
+      if (members) found = { top, all, members };          // a class without members narrows nothing
+    }
+    rangeCache.set(p, found);
+    return found;
+  }
+  function candidates(kind, query, fit) {
     const S = R.state(), ql = query.trim().toLowerCase();
-    const want = n => (kind === 'class' || kind === 'range' || kind === 'type' ? n.kind === 'class' : kind === 'property' ? n.kind === 'property' : n.kind !== 'blank');
+    const kindOk = n => (kind === 'class' || kind === 'range' || kind === 'type' ? n.kind === 'class' : kind === 'property' ? n.kind === 'property' : n.kind !== 'blank');
+    // `fit`: only members of the classes the relation points to
+    const want = n => kindOk(n) && (!fit || (n.types || []).some(t => fit.all.has(t)));
     const hits = [];
     for (const n of S.nodes.values()) {
       if (!want(n) || n.id === rel.subject || n.id.startsWith('_:')) continue;
       const name = n.local.toLowerCase(), label = (n.label || '').toLowerCase();
-      if (!ql) { hits.push([2, n]); if (hits.length > 400) break; continue; }
+      if (!ql) { hits.push([2, n]); continue; }
       const rank = name.startsWith(ql) || label.startsWith(ql) ? 0 : (name.includes(ql) || label.includes(ql) || n.display.toLowerCase().includes(ql)) ? 1 : -1;
       if (rank >= 0) hits.push([rank, n]);
     }
     hits.sort((a, b) => a[0] - b[0] || a[1].local.localeCompare(b[1].local));
-    const out = hits.slice(0, 40).map(([, n]) => ({ iri: n.id, display: n.display, label: n.label, what: KIND_WORD[n.kind] || n.kind }));
+    // Either everything or nothing: without a search the list is only shown when it holds every choice. A cut-off
+    // list of some forty out of thousands looks complete and is not.
+    const cut = hits.length > PICK_SHOWN;
+    const out = (cut && !ql ? [] : hits.slice(0, PICK_SHOWN)).map(([, n]) => ({ iri: n.id, display: n.display, label: n.label, what: KIND_WORD[n.kind] || n.kind }));
+    out.total = hits.length;
     const extra = kind === 'range' ? XSD_TYPES : kind === 'type' ? OWL_TYPES : [];
     for (const x of extra) {
       const short = disp(x);
@@ -507,20 +545,56 @@ function start() {
     rPicked.replaceChildren(...(c ? [h('span', {}, 'Selected: '), h('code', {}, c.display), c.label ? h('span', {}, ' “' + c.label + '”') : null].filter(Boolean) : []));
     rErr.textContent = '';
   }
+  // the relation being added, and whether the list is narrowed to what it points to
+  const relPred = () => rel.p || toIri(rPred.value) || '';
+  const relFit = kind => (kind === 'any' && !rel.anyTarget ? rangeOf(relPred()) : null);
+  function renderCreate() {
+    const S = R.state(), v = rPred.value.trim(), vl = v.toLowerCase();
+    const iri = toIri(v);
+    // offered once what is typed can no longer become one of the listed relations
+    const unknown = !rel.p && v && !/\s/.test(v) && !(iri && S.nodes.has(iri)) && !relNames.some(n => n.toLowerCase().includes(vl));
+    rCreate.hidden = !unknown;
+    if (!unknown) return;
+    const local = (iri || v).replace(/^.*[#/:]/, '');
+    rCreate.replaceChildren(h('span', {}, 'There is no relation called ', h('code', {}, v), ' yet.'),
+      h('button', { class: 'btn', type: 'button', onclick: () => {
+        const subject = rel.subject;
+        relDlg.close();
+        openNew({ kind: 'objprop', name: local, ns: iri ? iri.slice(0, iri.length - local.length) : null,
+          // back to the term the relation was being added to, with the new relation filled in
+          then: async made => { if (R.state().nodes.has(subject)) await R.selectNode(subject, { keepTab: true }); openRel(subject, { p: made, title: 'Add a relation' }); } });
+      } }, `Create relation “${local}”…`));
+  }
   function renderResults() {
+    renderCreate();
     const kind = rel.p ? rel.kind : kindFor(toIri(rPred.value) || '');
-    const list = candidates(kind, rSearch.value);
-    rResults.replaceChildren(...(list.length
-      ? list.map(c => h('button', { type: 'button', class: 'pick' + (c.iri === rel.picked ? ' on' : ''), role: 'option',
-          onclick: () => { pick(c); rSearch.value = c.display; renderResults(); } },
-          h('code', {}, c.display), c.label ? h('span', { class: 'lb' }, c.label) : null, h('span', { class: 'kd' }, c.what)))
-      : [h('div', { class: 'pick-none' }, 'No match in this file. You can also type a full name such as prefix:Name or https://… to point at a term from elsewhere.')]));
+    const fit = relFit(kind);
+    const list = candidates(kind, rSearch.value, fit);
+    const typed = rSearch.value.trim();
+    const rows = list.map(c => h('button', { type: 'button', class: 'pick' + (c.iri === rel.picked ? ' on' : ''), role: 'option',
+      onclick: () => { pick(c); rSearch.value = c.display; renderResults(); } },
+      h('code', {}, c.display), c.label ? h('span', { class: 'lb' }, c.label) : null, h('span', { class: 'kd' }, c.what)));
+    const note = text => h('div', { class: 'pick-none' }, text);
+    if (!typed && list.total > PICK_SHOWN) rows.unshift(note(`${list.total.toLocaleString()} terms can be chosen here. Type part of a name or label to find one.`));
+    else if (typed && list.total > PICK_SHOWN) rows.push(note(`The first ${PICK_SHOWN} of ${list.total.toLocaleString()} matches. Type more to narrow it down.`));
+    else if (!list.length) rows.push(note('No match in this file. You can also type a full name such as prefix:Name or https://… to point at a term from elsewhere.'));
+    // narrowed to what the relation points to: say so, and offer the way out
+    const range = kind === 'any' ? rangeOf(relPred()) : null;
+    if (range) {
+      const names = range.top.map(disp).join(', ');
+      const swap = h('button', { class: 'pick-swap', type: 'button', onclick: () => { rel.anyTarget = !rel.anyTarget; pick(null); renderResults(); rSearch.focus(); } },
+        rel.anyTarget ? `Only members of ${names}` : 'Search all terms');
+      rows.unshift(h('div', { class: 'pick-fit' }, h('span', {}, rel.anyTarget ? 'All terms are searched.'
+        : [`This relation points to `, h('code', {}, names), `: its ${range.members.toLocaleString()} member${range.members === 1 ? ' is' : 's are'} offered.`]), swap));
+    }
+    rResults.replaceChildren(...rows);
   }
   rSearch.addEventListener('input', () => { pick(null); renderResults(); });
-  rPred.addEventListener('input', renderResults);
+  rPred.addEventListener('input', () => { rel.anyTarget = false; renderResults(); });
   rSearch.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !rel.picked) {
-      const first = candidates(rel.p ? rel.kind : kindFor(toIri(rPred.value) || ''), rSearch.value)[0];
+      const kind = rel.p ? rel.kind : kindFor(toIri(rPred.value) || '');
+      const first = candidates(kind, rSearch.value, relFit(kind))[0];
       if (first && rSearch.value.trim()) { e.preventDefault(); pick(first); rSearch.value = first.display; renderResults(); }
     }
   });
@@ -660,8 +734,10 @@ function start() {
       h('button', { class: 'btn primary', type: 'submit' }, 'Create')));
   const newDlg = h('dialog', { class: 'ontodesk' }, newForm);
   document.body.append(newDlg);
-  function openNew() {
+  let newThen = null;            // what to do with the term once it is created (set by whoever opened the dialog)
+  function openNew(opts = {}) {
     if (!allowed()) return;
+    newThen = opts.then || null;
     const files = writableOpen();
     if (!files.length) { toast(whyNot() || 'None of the open files can be edited.', true); return; }
     nFile.replaceChildren(...files.map(f => h('option', { value: f.id }, f.name)));
@@ -670,9 +746,12 @@ function start() {
     nFileRow.hidden = files.length < 2;
     nNs.value = usualNamespace(); nName.value = ''; nLabel.value = ''; nParent.value = '';
     if (R.current && R.current.kind === 'class') nParent.value = R.current.display;
-    nKind.value = 'class';
+    nKind.value = opts.kind || 'class';
+    if (opts.kind) nParent.value = '';
+    if (opts.name) nName.value = opts.name;
+    if (opts.ns) nNs.value = opts.ns;
     paintNew();
-    newDlg.showModal(); nName.focus();
+    newDlg.showModal(); (opts.name ? nLabel : nName).focus();
   }
   newForm.addEventListener('submit', async e => {
     e.preventDefault();
@@ -690,10 +769,15 @@ function start() {
     if (nLabel.value.trim()) statements.push({ p: RDFS_LABEL, o: { lit: { v: nLabel.value.trim(), lang: 'en', dt: '' } } });
     const file = openFiles().find(f => f.id === nFile.value);
     newDlg.close();
-    if (await editFile(file, [{ op: 'create', s: iri, statements }], iri)) toast('Created ' + disp(iri) + '. It is unsaved until you save it in Changes.');
+    const then = newThen; newThen = null;
+    // made for use somewhere else (a relation typed in Add a relation): stay on the term the user was on
+    if (await editFile(file, [{ op: 'create', s: iri, statements }], then ? null : iri)) {
+      toast('Created ' + disp(iri) + '. It is unsaved until you save it in Changes.');
+      if (then) then(iri);
+    }
   });
   const newBtn = h('button', { class: 'btn', type: 'button', title: 'Add a new class, property or individual' }, '+ New term');
-  newBtn.addEventListener('click', openNew);
+  newBtn.addEventListener('click', () => openNew());
   bar.append(newBtn);
 
   // rename: the same name is changed in every workspace file that writes it
@@ -792,50 +876,211 @@ function start() {
   // ontology file, with Save / Discard / Update / Export / History per file. Opened from the toolbar and from the
   // "N unsaved" tag in the Files panel; `focusId` puts one file first.
   let hubFocus = null;
-  // only states that call for an action get a tag; "same" and "differs" are visible in Update / Export anyway
-  const SYNC_TEXT = { ontologyChanged: 'update available', workspaceChanged: 'not exported', bothChanged: 'update available · not exported' };
-  function fileSection(f, st, after) {
+  // only states that call for an action get a tag; "same" is visible nowhere because there is nothing to do
+  const SYNC_TEXT = { ontologyChanged: 'update available', workspaceChanged: 'not exported', bothChanged: 'update available · not exported', differs: 'differs from the actual file' };
+  // A file's changes come in up to three kinds, each in its own block with its own colour and its own buttons:
+  //   unsaved   edits of this session, not in the workspace file yet        -> Save, Discard
+  //   export    saved in the workspace, not in the actual file yet           -> Export
+  //   update    the actual file has changed since the workspace copy          -> Update
+  // (when both sides changed, or it is not known which did, export and update share one block: `both`)
+  const BLOCK = {
+    unsaved: ['Not saved yet', 'Edits you made that are not in the workspace file yet.'],
+    export: ['Saved, not exported yet', 'Saved in the workspace, but not in the actual file yet.'],
+    update: ['The actual file has changed', 'The actual file has changed since your workspace copy was taken.'],
+    both: ['Workspace and actual file differ', '']
+  };
+  // `opts.step`: the block's number when the order matters; `opts.more(dir)`: bring in the next / previous term
+  function hubBlock(kind, detail, buttons, body, opts = {}) {
+    const kids = (body || []).filter(Boolean);
+    const bodyEl = kids.length ? h('div', { class: 'hub-body' }, kids) : null;       // scrolls by itself
+    return h('div', { class: 'hub-block ' + kind },
+      h('div', { class: 'hub-block-h' },
+        h('div', { class: 'hub-block-t' }, h('span', { class: 'hub-kind' }, (opts.step ? opts.step + ' · ' : '') + BLOCK[kind][0]), h('span', { class: 'hub-what' }, detail || BLOCK[kind][1])),
+        h('div', { class: 'hub-acts' }, bodyEl ? changeNav(bodyEl, opts.more) : null, buttons)),
+      bodyEl);
+  }
+  // Previous / next change inside one block, as in a code editor's comparison: the arrows go from one run of
+  // changed lines to the next, and on to the next term when the block shows one term at a time.
+  function changeNav(scroller, more) {
+    const count = h('span', { class: 'df-count' });
+    let at = -1;
+    const hunks = () => [...scroller.querySelectorAll('.df-cell.hunk')];
+    const show = i => {
+      const hs = hunks();
+      if (!hs.length) { count.textContent = 'no changes'; return; }
+      at = (i + hs.length) % hs.length;
+      scroller.querySelectorAll('.df-cell.cur').forEach(c => c.classList.remove('cur'));
+      hs[at].parentElement.querySelectorAll(`.df-cell[data-hunk="${hs[at].dataset.hunk}"]`).forEach(c => c.classList.add('cur'));
+      const top = hs[at].getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      scroller.scrollTo({ top: Math.max(0, top - 64), behavior: 'smooth' });
+      count.textContent = `${at + 1} of ${hs.length}`;
+    };
+    const go = async dir => {
+      const hs = hunks(), next = at + dir;
+      if (at >= 0 && more && (next < 0 || next >= hs.length) && await more(dir)) { show(dir > 0 ? 0 : hunks().length - 1); return; }
+      show(at < 0 ? (dir > 0 ? 0 : hs.length - 1) : next);
+    };
+    const btn = (sym, title, dir) => h('button', { class: 'df-nav', type: 'button', title, 'aria-label': title, onclick: () => go(dir) }, sym);
+    return h('span', { class: 'df-navs' }, count, btn('↑', 'Previous change', -1), btn('↓', 'Next change', 1));
+  }
+  // the terms that differ between the workspace file and the actual file; pick one to see it side by side
+  function exchangeTerms(f, t, exporting) {
+    if (t.sameStatements) return [h('p', { class: 'chg-note' }, 'Both say the same; only the layout of the text differs.')];
+    const KIND = { changed: 'differs', onlyWorkspace: 'only in the workspace', onlyOntology: 'only in the actual file' };
+    const view = h('div', { class: 'hub-term' });
+    const buttons = [];
+    const show = async (term, btn) => {
+      buttons.forEach(b => b.classList.toggle('on', b === btn));
+      view.replaceChildren(h('p', { class: 'chg-note' }, 'Loading…'));
+      try {
+        const one = await api(`/api/exchange/term?file=${encodeURIComponent(f.id)}&target=${encodeURIComponent(t.path)}&iri=${encodeURIComponent(term.iri)}`);
+        // left: the side that would be changed, as it is now; right: what it becomes
+        const d = exporting ? R.diffGrid(one.display, one.ontology, one.workspace, 'Actual file now', 'After export')
+          : R.diffGrid(one.display, one.workspace, one.ontology, 'Workspace now', 'After update');
+        view.replaceChildren(h('div', { class: 'hub-term-h' }, h('code', {}, one.display), ' ', R.diffBadges(d.removed, d.added)), d.grid);
+      } catch (err) { view.replaceChildren(h('p', { class: 'chg-note' }, err.message)); }
+    };
+    // seen from the side that gets changed: + comes in, − goes away
+    const mark = k => (k === 'changed' ? '~' : (k === 'onlyWorkspace') === exporting ? '+' : '−');
+    const list = h('div', { class: 'x-terms' }, t.terms.map(term => {
+      const b = h('button', { class: 'x-term ' + (mark(term.kind) === '+' ? 'onlyWorkspace' : mark(term.kind) === '−' ? 'onlyOntology' : 'changed'), type: 'button', title: term.iri + ' · ' + KIND[term.kind] },
+        h('span', { class: 'x-k' }, mark(term.kind)), term.display);
+      b.addEventListener('click', () => show(term, b));
+      buttons.push(b);
+      return b;
+    }), t.more ? h('span', { class: 'ver-when' }, `… and ${t.more} more`) : null);
+    if (t.terms.length) show(t.terms[0], buttons[0]);
+    const count = t.terms.length + (t.more || 0);
+    // one term: it is simply shown. Several: a line of them to pick from, and the arrows walk through them.
+    const out = count > 1 ? [h('p', { class: 'chg-note' }, `${count} terms differ (~ changed, + added, − removed).`), list, view] : [view];
+    out.more = async dir => {
+      if (buttons.length < 2) return false;
+      const j = (buttons.findIndex(b => b.classList.contains('on')) + dir + buttons.length) % buttons.length;
+      await show(t.terms[j], buttons[j]);
+      return true;
+    };
+    return out;
+  }
+  // `st`: the file's unsaved changes (or null); `ex`: how it compares with the actual file (or null)
+  function fileSection(f, st, ex, after) {
     const sync = f.sync || {};
-    const behind = sync.state === 'ontologyChanged' || sync.state === 'bothChanged';
     const n = f.dirty || 0, lost = st ? (st.conflicts || []).length : 0;
     const elsewhere = fn => () => { changesDlg.close(); fn(); };
-    const save = n ? h('button', { class: 'btn primary', type: 'button' }, lost ? 'Save the rest' : 'Save') : null;
-    if (save) save.addEventListener('click', async () => {
-      if (!allowed()) return;
-      save.disabled = true;
-      try { const r = await post('/api/save', { file: f.id, force: lost > 0 }); await after(`Saved ${r.saved} change${r.saved === 1 ? '' : 's'} to ${f.name}.`); }
-      catch (err) { toast(err.message, true); save.disabled = false; }
-    });
-    const drop = n || lost ? h('button', { class: 'btn', type: 'button' }, 'Discard') : null;
-    if (drop) drop.addEventListener('click', async () => {
-      if (!allowed()) return;
-      if (!drop.classList.contains('armed')) { drop.classList.add('armed'); drop.textContent = 'Discard all ' + n + '?'; setTimeout(() => { drop.classList.remove('armed'); drop.textContent = 'Discard'; }, 3500); return; }
-      try { await post('/api/discard', { file: f.id }); await after(`Discarded the unsaved changes of ${f.name}.`); }
-      catch (err) { toast(err.message, true); }
-    });
-    const head = h('div', { class: 'hub-head' },
-      h('div', { class: 'hub-name' }, h('strong', {}, f.name),
-        n ? h('span', { class: 'ftag warn' }, n + ' unsaved') : null,
-        sync.state && SYNC_TEXT[sync.state] ? h('span', { class: 'ftag' + (behind ? ' warn' : '') }, SYNC_TEXT[sync.state]) : null,
-        f.versions ? h('span', { class: 'ftag' }, 'v' + f.version) : null),
-      h('div', { class: 'hub-acts' }, save, drop,
-        sync.target && R.openExchange ? h('button', { class: 'btn' + (behind ? ' call' : ''), type: 'button', title: 'Bring the content of the actual ontology file into the workspace', onclick: elsewhere(() => R.openExchange(f, 'update')) }, 'Update') : null,
-        R.openExchange ? h('button', { class: 'btn', type: 'button', title: 'Compare with the actual ontology file and export to it', onclick: elsewhere(() => R.openExchange(f, 'export')) }, 'Export') : null,
-        f.versions && R.openVersions ? h('button', { class: 'btn', type: 'button', title: 'Earlier versions of this file', onclick: elsewhere(() => R.openVersions(f)) }, 'History') : null));
-    const body = [];
-    if (st) {
-      if (lost) body.push(h('p', { class: 'chg-note' }, `The file changed on disk. ${lost} of the change${lost === 1 ? '' : 's'} could not be put back on top of the new content and will not be saved:`),
-        h('div', { class: 'chg-list' }, st.conflicts.map(c => changeRow(c, true))));
-      body.push(...openImpact(st.impact || NO_IMPACT, f, after));
-      const terms = st.terms || [];
-      if (terms.length && R.diffGrid) {
-        for (const t of terms) {
-          const d = R.diffGrid(t.display, t.saved, t.changed, 'Saved file', 'With your changes');
-          body.push(h('div', { class: 'hub-term' }, h('div', { class: 'hub-term-h' }, h('code', {}, t.display), ' ', R.diffBadges(d.removed, d.added)), d.grid));
-        }
-      } else if (n) body.push(h('p', { class: 'chg-note' }, 'The unsaved changes cancel each other out: saving would leave the file as it is.'));
+    const blocks = [];
+
+    // a small button for one term; `armed`: the text of the second click it needs (null: acts at once)
+    const termBtn = (label, armed, title, run) => {
+      const b = h('button', { class: 'btn', type: 'button', title }, label);
+      let timer = null;
+      b.addEventListener('click', async () => {
+        if (!allowed()) return;
+        if (armed && !b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = armed; timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 4000); return; }
+        clearTimeout(timer); b.disabled = true;
+        try { await run(); }
+        catch (err) { toast(err.message, true); b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
+      });
+      return b;
+    };
+    const several = st && (st.terms || []).length > 1;
+    // 1. not saved yet
+    if (n || lost) {
+      const save = n ? h('button', { class: 'btn primary', type: 'button' }, lost ? 'Save the rest' : several ? 'Save all' : 'Save') : null;
+      if (save) save.addEventListener('click', async () => {
+        if (!allowed()) return;
+        save.disabled = true;
+        try { const r = await post('/api/save', { file: f.id, force: lost > 0 }); await after(`Saved ${r.saved} change${r.saved === 1 ? '' : 's'} to ${f.name}.`); }
+        catch (err) { toast(err.message, true); save.disabled = false; }
+      });
+      const dropLabel = several ? 'Discard all' : 'Discard';
+      const drop = h('button', { class: 'btn', type: 'button' }, dropLabel);
+      drop.addEventListener('click', async () => {
+        if (!allowed()) return;
+        if (!drop.classList.contains('armed')) { drop.classList.add('armed'); drop.textContent = 'Discard all ' + n + '?'; setTimeout(() => { drop.classList.remove('armed'); drop.textContent = dropLabel; }, 3500); return; }
+        try { await post('/api/discard', { file: f.id }); await after(`Discarded the unsaved changes of ${f.name}.`); }
+        catch (err) { toast(err.message, true); }
+      });
+      const body = [];
+      if (st) {
+        if (lost) body.push(h('p', { class: 'chg-note' }, `The file changed on disk. ${lost} of the change${lost === 1 ? '' : 's'} could not be put back on top of the new content and will not be saved:`),
+          h('div', { class: 'chg-list' }, st.conflicts.map(c => changeRow(c, true))));
+        body.push(...openImpact(st.impact || NO_IMPACT, f, after));
+        const terms = st.terms || [];
+        if (terms.length && R.diffGrid) {
+          for (const t of terms) {
+            const d = R.diffGrid(t.display, t.saved, t.changed, 'Saved in the workspace', 'With your edits');
+            // with several terms waiting, each can be saved or discarded by itself
+            const also = (t.with || []).length ? ` Also takes ${t.with.join(', ')}: a rename ties them together.` : '';
+            const one = terms.length > 1 && !lost ? h('span', { class: 'hub-term-acts' },
+              termBtn('Save this term', null, 'Write only the edits of this term to the workspace copy. The other edits stay unsaved.' + also,
+                async () => { const r = await post('/api/save', { file: f.id, term: t.iri }); await after(`Saved ${t.display} to ${f.name}. ${r.dirty} edit${r.dirty === 1 ? ' is' : 's are'} still unsaved.`); }),
+              termBtn('Discard', (t.with || []).length ? `Discard, also ${t.with.join(', ')}?` : 'Discard this term?', 'Drop only the edits of this term. The other edits stay.' + also,
+                async () => { await post('/api/discard', { file: f.id, term: t.iri }); await after(`Discarded the edits of ${t.display}.`); })) : null;
+            body.push(h('div', { class: 'hub-term' }, h('div', { class: 'hub-term-h' }, h('span', {}, h('code', {}, t.display), ' ', R.diffBadges(d.removed, d.added)), one), d.grid));
+          }
+        } else if (n) body.push(h('p', { class: 'chg-note' }, 'The edits cancel each other out: saving would leave the file as it is.'));
+      }
+      blocks.push(['unsaved', `Save writes ${n === 1 ? 'it' : 'them'} to the workspace copy.`, [save, drop], body, {}]);
     }
-    return h('section', { class: 'hub-file' + (n ? ' dirty' : '') }, head, body.length ? h('div', { class: 'hub-body' }, body) : null);
+
+    // 2. and 3. against the actual file
+    const t = ex && ex.targets && ex.targets.length === 1 ? ex.targets[0] : null;
+    // with unsaved edits the button says what it leaves out
+    const exportBtn = (primary) => h('button', { class: 'btn' + (primary ? ' primary' : ''), type: 'button', title: 'Look at it once more, then write the workspace file to the actual file' + (n ? '. Unsaved edits are not in the workspace file, so they are not exported.' : ''),
+      onclick: elsewhere(() => R.openExchange(f, 'export')) }, n ? `Export without the unsaved edit${n === 1 ? '' : 's'}…` : 'Export…');
+    const updateBtn = (primary) => h('button', { class: 'btn' + (primary ? ' primary' : ''), type: 'button', title: 'Look at it once more, then bring the actual file into the workspace', onclick: elsewhere(() => R.openExchange(f, 'update')) }, 'Update…');
+    const unsavedNote = n ? h('p', { class: 'chg-note hub-warn' }, `Your ${n} unsaved edit${n === 1 ? ' is' : 's are'} not part of this. Save ${n === 1 ? 'it' : 'them'} first to include ${n === 1 ? 'it' : 'them'}.`) : null;
+    if (t && !t.identical && R.diffGrid) {
+      const xt = exchangeTerms(f, t, sync.state !== 'ontologyChanged');
+      if (sync.state === 'workspaceChanged') {
+        blocks.push(['export', `Export writes version ${ex.version} to the actual file.`, [exportBtn(!n)], [...xt], { more: xt.more }]);
+      } else if (sync.state === 'ontologyChanged') {
+        blocks.push(['update', 'Update brings the changes of the actual file into the workspace copy.', [updateBtn(!n)], [unsavedNote, ...xt], { more: xt.more }]);
+      } else {
+        const known = sync.state === 'bothChanged';
+        blocks.push(['both', (known ? 'Both changed since they last agreed.' : 'It is not known which side changed.')
+          + ' Export overwrites the actual file; Update replaces the workspace copy (it stays in History).', [updateBtn(false), exportBtn(false)], [unsavedNote, ...xt], { more: xt.more }]);
+      }
+    }
+    // saving comes before exporting: when both are waiting, the blocks are numbered
+    const ordered = blocks.length > 1 && blocks[0][0] === 'unsaved' && blocks[1][0] !== 'update';
+    const built = blocks.map((b, i) => hubBlock(b[0], b[1], b[2], b[3], { ...b[4], step: ordered ? i + 1 : 0 }));
+    const waitsOnFile = blocks.some(b => b[0] !== 'unsaved');
+    const head = h('div', { class: 'hub-head' },
+      h('div', { class: 'hub-name' }, h('strong', {}, f.name)),
+      h('div', { class: 'hub-acts' },
+        // the two already match: exporting is still possible, for writing the file somewhere else
+        !waitsOnFile && sync.state !== 'none' && sync.state && R.openExchange ? h('button', { class: 'more', type: 'button', title: 'The workspace copy and the actual file match. Use this to write the file to another place.', onclick: elsewhere(() => R.openExchange(f, 'export')) }, 'Export to another file…') : null,
+        f.versions && R.openVersions ? h('button', { class: 'more', type: 'button', title: 'Earlier versions of this file, and switching to one', onclick: elsewhere(() => R.openVersions(f)) }, 'History') : null));
+    const choose = R.openExchange ? h('button', { class: 'btn', type: 'button', title: 'Say which file on your computer this working copy belongs to. Export then writes to it.', onclick: elsewhere(() => R.openExchange(f, 'export')) }, 'Choose where to export…') : null;
+    // the name and the line stay in view while the blocks of this file scroll past
+    return h('section', { class: 'hub-file' }, h('div', { class: 'hub-top' }, head, hubTrack(f, n, choose)),
+      built.length ? h('div', { class: 'hub-blocks' }, built) : null);
+  }
+  // The three places a change passes through, and how they stand to each other right now. The same line reads
+  // "all fine" (two ticks) and "something is waiting" (a coloured dot where it is held up, matching its block below).
+  function hubTrack(f, n, choose) {
+    const sync = f.sync || {};
+    const place = (title, sub, cls) => h('div', { class: 'hub-place' + (cls ? ' ' + cls : '') }, h('span', { class: 't' }, title), h('span', { class: 's' }, sub));
+    const link = (cls, sym, text, title) => h('div', { class: 'hub-link ' + cls, title: title || null },
+      h('span', { class: 'bar' }, h('span', { class: 'ln' }), h('span', { class: 'dot' }, sym), h('span', { class: 'ln' })), h('span', { class: 'cap' }, text));
+    const first = n ? link('wait unsaved', '●', 'not saved', 'Edits that are not in the workspace file yet. Save writes them there.')
+      : link('ok', '✓', 'saved', 'Nothing is waiting to be saved.');
+    const SECOND = {
+      same: ['ok', '✓', 'match', 'The workspace copy and the actual file say the same.'],
+      workspaceChanged: ['wait export', '●', 'not exported', 'Saved in the workspace, not in the actual file yet. Export writes it there.'],
+      ontologyChanged: ['wait update', '●', 'actual file changed', 'The actual file has changed since the workspace copy was taken. Update brings the change in.'],
+      bothChanged: ['wait both', '●', 'both changed', 'Both sides changed since they last agreed.'],
+      differs: ['wait both', '●', 'differ', 'The two differ, and it is not known which side changed.'],
+    };
+    const second = SECOND[sync.state] ? link(...SECOND[sync.state]) : link('off', '', 'not connected', 'This working copy has no actual file yet.');
+    const where = f.origin || sync.target;
+    return h('div', { class: 'hub-track' },
+      place('Your edits', n ? `${n} edit${n === 1 ? '' : 's'}` : 'none'),
+      first,
+      place('Workspace copy', 'version ' + f.version),
+      second,
+      SECOND[sync.state] && where ? place('Actual file', h('span', { class: 'path', title: where }, '‎' + where))
+        : place('Actual file', choose || 'no file chosen', 'none'));
   }
   async function openHub(focusId) {
     hubFocus = focusId || hubFocus || (target() ? target().id : null);
@@ -847,6 +1092,9 @@ function start() {
     const files = R.files().filter(f => f.source === 'workspace' && !f.error)
       .sort((a, b) => (b.id === hubFocus) - (a.id === hubFocus) || (b.dirty > 0) - (a.dirty > 0) || a.name.localeCompare(b.name));
     const states = await Promise.all(files.map(f => (f.dirty ? api('/api/changes?file=' + encodeURIComponent(f.id)).catch(() => null) : null)));
+    // how each file stands against its actual file: only asked for where the two differ
+    const differs = f => f.sync && ['workspaceChanged', 'ontologyChanged', 'bothChanged', 'differs'].includes(f.sync.state);
+    const exchanges = await Promise.all(files.map(f => (differs(f) ? api('/api/exchange?file=' + encodeURIComponent(f.id)).catch(() => null) : null)));
     const after = async msg => {
       if (msg) toast(msg);
       await R.refreshFiles();
@@ -870,13 +1118,20 @@ function start() {
       });
       saveAll = h('div', { class: 'hub-all' }, b);
     }
+    // one line on top that says what is waiting, in the order it is dealt with
+    const count = (n, one, many) => (n ? `${n} file${n === 1 ? ' ' + one : 's ' + many}` : null);
+    const stateIs = (...st) => files.filter(f => f.sync && st.includes(f.sync.state)).length;
+    const connected = files.filter(f => f.sync && f.sync.state && f.sync.state !== 'none');
+    const waiting = [count(dirtyNow.length, 'has unsaved edits', 'have unsaved edits'),
+      count(stateIs('ontologyChanged'), 'has a changed actual file', 'have a changed actual file'),
+      count(stateIs('workspaceChanged'), 'is not exported', 'are not exported'),
+      count(stateIs('bothChanged', 'differs'), 'differs from its actual file', 'differ from their actual files')].filter(Boolean);
     chgBody.replaceChildren(...[
       h('h2', {}, 'Changes'),
-      h('p', { class: 'chg-note' }, 'Everything about saving is here, per file. Save writes your unsaved changes to the workspace file. '
-        + 'Update brings in the actual ontology file; Export writes to it; History shows earlier versions. '
-        + 'In the comparisons, red lines go away and green lines come in.'),
+      h('p', { class: 'hub-sum' + (waiting.length ? '' : ' fine') }, waiting.length ? waiting.join(' · ') : (files.length ? 'Everything is saved' + (connected.length ? ' and matches the actual files.' : '.') : '')),
+      waiting.length ? null : h('p', { class: 'chg-note' }, 'A change goes from your edits into the workspace copy when you save, and from there into the actual file when you export.'),
       saveAll,
-      files.length ? h('div', { class: 'hub-list' }, files.map((f, i) => fileSection(f, states[i], after))) : h('p', { class: 'chg-note' }, 'No files in the workspace yet.'),
+      files.length ? h('div', { class: 'hub-list' }, files.map((f, i) => fileSection(f, states[i], exchanges[i], after))) : h('p', { class: 'chg-note' }, 'No files in the workspace yet.'),
       h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => changesDlg.close() }, 'Close'))
     ].filter(Boolean));
   }

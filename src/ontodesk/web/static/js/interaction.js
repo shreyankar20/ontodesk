@@ -41,7 +41,7 @@ function showCtx(id, pt) {
       items.push(ctxItem('Expand step by step', 'switch to schema view', () => setMode('explore'), { primary: true, title: 'Everything is drawn right now; schema view lets you expand nodes a batch at a time' }));
     }
     items.push(h('div', { class: 'sep' }),
-      ctxItem('Center in graph', null, () => network.focus(id, { scale: Math.max(1, network.getScale()), animation: { duration: 400, easingFunction: 'easeInOutQuad' } })),
+      ctxItem('Center in graph', null, () => network.focus(id, { scale: Math.max(1, network.getScale()), animation: glide(400) })),
       ctxItem('Show in source', null, async () => { try { const d = await getDetail(id); showInSource(id, d.definedIn, { scroll: true }); } catch (_) { /* ignore */ } }));
   }
   m.replaceChildren(...items);
@@ -67,7 +67,8 @@ function exploreButtons(d) {
 
 // Bring the neighbours of a node close to it. In a large graph a connected node can sit a long way off; it is moved
 // onto a ring around the selected node, in the direction it came from, and the view is fitted to the group.
-function gatherNeighbours(key) {
+function gatherNeighbours(key) { return quietDraw(() => gatherNeighboursNow(key)); }
+function gatherNeighboursNow(key) {
   if (!network || !nodesDS.get(key)) return false;
   const ids = network.getConnectedNodes(key).map(String).filter(id => !id.startsWith('lit:'));
   if (!ids.length) return false;
@@ -91,32 +92,33 @@ function gatherNeighbours(key) {
     const r = radius + (i % 2) * 64;
     network.moveNode(id, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r);
   });
-  network.fit({ nodes: [key, ...all], minZoomLevel: 0.62, maxZoomLevel: 1.1, animation: { duration: 450, easingFunction: 'easeInOutQuad' } });
+  network.fit({ nodes: [key, ...all], minZoomLevel: 0.62, maxZoomLevel: 1.1, animation: glide(450) });
   return true;
 }
 
 /* ---------- glow / highlight ---------- */
-function nodeStyle(id, level) {
+// glow: a halo is the slowest thing to draw, so a large selection shows its members without one
+function nodeStyle(id, level, glow = true) {
   const b = nodeBase.get(id), col = nodeCol.get(id);
   if (!b) return null;
   if (level === 3) {       // the selected node
-    return { id, color: { background: b.color.background, border: T.ink, highlight: b.color.background, hover: b.color.background }, borderWidth: 3, size: b.size * 1.18,
+    return { id, label: b.label, color: { background: b.color.background, border: T.ink, highlight: b.color.background, hover: b.color.background }, borderWidth: 3, size: b.size * 1.18,
       shadow: { enabled: true, color: rgba(T.glow, 0.7), size: 26, x: 0, y: 0 }, font: { ...b.font, size: b.font.size + 1.5, color: T.ink } };
   }
-  if (level === 2) return { id, color: b.color, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: true, color: rgba(col, 0.55), size: 14, x: 0, y: 0 }, font: { ...b.font, color: T.ink } };
-  if (level === 1) return { id, color: b.color, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: true, color: rgba(col, 0.35), size: 8, x: 0, y: 0 }, font: { ...b.font, color: T.ink } };
+  if (level === 2) return { id, label: b.label, color: b.color, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: glow, color: rgba(col, 0.55), size: 14, x: 0, y: 0 }, font: { ...b.font, color: T.ink } };
+  if (level === 1) return { id, label: b.label, color: b.color, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: glow, color: rgba(col, 0.35), size: 8, x: 0, y: 0 }, font: { ...b.font, color: T.ink } };
   if (level === 0.5) {
     // context: the node the user stepped out from and its other neighbours. Kept readable and easy to click,
     // without the halo of the selection, so the next sibling can be picked without going back.
     const f = { background: rgba(col, 0.62), border: T.canvas };
-    return { id, color: { ...f, highlight: f, hover: { background: b.color.background, border: T.ink } }, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: false },
+    return { id, label: b.label, color: { ...f, highlight: f, hover: { background: b.color.background, border: T.ink } }, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: false },
       font: { ...b.font, color: rgba(T.ink, 0.72) } };
   }
   if (level === 0) {       // not part of the selection: a faint shape, no label, so the selected group reads cleanly
     const f = { background: rgba(col, 0.13), border: rgba(col, 0) };
-    return { id, color: { ...f, highlight: f, hover: f }, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: false }, font: { ...b.font, color: rgba(T.ink, 0), strokeWidth: 0 } };
+    return { id, label: '', color: { ...f, highlight: f, hover: f }, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: false }, font: { ...b.font } };
   }
-  return { id, color: b.color, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: false }, font: { ...b.font } };
+  return { id, label: b.label, color: b.color, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: false }, font: { ...b.font } };
 }
 function edgeStyle(id, level) {
   const b = edgeBase.get(id);
@@ -136,7 +138,12 @@ function edgeStyle(id, level) {
   }
   return { id, color: b.color, width: b.width, label: readOpts().labels ? b.fullLabel : '', shadow: { enabled: false }, font: { ...b.font } };
 }
-function applyHighlight(centers, { neighbors = true, hotEdges = [], warmNodes = [], context = [], contextEdges = [] } = {}) {
+// What each node and edge was last drawn as. Going from one term to the next only touches the items whose
+// look changes; restyling every item on every click is what makes a large graph stall.
+const STYLED = { n: new Map(), e: new Map() };
+function forgetStyles() { STYLED.n.clear(); STYLED.e.clear(); }
+function applyHighlight(centers, opts = {}) { return quietDraw(() => applyHighlightNow(centers, opts)); }
+function applyHighlightNow(centers, { neighbors = true, hotEdges = [], warmNodes = [], context = [], contextEdges = [], onlyChanged = false } = {}) {
   const hot = new Set(centers), warm = new Set(warmNodes), hotE = new Set(hotEdges);
   const ctx = new Set(context.map(String)), ctxE = new Set(contextEdges);
   if (neighbors) for (const id of centers) {
@@ -146,26 +153,45 @@ function applyHighlight(centers, { neighbors = true, hotEdges = [], warmNodes = 
   }
   for (const eid of hotEdges) { const e = edgesDS.get(eid); if (e) { warm.add(e.from); warm.add(e.to); } }
   const centerLevel = centers.length <= 25 ? 3 : 2;
+  const glow = hot.size + warm.size <= 30;
   const nu = [];
-  nodesDS.forEach(n => { if (String(n.id).startsWith('lit:')) return; const s = nodeStyle(n.id, hot.has(n.id) ? centerLevel : warm.has(n.id) ? 1 : ctx.has(String(n.id)) ? 0.5 : 0); if (s) nu.push(s); });
-  nodesDS.update(nu);
+  if (!onlyChanged) forgetStyles();
+  nodesDS.forEach(n => {
+    if (String(n.id).startsWith('lit:')) return;
+    const level = hot.has(n.id) ? centerLevel : warm.has(n.id) ? 1 : ctx.has(String(n.id)) ? 0.5 : 0;
+    const look = level + (glow ? 'g' : '');
+    if (STYLED.n.get(n.id) === look) return;
+    const s = nodeStyle(n.id, level, glow);
+    if (s) { nu.push(s); STYLED.n.set(n.id, look); }
+  });
+  if (nu.length) nodesDS.update(nu);
   const eu = [];
-  edgesDS.forEach(e => { if (String(e.id).startsWith('le:')) return; const s = edgeStyle(e.id, hotE.has(e.id) ? 1 : ctxE.has(e.id) ? 0.5 : 0); if (s) eu.push(s); });
-  edgesDS.update(eu);
+  edgesDS.forEach(e => {
+    if (String(e.id).startsWith('le:')) return;
+    const level = hotE.has(e.id) ? 1 : ctxE.has(e.id) ? 0.5 : 0;
+    if (STYLED.e.get(e.id) === level) return;
+    const s = edgeStyle(e.id, level);
+    if (s) { eu.push(s); STYLED.e.set(e.id, level); }
+  });
+  if (eu.length) edgesDS.update(eu);
 }
-function resetStyles() {
+function resetStyles() { return quietDraw(resetStylesNow); }
+function resetStylesNow() {
   if (!nodesDS) return;
+  forgetStyles();
   const nu = []; nodesDS.forEach(n => { const s = nodeStyle(n.id, -1); if (s) nu.push(s); }); nodesDS.update(nu);
   const eu = []; edgesDS.forEach(e => { const s = edgeStyle(e.id, -1); if (s) eu.push(s); }); edgesDS.update(eu);
 }
-function removeSatellites() {
+function removeSatellites() { return quietDraw(removeSatellitesNow); }
+function removeSatellitesNow() {
   if (!nodesDS || !S) return;
   if (S.satE.length) edgesDS.remove(S.satE);
   if (S.sat.length) nodesDS.remove(S.sat);
   S.sat = []; S.satE = [];
 }
-function addSatellites(d) {
-  removeSatellites();
+function addSatellites(d) { return quietDraw(() => addSatellitesNow(d)); }
+function addSatellitesNow(d) {
+  removeSatellitesNow();
   if (!$('#optLits').checked || !nodesDS.get(d.id) || !d.lits.length) return;
   const pos = network.getPositions([d.id])[d.id] || { x: 0, y: 0 };
   const items = d.lits.slice(0, 40);
@@ -191,12 +217,12 @@ async function getDetail(key) {
   S.details.set(key, d);
   return d;
 }
-function highlightSelection(sel) {
+function highlightSelection(sel, onlyChanged = false) {
   if (!sel || sel.type !== 'node' || !nodesDS.get(sel.key)) return false;
   // the node this one was reached from, with its other neighbours, stays visible (see selectNode)
   const hub = sel.hub && nodesDS.get(sel.hub) ? { context: [sel.hub, ...network.getConnectedNodes(sel.hub)], contextEdges: network.getConnectedEdges(sel.hub) } : {};
-  if (sel.nb) applyHighlight([sel.key], { neighbors: false, warmNodes: sel.nb.warm, hotEdges: sel.nb.hotEdges.filter(id => edgesDS.get(id)), ...hub });
-  else applyHighlight([sel.key], hub);
+  if (sel.nb) applyHighlight([sel.key], { neighbors: false, warmNodes: sel.nb.warm, hotEdges: sel.nb.hotEdges.filter(id => edgesDS.get(id)), ...hub, onlyChanged });
+  else applyHighlight([sel.key], { ...hub, onlyChanged });
   return true;
 }
 async function selectNode(key, { focus = false, fromSource = false, nb = null, keepTab = false } = {}) {
@@ -222,12 +248,12 @@ async function selectNode(key, { focus = false, fromSource = false, nb = null, k
   const drawn = nodesDS && nodesDS.get(key);
   removeSatellites();
   if (drawn) {
-    highlightSelection(S.selected);
-    if (gatherNeighbours(key)) highlightSelection(S.selected);       // neighbours brought close and the view fitted to them
-    else if (focus) {
+    const gathered = gatherNeighbours(key);       // neighbours brought close and the view fitted to them
+    highlightSelection(S.selected, true);
+    if (!gathered && focus) {
       const around = nb ? nb.warm.filter(id => nodesDS.get(id)) : [];
-      if (around.length) network.fit({ nodes: [key, ...around], maxZoomLevel: 1.15, animation: { duration: 500, easingFunction: 'easeInOutQuad' } });
-      else network.focus(key, { scale: Math.max(network.getScale(), 0.85), animation: { duration: 450, easingFunction: 'easeInOutQuad' } });
+      if (around.length) network.fit({ nodes: [key, ...around], maxZoomLevel: 1.15, animation: glide(500) });
+      else network.focus(key, { scale: Math.max(network.getScale(), 0.85), animation: glide(450) });
     }
   } else resetStyles();
   syncBrowserSelection(key);
@@ -279,7 +305,7 @@ function highlightGroup(keys, label) {
   }
   S.token++; removeSatellites();
   applyHighlight(drawn, { neighbors: drawn.length <= 25 });
-  if (drawn.length > 1) network.fit({ nodes: drawn, animation: { duration: 450, easingFunction: 'easeInOutQuad' } });
+  if (drawn.length > 1) network.fit({ nodes: drawn, animation: glide(450) });
   toast(`Highlighted ${drawn.length} ${label}. Click empty canvas to clear.`);
 }
 function highlightPredicate(p) {

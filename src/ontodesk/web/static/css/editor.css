@@ -131,7 +131,13 @@ dialog.ontodesk.wide{width:min(980px, calc(100vw - 32px))}
 .imp-list{margin:0; padding-left:20px; display:flex; flex-direction:column; gap:4px; word-break:break-word}
 .imp-list.bad li::marker{color:var(--danger)} .imp-list.note{color:var(--muted)}
 .imp-pick{display:flex; flex-direction:row !important; align-items:flex-start; gap:8px; font-weight:400 !important; color:var(--ink) !important; font-size:13px !important; cursor:pointer}
-.imp-pick input{min-height:0; margin-top:3px}
+.imp-list li.choice{list-style:none; margin-left:-20px}
+dialog.ontodesk .imp-pick input[type=checkbox]{flex:0 0 16px; width:16px; height:16px; min-height:0; margin:2px 0 0; padding:0; border:0; background:none; accent-color:var(--accent); cursor:pointer}
+.imp-what{display:flex; flex-direction:column; gap:3px; min-width:0; margin-left:4px}
+.imp-do{font-weight:600}
+.imp-what code{font:12.5px var(--font-mono); background:var(--surface-2); border:1px solid var(--line); border-radius:6px; padding:4px 8px; word-break:break-word}
+.imp-why{font-size:12.5px; color:var(--muted); line-height:1.45}
+.imp-group > strong{font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted)}
 .imp-open{border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px}
 
 /* Changes: every workspace file in one place */
@@ -221,3 +227,78 @@ dialog.ontodesk:has(.combo-list:not([hidden])){overflow:visible}
 .pp-row.dir .n{font-weight:600}
 .pp-row .r{font-size:11.5px; color:var(--muted); flex:none}
 .ftag.from{max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; font-family:var(--font-mono)}
+
+/* Changes: one block per kind of change, each with its own colour */
+.hub-file.dirty{border-color:var(--line)}
+.hub-blocks{display:flex; flex-direction:column; gap:10px; padding:0 10px 10px}
+.hub-none{margin:0; padding:0 10px 10px; font-size:12.5px; color:var(--muted)}
+.hub-block{--kind:var(--muted); border:1px solid color-mix(in srgb, var(--kind) 45%, var(--line)); border-left:4px solid var(--kind); border-radius:8px; background:color-mix(in srgb, var(--kind) 6%, var(--surface))}
+.hub-block.unsaved, .hub-kind.unsaved{--kind:var(--warn)}
+.hub-block.export, .hub-kind.export{--kind:var(--accent)}
+.hub-block.update, .hub-kind.update{--kind:#B37FEB}
+.hub-block.both{--kind:var(--danger)}
+.hub-block-h{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:9px 10px}
+.hub-block-t{display:flex; flex-direction:column; gap:3px; min-width:0; flex:1 1 320px}
+.hub-kind{--kind:var(--muted); align-self:flex-start; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:var(--kind); border:1px solid color-mix(in srgb, var(--kind) 55%, transparent); border-radius:999px; padding:1px 8px; white-space:nowrap}
+.hub-block .hub-kind{color:var(--kind); border-color:color-mix(in srgb, var(--kind) 55%, transparent)}
+.hub-what{font-size:12.5px; color:var(--ink); line-height:1.45}
+.hub-what code{font-family:var(--font-mono); font-size:12px; word-break:break-all}
+.hub-block .hub-body{padding:0 10px 10px}
+.hub-warn{color:var(--warn) !important}
+.hub-legend{display:grid; grid-template-columns:max-content 1fr; gap:5px 10px; align-items:center; font-size:12px; color:var(--muted)}
+.hub-legend .hub-kind{justify-self:start}
+.hub-acts .more{font-weight:600}
+dialog.ontodesk .foot .ver-clear{margin-right:auto; color:var(--muted)}
+dialog.ontodesk .foot .ver-clear:hover{color:var(--danger); border-color:var(--danger)}
+dialog.ontodesk .foot .ws-del:hover{color:var(--danger); border-color:var(--danger)}
+dialog.ontodesk .foot .ws-del.armed{background:var(--danger); border-color:var(--danger); color:#fff}
+dialog.ontodesk .foot .ver-clear.armed{background:var(--danger); border-color:var(--danger); color:#fff}
+/* Changes: where each file stands, as a line from the edits to the actual file */
+.hub-sum{margin:0; font-size:13.5px; font-weight:600; color:var(--warn)}
+.hub-sum.fine{color:var(--ok, #2EA043)}
+.hub-track{display:grid; grid-template-columns:minmax(90px, max-content) minmax(70px, 1fr) minmax(110px, max-content) minmax(70px, 1fr) minmax(0, 2.2fr); align-items:start; gap:0 8px; padding:2px 10px 10px}
+.hub-place{display:flex; flex-direction:column; gap:2px; min-width:0}
+.hub-place .t{font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:var(--muted)}
+.hub-place .s{font-size:12.5px; color:var(--ink); min-width:0}
+.hub-place .path{display:block; font-family:var(--font-mono); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left}
+.hub-place.none .s{color:var(--muted)}
+.hub-place .btn{padding:3px 10px; font-size:12.5px}
+.hub-link{--kind:var(--muted); display:flex; flex-direction:column; align-items:center; gap:3px; padding-top:1px; min-width:0}
+.hub-link .bar{display:flex; align-items:center; gap:4px; width:100%}
+.hub-link .ln{flex:1; height:0; border-top:2px solid color-mix(in srgb, var(--kind) 60%, var(--line))}
+.hub-link .dot{font-size:12px; line-height:14px; min-width:14px; text-align:center; color:var(--kind); font-weight:700}
+.hub-link .cap{font-size:11.5px; color:var(--kind); white-space:nowrap; font-weight:600}
+.hub-link.ok{--kind:var(--ok, #2EA043)}
+.hub-link.ok .cap{font-weight:400}
+.hub-link.unsaved{--kind:var(--warn)}
+.hub-link.export{--kind:var(--accent)}
+.hub-link.update{--kind:#B37FEB}
+.hub-link.both{--kind:var(--danger)}
+.hub-link.off .ln{border-top-style:dashed}
+.hub-link.off .dot{display:none}
+@media (max-width:720px){ .hub-track{grid-template-columns:1fr; gap:4px} .hub-link{flex-direction:row; justify-content:flex-start} .hub-link .bar{width:60px} }
+/* comparisons: folded unchanged lines, previous / next change, and blocks that scroll by themselves */
+.df-cell.df-hidden{display:none}
+.df-fold{grid-column:1 / -1; border:0; border-top:1px dashed var(--line); border-bottom:1px dashed var(--line); background:color-mix(in srgb, var(--muted) 7%, transparent); color:var(--muted); font:12px var(--font-ui); padding:3px 10px; text-align:center; cursor:pointer}
+.df-fold:hover{color:var(--ink); background:color-mix(in srgb, var(--accent) 12%, transparent)}
+.df-cell.cur{box-shadow:inset 3px 0 0 var(--accent)}
+.df-navs{display:inline-flex; align-items:center; gap:4px; margin-right:6px}
+.df-count{font-size:11.5px; color:var(--muted); white-space:nowrap; min-width:3.2em; text-align:right}
+.df-nav{width:26px; height:26px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); font-size:13px; line-height:1; cursor:pointer}
+.df-nav:hover{border-color:var(--accent); color:var(--accent)}
+.hub-block .hub-body{max-height:42vh; overflow:auto; padding:0 10px 10px}
+.hub-block .hub-term .df-grid{max-height:none; overflow:visible}
+.hub-top{position:sticky; top:0; z-index:4; background:var(--surface-2); border-radius:10px 10px 0 0}
+.hub-acts{align-items:center}
+/* Add a relation: creating a relation that does not exist yet, and a list narrowed to what the relation points to */
+.rel-create{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:-4px; padding:8px 10px; border:1px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius:8px; font-size:13px}
+.rel-create[hidden]{display:none}
+.rel-create code, .pick-fit code{font-family:var(--font-mono); font-size:12.5px}
+.rel-create .btn{padding:3px 10px; font-size:12.5px}
+.pick-fit{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:7px 10px; font-size:12.5px; color:var(--muted); background:color-mix(in srgb, var(--accent) 8%, transparent)}
+.pick-swap{border:0; background:none; color:var(--accent); font:600 12.5px var(--font-ui); cursor:pointer; padding:0}
+.pick-swap:hover{text-decoration:underline}
+.hub-term-h{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap}
+.hub-term-acts{display:inline-flex; gap:6px}
+.hub-term-acts .btn{padding:2px 9px; font-size:12px}
+.hub-term-acts .btn.armed{background:var(--danger); border-color:var(--danger); color:#fff}

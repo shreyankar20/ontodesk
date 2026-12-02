@@ -12,9 +12,10 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ontodesk import __version__
-from ontodesk.api import editing, exchange, files, local, versions, view
+from ontodesk.api import editing, exchange, files, local, versions, view, workspaces
 from ontodesk.core import store
 from ontodesk.settings import BASE_DIR, INDEX_HTML, STATIC_DIR, WEB_DIR
+from ontodesk.versions import spaces
 from ontodesk.versions.tracking import migrate_uploads, track_file
 
 app = FastAPI(title="OntoDesk", version=__version__)
@@ -48,7 +49,7 @@ async def _api_error(_: Request, err: store.ApiError) -> JSONResponse:
     return JSONResponse({"detail": err.detail, "code": err.code, **err.extra}, status_code=err.status)
 
 
-for _module in (files, view, editing, versions, exchange, local):
+for _module in (files, view, editing, versions, exchange, local, workspaces):
     app.include_router(_module.router)
 
 if STATIC_DIR.is_dir():
@@ -65,6 +66,7 @@ def start_up(workspace_dir: Path, protect: list[str] | None = None, state_dir: s
         print(f"Moved {moved} earlier upload{'s' if moved != 1 else ''} into the workspace.")
     for f in store.WORKSPACE.files().values():          # version lists follow the files as they are now
         track_file(f.id, f.name, f.base, f.path)
+    spaces.open_last()                                   # the workspace that was in use when the app was closed
     print(f"Workspace: {store.WORKSPACE.root} ({len(store.WORKSPACE.files())} .ttl files)")
     print(f"Ontology folder for export: {store.EXPORT_ROOT or 'none'}")
     print(f"Files on this machine: {'can be opened from anywhere' if store.LOCAL_FILES else 'not available (upload only)'}")

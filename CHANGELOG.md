@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed: selecting a term without labels or other values made the app stop responding
+- One **Open file…** button replaces Open file and Upload
+- Changes shows, per file, the line from your edits to the workspace copy to the actual file, and what is held up where; unsaved edits, changes that are not exported yet, and changes in the actual file each have their own block
+- Add a relation: a relation that does not exist yet can be created from the dialog, and the list of targets is narrowed to the members of the class the relation points to
+- Unsaved edits can be saved or discarded one term at a time
+- Workspaces: separate sets of files, each with its own history. Create, switch, rename and delete them from the Files panel
+- **Clear…** in the Files panel removes the history of one file, the file itself, the history of all files, or the whole workspace
+- Fixed: selecting a term in a large graph froze the app for a second or more
+- Fixed: a suggestion under a text field could not be picked with the mouse
+- Larger graphs are drawn with simpler lines and labels, and edges are hidden while the graph moves
+
 ## 1.0.0
 
 First public release.

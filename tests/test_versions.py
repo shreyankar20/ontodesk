@@ -308,3 +308,127 @@ def test_what_changed_in_each_version_of_the_file(ws, client):
     side = lambda rows_: {(r["pDisplay"], r["value"].get("v") or r["value"].get("display")) for r in rows_}
     assert one["comparedWith"] == 1 and side(one["before"]) == {("rdf:type", "owl:Class"), ("rdfs:label", "Invoice")}
     assert ("rdfs:subClassOf", "ex:Document") in side(one["after"])
+
+
+def test_clear_history_keeps_contents_and_unsaved_edits(ws, client):
+    fid = upload(client, "model.ttl", V1).json()["id"]
+    upload(client, "model.ttl", V2)
+    upload(client, "model.ttl", V3)
+    other = upload(client, "other.ttl", V1).json()["id"]
+    edit = {"op": "add", "s": EX + "Invoice", "p": LABEL, "o": {"lit": {"v": "Bill", "lang": "en"}}}
+    assert client.post("/api/edit", json={"file": fid, "ops": [edit]}, headers=H).status_code == 200
+    pre = client.get("/api/clear").json()["history"]
+    assert (pre["files"], pre["versions"]) == (1, 2) and [(f["name"], f["versions"], f["unsaved"]) for f in pre["perFile"]] == [("model.ttl", 2, True), ("other.ttl", 0, False)]
+    assert client.post("/api/clear", json={"what": "history"}).status_code == 403          # only the app's own page
+    assert client.post("/api/clear", json={"what": "all"}, headers=H).status_code == 422
+    r = client.post("/api/clear", json={"what": "history"}, headers=H)
+    assert r.status_code == 200 and r.json()["versions"] == 2 and r.json()["moved"] == []
+    assert (ws / "model.ttl").read_text(encoding="utf-8") == V3 and (ws / "other.ttl").exists()
+    assert not (ws / wsmod.VERSIONS_DIR / "versions").exists()
+    files = {f["id"]: f for f in client.get("/api/files").json()["files"]}
+    assert files[fid]["versions"] == 0 and files[fid]["dirty"] == 1 and other in files
+    assert len(client.get("/api/versions", params={"file": fid}).json()["versions"]) == 1
+    upload(client, "model.ttl", V2)                                                                      # history starts again
+    assert client.get("/api/clear").json()["history"]["versions"] == 1
+
+
+def test_clear_workspace_moves_files_to_trash_and_keeps_protected_ones(ws, client, tmp_path):
+    (ws / ".ontodesk.toml").write_text('protected = ["locked.ttl"]\n', encoding="utf-8")
+    store.configure(str(ws), [], str(tmp_path / "state"))
+    (ws / "locked.ttl").write_text(V1, encoding="utf-8")
+    fid = upload(client, "model.ttl", V1).json()["id"]
+    upload(client, "model.ttl", V2)
+    edit = {"op": "add", "s": EX + "Invoice", "p": LABEL, "o": {"lit": {"v": "Bill", "lang": "en"}}}
+    client.post("/api/edit", json={"file": fid, "ops": [edit]}, headers=H)
+    pre = client.get("/api/clear").json()["workspace"]
+    assert pre["files"] == ["model.ttl"] and pre["kept"] == ["locked.ttl"] and pre["unsaved"] == ["model.ttl"]
+    r = client.post("/api/clear", json={"what": "workspace"}, headers=H).json()
+    assert r["moved"] == ["model.ttl"] and r["kept"] == ["locked.ttl"] and r["versions"] == 1
+    assert not (ws / "model.ttl").exists() and (ws / "locked.ttl").exists()
+    trash = list((ws / wsmod.VERSIONS_DIR / "trash").iterdir())
+    assert len(trash) == 1 and trash[0].read_text(encoding="utf-8") == V2                  # recoverable by hand
+    assert [f["name"] for f in client.get("/api/files").json()["files"]] == ["locked.ttl"]
+    again = upload(client, "model.ttl", V1).json()                                                       # a fresh start for that name
+    assert again["version"] == 1 and again["versions"] == 0
+    assert next(f for f in client.get("/api/files").json()["files"] if f["id"] == again["id"])["dirty"] == 0
+
+
+def test_clear_history_of_one_file_leaves_the_others(ws, client):
+    fid = upload(client, "model.ttl", V1).json()["id"]
+    upload(client, "model.ttl", V2)
+    other = upload(client, "other.ttl", V1).json()["id"]
+    upload(client, "other.ttl", V3)
+    assert client.post("/api/clear", json={"what": "file", "file": "0" * 12}, headers=H).status_code == 404
+    r = client.post("/api/clear", json={"what": "file", "file": fid}, headers=H)
+    assert r.status_code == 200 and r.json()["versions"] == 1
+    assert (ws / "model.ttl").read_text(encoding="utf-8") == V2
+    files = {f["id"]: f for f in client.get("/api/files").json()["files"]}
+    assert files[fid]["versions"] == 0 and files[other]["versions"] == 1
+    assert client.get("/api/history", params={"file": other, "iri": EX + "Invoice"}).status_code == 200
+
+
+def test_remove_one_file_takes_its_history_and_export_place_with_it(ws, client):
+    fid = upload(client, "model.ttl", V1).json()["id"]
+    upload(client, "model.ttl", V2)
+    other = upload(client, "other.ttl", V1).json()["id"]
+    state = ws / wsmod.VERSIONS_DIR
+    (state / "origins.json").write_text(json.dumps({fid: "/somewhere/model.ttl", other: "/somewhere/other.ttl"}), encoding="utf-8")
+    r = client.post("/api/clear", json={"what": "remove", "file": fid}, headers=H)
+    assert r.status_code == 200 and r.json()["moved"] == ["model.ttl"] and r.json()["versions"] == 1
+    assert not (ws / "model.ttl").exists() and not (state / "versions" / fid).exists()
+    assert [p.read_text(encoding="utf-8") for p in (state / "trash").iterdir()] == [V2]
+    assert json.loads((state / "origins.json").read_text(encoding="utf-8")) == {other: "/somewhere/other.ttl"}
+    assert [f["id"] for f in client.get("/api/files").json()["files"]] == [other]
+    again = upload(client, "model.ttl", V3).json()
+    assert again["version"] == 1 and again["versions"] == 0
+
+
+def _add(s, v, p=LABEL):
+    return {"op": "add", "s": EX + s, "p": p, "o": {"lit": {"v": v, "lang": "en"}}}
+
+
+def test_save_and_discard_the_edits_of_one_term(ws, client):
+    fid = upload(client, "model.ttl", V1).json()["id"]
+    ops = [_add("Invoice", "Bill"), _add("Vendor", "Supplier"), _add("Invoice", "Rechnung")]
+    assert client.post("/api/edit", json={"file": fid, "ops": ops}, headers=H).status_code == 200
+    assert [t["display"] for t in client.get("/api/changes", params={"file": fid}).json()["terms"]] == ["ex:Invoice", "ex:Vendor"]
+
+    r = client.post("/api/save", json={"file": fid, "term": EX + "Invoice"}, headers=H).json()
+    assert r["saved"] == 2 and r["dirty"] == 1 and [t["display"] for t in r["terms"]] == ["ex:Vendor"]
+    on_disk = (ws / "model.ttl").read_text(encoding="utf-8")
+    assert '"Bill"@en' in on_disk and '"Rechnung"@en' in on_disk and "Supplier" not in on_disk     # only that term was written
+    assert client.get("/api/versions", params={"file": fid}).json()["current"] == 2                 # a version like any save
+    assert '"Supplier"@en' in client.get(f"/api/files/{fid}/source").json()["text"]                 # the other edit is still there, unsaved
+
+    client.post("/api/edit", json={"file": fid, "ops": [_add("Invoice", "Faktura")]}, headers=H)
+    r = client.post("/api/discard", json={"file": fid, "term": EX + "Vendor"}, headers=H).json()
+    assert r["discarded"] == 1 and r["dirty"] == 1 and [t["display"] for t in r["terms"]] == ["ex:Invoice"]
+    text = client.get(f"/api/files/{fid}/source").json()["text"]
+    assert "Supplier" not in text and '"Faktura"@en' in text
+    assert client.post("/api/discard", json={"file": fid, "term": EX + "Vendor"}, headers=H).status_code == 404   # nothing left of it
+    r = client.post("/api/save", json={"file": fid, "term": EX + "Invoice"}, headers=H).json()                    # the last one: an ordinary save
+    assert r["saved"] == 1 and r["dirty"] == 0 and '"Faktura"@en' in (ws / "model.ttl").read_text(encoding="utf-8")
+
+
+def test_edits_that_belong_together_stay_together(ws, client):
+    fid = upload(client, "model.ttl", V1).json()["id"]
+    TYPE, CLASS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://www.w3.org/2002/07/owl#Class"
+    SUB = "http://www.w3.org/2000/01/rdf-schema#subClassOf"
+    ops = [{"op": "create", "s": EX + "Document", "statements": [{"p": TYPE, "o": {"iri": CLASS}}]},
+           {"op": "add", "s": EX + "Invoice", "p": SUB, "o": {"iri": EX + "Document"}},
+           {"op": "rename", "s": EX + "Vendor", "to": EX + "Supplier"}, _add("Supplier", "Supplier")]
+    assert client.post("/api/edit", json={"file": fid, "ops": ops}, headers=H).status_code == 200
+    # a new term that another edit points to cannot be discarded alone
+    r = client.post("/api/discard", json={"file": fid, "term": EX + "Document"}, headers=H)
+    assert r.status_code == 409 and r.json()["code"] == "depends" and "ex:Invoice" in r.json()["detail"]
+    assert client.get("/api/changes", params={"file": fid}).json()["dirty"] == 4                    # nothing was changed
+    # a rename ties the old and the new name: asking for one takes both
+    terms = {t["display"]: t["with"] for t in client.get("/api/changes", params={"file": fid}).json()["terms"]}
+    assert terms["ex:Supplier"] == ["ex:Vendor"]
+    r = client.post("/api/save", json={"file": fid, "term": EX + "Supplier"}, headers=H).json()
+    assert r["saved"] == 2 and r["dirty"] == 2
+    on_disk = (ws / "model.ttl").read_text(encoding="utf-8")
+    assert "ex:Supplier a owl:Class" in on_disk and "ex:Vendor" not in on_disk and "ex:Document" not in on_disk
+    r = client.post("/api/discard", json={"file": fid, "term": EX + "Invoice"}, headers=H).json()   # now the new term can go too
+    assert client.post("/api/discard", json={"file": fid, "term": EX + "Document"}, headers=H).json()["dirty"] == 0
+    assert (ws / "model.ttl").read_text(encoding="utf-8") == on_disk

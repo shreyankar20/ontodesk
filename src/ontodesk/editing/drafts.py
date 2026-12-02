@@ -104,6 +104,70 @@ def _impact_of_draft(info: wsmod.FileInfo, entry: dict) -> dict:
     return _impact(info.id, before, entry["triples"], entry["scan"]["prefixes"])
 
 
+def term_group(ops: list[dict], term: str) -> set[str]:
+    """The terms whose unsaved edits go together with those of `term`: a rename ties the old and the new name."""
+    group = {term}
+    grew = True
+    while grew:
+        grew = False
+        for op in ops:
+            if op.get("op") == "rename" and (op.get("s") in group) != (op.get("to") in group):
+                group |= {op.get("s"), op.get("to")}
+                grew = True
+    return group
+
+
+def _touches(op: dict, group: set[str]) -> bool:
+    return op.get("s") in group or op.get("to") in group
+
+
+def _points_to(op: dict) -> set[str]:
+    """The terms an edit refers to as a value."""
+    out = {v.get("iri") for v in (op.get("o"), op.get("new")) if isinstance(v, dict)}
+    out |= {st.get("o", {}).get("iri") for st in op.get("statements") or [] if isinstance(st.get("o"), dict)}
+    return {x for x in out if x}
+
+
+def split_draft(info: wsmod.FileInfo, entry: dict, d: dict, term: str, keep_chosen: bool) -> dict:
+    """Take the unsaved edits of one term out of a file's draft: to save them alone (`keep_chosen`), or to drop them.
+
+    Returns {"chosen": the term's edits, "rest": the others, "saved_text": the file with only the chosen edits
+    (or as it is on disk, when dropping), "text": that with the others on top}. Refuses, and changes nothing,
+    when the edits cannot be told apart cleanly."""
+    prefixes = {**NS, **entry["scan"]["prefixes"]}
+    name = lambda iri: display_term(iri, prefixes)  # noqa: E731
+    if d.get("conflicts"):
+        raise ApiError(409, "conflicts", "The file changed on disk and some edits no longer apply. Save or discard all of them first.")
+    group = term_group(d["ops"], term)
+    chosen = [op for op in d["ops"] if _touches(op, group)]
+    rest = [op for op in d["ops"] if not _touches(op, group)]
+    if not chosen:
+        raise ApiError(404, "nothing", f"There are no unsaved edits of {name(term)}.")
+    raw = info.path.read_bytes()
+    disk = (raw[len(BOM):] if raw.startswith(BOM) else raw).decode("utf-8")
+    if not keep_chosen:                             # an edit that stays must not point to a term that goes away again
+        made = {op["s"] for op in chosen if op.get("op") == "create"}
+        for op in rest:
+            hit = made & _points_to(op)
+            if hit:
+                raise ApiError(409, "depends", f"{name(sorted(hit)[0])} is new and {name(op['s'])} already points to it. "
+                               f"Discard the edits of {name(op['s'])} first, or discard everything.")
+    saved_text, lost = disk, []
+    if keep_chosen:
+        saved_text, _, lost = store.replay_ops(disk, info.base, chosen)
+    text, _, lost_rest = store.replay_ops(saved_text, info.base, rest)
+    if lost or lost_rest:
+        why = (lost or lost_rest)[0]
+        raise ApiError(409, "depends", f"These edits build on each other and can't be separated ({why['reason']}). Save or discard all of them together.")
+    # every other term must come out exactly as it is in the draft now
+    subjects = {x for op in (d["ops"] if keep_chosen else rest) for x in (op.get("s"), op.get("to")) if x}
+    pick = lambda tuples: own_statements([t for t in tuples if t[0] in subjects or t[0].startswith("_:")])  # noqa: E731
+    now, then = pick(entry["triples"]), pick(parse_turtle(text, info.base)[0])
+    if any(now.get(s_, frozenset()) != then.get(s_, frozenset()) for s_ in subjects):
+        raise ApiError(409, "depends", "These edits build on each other and can't be separated. Save or discard all of them together.")
+    return {"chosen": chosen, "rest": rest, "saved_text": saved_text, "text": text, "raw": raw}
+
+
 def _changed_terms(info: wsmod.FileInfo, entry: dict, ops: list[dict]) -> list[dict]:
     """Each term the unsaved changes touch, as the saved file has it and as it is with the changes: for a
     side-by-side view. A term whose changes cancel out is left out."""
@@ -120,6 +184,8 @@ def _changed_terms(info: wsmod.FileInfo, entry: dict, ops: list[dict]) -> list[d
         a, b = old.get(s_, frozenset()), new.get(s_, frozenset())
         if a != b:
             out.append({"iri": s_, "display": display_term(s_, {**NS, **prefixes}),
+                        # terms whose edits can only be saved or discarded together with this one's
+                        "with": [display_term(x, {**NS, **prefixes}) for x in sorted(term_group(ops, s_) - {s_})],
                         "saved": [show_statement(k, prefixes) for k in sorted(a, key=repr)],
                         "changed": [show_statement(k, prefixes) for k in sorted(b, key=repr)]})
     return out

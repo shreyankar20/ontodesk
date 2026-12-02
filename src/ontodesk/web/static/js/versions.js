@@ -1,6 +1,6 @@
 /* Versions add-on for the OntoDesk.
    A workspace file that is replaced (same file name uploaded again) or saved keeps its earlier contents.
-   This shows them: per file (Files panel -> History) and per term (Inspector -> History), and lets the user go back. */
+   This shows them: per file (Changes -> History) and per term (Inspector -> History), and lets the user go back. */
 (() => {
 'use strict';
 
@@ -94,6 +94,27 @@ function start() {
         changeBox(v),
         btn ? h('div', { class: 'ver-act' }, btn) : null);
     });
+    // removes the earlier versions of this file and of its terms; the file itself and unsaved edits stay
+    const earlier = data.versions.filter(v => !v.current).length;
+    const clearLabel = 'Clear this file\u2019s history…';
+    const clearBtn = h('button', { class: 'btn ver-clear', type: 'button', title: 'Remove the earlier versions of this file and of its terms. What the file contains now stays, and so do unsaved edits.' }, clearLabel);
+    clearBtn.addEventListener('click', async () => {
+      if (busy || !allowed()) return;
+      if (!clearBtn.classList.contains('armed')) {
+        clearBtn.classList.add('armed'); clearBtn.textContent = `Remove ${plural(earlier, 'earlier version', 'earlier versions')}?`;
+        setTimeout(() => { clearBtn.classList.remove('armed'); clearBtn.textContent = clearLabel; }, 5000);
+        return;
+      }
+      busy = true;
+      try {
+        const r = await post('/api/clear', { what: 'file', file: file.id });
+        toast(`Removed ${plural(r.versions, 'earlier version', 'earlier versions')} of ${file.name}. The file itself is unchanged.`);
+        dlg.close();
+        await R.refreshFiles();
+        if (isOpen(file.id)) await R.reloadView({});
+      } catch (err) { toast(err.message, true); }
+      finally { busy = false; }
+    });
     body.replaceChildren(
       h('h2', {}, 'Versions'),
       h('p', { class: 'sub' }, data.name),
@@ -101,7 +122,7 @@ function start() {
         + `Switching to another version does not make a new one: it only changes which version is the current one. `
         + `The current version and ${data.keep} others are kept. To see what changed for one term, open the file and select the term: its history is in the Inspector.`),
       h('div', { class: 'chg-list' }, rows),
-      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close')));
+      h('div', { class: 'foot' }, earlier ? clearBtn : null, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close')));
   }
   R.openVersions = openVersions;
 
@@ -121,13 +142,36 @@ function start() {
     const cell = (show, n, sign, text, cls) => h('div', { class: 'df-cell ' + cls },
       h('span', { class: 'df-n' }, show ? String(n) : ''), h('span', { class: 'df-s' }, show ? sign : ''), h('span', { class: 'df-t' }, show ? text : ''));
     const grid = h('div', { class: 'df-grid' }, h('div', { class: 'df-head' }, leftTitle), h('div', { class: 'df-head' }, rightTitle));
-    for (const r of rows) {
+    // Shown: the term's own line, every changed line, and one unchanged line on each side of a change. A longer
+    // stretch of unchanged lines is folded into one row that opens on a click, as in a code review.
+    const changed = rows.map(r => r.kind !== 'same');
+    const keep = rows.map((r, i) => i === 0 || changed[i] || !!changed[i - 1] || !!changed[i + 1]);
+    const anyChange = changed.some(Boolean);
+    let hunk = 0, folded = [];
+    const closeFold = () => {
+      if (folded.length >= 3) {
+        const cells = folded;
+        const b = h('button', { class: 'df-fold', type: 'button', title: 'Show these lines' }, `… ${cells.length / 2} unchanged lines`);
+        b.addEventListener('click', () => { cells.forEach(c => c.classList.remove('df-hidden')); b.remove(); });
+        cells.forEach(c => c.classList.add('df-hidden'));
+        grid.insertBefore(b, cells[0]);
+      }
+      folded = [];
+    };
+    rows.forEach((r, i) => {
       const onLeft = r.kind !== 'add', onRight = r.kind !== 'rem';
       if (onLeft) ln++;
       if (onRight) rn++;
-      grid.append(cell(onLeft, ln, r.kind === 'rem' ? '−' : '', r.text, onLeft ? (r.kind === 'rem' ? 'rem' : '') : 'gap'),
-        cell(onRight, rn, r.kind === 'add' ? '+' : '', r.text, onRight ? (r.kind === 'add' ? 'add' : '') : 'gap'));
-    }
+      const a = cell(onLeft, ln, r.kind === 'rem' ? '−' : '', r.text, onLeft ? (r.kind === 'rem' ? 'rem' : '') : 'gap');
+      const b = cell(onRight, rn, r.kind === 'add' ? '+' : '', r.text, onRight ? (r.kind === 'add' ? 'add' : '') : 'gap');
+      if (changed[i]) {                       // a run of changed lines is one stop for the previous / next arrows
+        if (!changed[i - 1]) { hunk++; a.classList.add('hunk'); }
+        a.dataset.hunk = b.dataset.hunk = String(hunk);
+      }
+      grid.append(a, b);
+      if (anyChange && !keep[i]) folded.push(a, b); else closeFold();
+    });
+    closeFold();
     return { grid, removed: lines.filter(t => !Rt.has(t)).length, added: lines.filter(t => !L.has(t)).length };
   }
   const diffBadges = (n, m) => [h('span', { class: 'df-badge rem' }, '−' + n), ' ', h('span', { class: 'df-badge add' }, '+' + m)];
@@ -358,7 +402,7 @@ function start() {
         ? `Only ${p.display} changes: ${plural(p.toRemove.length, 'statement is', 'statements are')} removed and ${p.toAdd.length} added, as an unsaved change in ${p.fileName}.`
         : `Only ${p.display} changes: ${plural(p.toRemove.length, 'statement is', 'statements are')} removed and ${p.toAdd.length} added, and ${p.fileName} is saved straight away. `
           + `The file becomes version ${p.fileVersionNow + 1}; the term is back at its version ${p.version}. The rest of the file is not touched.`),
-      h('p', {}, 'To undo it later, use another version of this term, or switch the whole file back in Files → History.'),
+      h('p', {}, 'To undo it later, use another version of this term, or switch the whole file back in Changes → History.'),
       h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => { confirmBox.hidden = true; askBtn.hidden = false; } }, 'Not now'), useBtn));
     tBody.replaceChildren(...[
       h('h2', {}, `${p.display} · version ${p.version}`),
@@ -398,7 +442,7 @@ function start() {
     });
     box.replaceChildren(...[...notes, rows.length ? h('div', { class: 'ver-list' }, rows) : null,
       h('p', { class: 'hint ver-foot' }, `A term gets a new version only when its own properties or relations change. The current version and ${data.keep} others are kept per term, `
-        + 'also after the file versions they came from are gone. To switch the whole file, use Files → History.')].filter(Boolean));
+        + 'also after the file versions they came from are gone. To switch the whole file, use Changes → History.')].filter(Boolean));
   }
 
   // ---------- marks on the graph: new / changed in the current version, and unsaved ----------
