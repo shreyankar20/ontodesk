@@ -34,6 +34,8 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Edit relations | Add, replace and remove a term's relations: types, superclasses, equivalent and disjoint classes, domain, range, inverse, super-properties, any other relation |
 | Create a term | Add a new class, property or individual with its name, label and parent |
 | Rename a term | Give a term a new IRI; the name is changed in every workspace file that uses it, and files that cannot be edited are listed |
+| Add a relation | Link a term to another. Targets are narrowed to the members of the class the relation points to; a relation that does not exist yet can be created on the spot |
+| Save or discard one term | In Changes, save or discard the unsaved edits of a single term and leave the others as they are |
 | Delete a term | Remove a term from its file, after showing which other terms still point to it |
 | Small saves | A save changes only the lines of the statements you edited, so Git diffs and merges stay small |
 | Checked edits | Every edit is parsed again and must contain exactly the intended statements, or it is rejected |
@@ -49,8 +51,8 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 |---|---|
 | Desktop app | The app in its own window, with the computer's own Open and Save dialogs |
 | Open a file where it lives | Open a Turtle file from any folder on the computer. You work on a copy, and the app remembers the file: Export writes back to it and Update reads it again |
-| Workspace | Every opened or uploaded file becomes a working copy in the workspace folder; nothing outside it changes until you export |
-| Choose where to export | A file that was uploaded can be given a place to export to; the choice is remembered |
+| Workspace | Every opened file becomes a working copy in the workspace folder; nothing outside it changes until you export |
+| Choose where to export | A file that arrived as a copy (dropped, or opened where the app cannot see your folders) can be given a place to export to; the choice is remembered |
 | File versions | The current content and the 5 versions before it are kept; you can go back to any of them |
 | Term versions | Each term has its own versions, with what was added and removed in each; one term can be put back without touching the rest of the file |
 | Side-by-side comparison | Unsaved changes, versions and the ontology file are compared term by term: red lines go away, green lines come in |
@@ -59,6 +61,10 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Export | Writes the workspace file to the actual ontology file, after a comparison and a confirmation |
 | Download | A copy of any workspace file |
 | Trash | A deleted file is moved to the workspace trash folder |
+| Clear history | Remove the earlier versions of one file, or of all files, and of their terms; current contents and unsaved edits stay |
+| Remove one file | Take one working copy out of the workspace together with its history, unsaved edits and export location |
+| Clear workspace | Remove all working copies, history and unsaved edits. The working copies go to the trash folder; the actual files are not touched |
+| Workspaces | Keep separate sets of files, each with its own history, unsaved edits and export locations. Create, switch, rename and delete them; the app reopens the one used last |
 
 ## Limits
 

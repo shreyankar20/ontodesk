@@ -86,17 +86,22 @@ function pickSearch(i) {
 
 /* ---------- wiring ---------- */
 $('#file').addEventListener('change', e => { uploadFiles(e.target.files); e.target.value = ''; });
-document.querySelectorAll('label.btn[for="file"]').forEach(l => l.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } }));
 $('#filesBtn').addEventListener('click', e => { e.stopPropagation(); toggleFilesPanel(); });
 $('#filesPanel').addEventListener('click', e => e.stopPropagation());
 document.addEventListener('click', () => { if (!$('#filesPanel').hidden) toggleFilesPanel(false); });
-$('#openLocal').addEventListener('click', openLocalFile);
+// one way in: from where the file lives when the app can see this computer's folders, else a copy through the browser
+const openAnyFile = () => (LOCAL_FILES ? openLocalFile() : $('#file').click());
+$('#openFile').addEventListener('click', openAnyFile);
+$('#openFileStart').addEventListener('click', openAnyFile);
+$('#clearBtn').addEventListener('click', openClearDialog);
+$('#wsBtn').addEventListener('click', e => { e.stopPropagation(); openWsMenu(); });
+document.addEventListener('click', e => { if (!e.target.closest('#wsWrap')) closeWsMenu(); });
 $('#viewSelected').addEventListener('click', () => {
   const ids = [...document.querySelectorAll('#filesList input[type=checkbox]:checked')].map(c => c.value);
   if (!ids.length) { toast('Tick at least one file.'); return; }
   viewFiles(ids);
 });
-$('#fitBtn').addEventListener('click', () => network && network.fit({ animation: { duration: 450, easingFunction: 'easeInOutQuad' } }));
+$('#fitBtn').addEventListener('click', () => network && network.fit({ animation: glide(450) }));
 try { const saved = localStorage.getItem('rdfv.expandLimit'); if (saved) $('#optLimit').value = saved; } catch (_) { /* storage unavailable */ }
 $('#optLimit').addEventListener('change', () => {
   const v = getLimit();
@@ -114,6 +119,7 @@ $('#optType').addEventListener('change', () => { if (S) { S.token++; S.selected 
 $('#optLabels').addEventListener('change', () => {
   if (!S || !edgesDS) return;
   const on = $('#optLabels').checked;
+  S.labelsAuto = false;      // the user's choice from here on
   edgesDS.update(edgesDS.get({ filter: e => edgeBase.has(e.id) }).map(e => ({ id: e.id, label: on ? edgeBase.get(e.id).fullLabel : '' })));
   reapplySelection();
 });
@@ -123,6 +129,7 @@ $('#optLabelMode').addEventListener('change', () => {
   const mode = $('#optLabelMode').value, up = [];
   nodesDS.forEach(n => { const nd = S.nodes.get(n.id); if (!nd) return; const b = nodeBase.get(n.id); b.label = nodeLabel(nd, mode); up.push({ id: n.id, label: b.label }); });
   nodesDS.update(up);
+  reapplySelection();       // nodes dimmed by a selection stay without a label
   renderBrowser();
   if (S.brSel) syncBrowserSelection(S.brSel);
 });
@@ -243,7 +250,7 @@ window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
   const fl = e.dataTransfer && e.dataTransfer.files;
-  if (fl && fl.length) uploadFiles(fl);
+  if (fl && fl.length) uploadFiles(fl, true);
 });
 
 function splitter(handle, onMove) {

@@ -35,6 +35,7 @@ src/ontodesk/
     versions.py        file versions, term versions, going back
     exchange.py        compare with, update from and export to the ontology file
     local.py           files on the user's own computer: browse, open from a path, choose where to export
+    workspaces.py      list, create, switch, rename and delete workspaces
   core/
     vocabulary.py      IRIs of the RDF / RDFS / OWL / SKOS / SHACL / XSD terms the app knows
     turtle_scan.py     statement boundaries, subjects and line ranges of a Turtle text
@@ -54,6 +55,7 @@ src/ontodesk/
     node_versions.py   versions of single terms
     tracking.py        keeps versions up to date when a file enters or changes
     sync.py            which actual file a workspace file belongs to, and how the two compare
+    spaces.py          several workspaces: the folder the app starts with is the first, the others live in its `.workspaces` folder
   web/
     index.html         the page (markup only)
     static/css/        app.css (viewer), editor.css (editing, versions, dialogs)
@@ -174,5 +176,5 @@ served by `api/local.py`. The workspace and drafts live in the user's applicatio
 ## Tests
 
 `tests/` covers the Turtle parser and editor (`test_editing.py`), the endpoints (`test_api.py`),
-versions (`test_versions.py`), exchange (`test_exchange.py`) and impact analysis (`test_impact.py`).
+versions (`test_versions.py`), workspaces (`test_workspaces.py`), exchange (`test_exchange.py`) and impact analysis (`test_impact.py`).
 Run them with `uv run --extra test pytest -q`.

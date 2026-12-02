@@ -21,13 +21,13 @@
     <button id="browserBtn" class="btn" type="button" aria-pressed="false" aria-controls="browser" title="Show or hide the class / property / individual browser">Browser</button>
     <input type="file" id="file" accept=".ttl,.turtle,.n3,.nt,text/turtle" multiple hidden>
     <div class="files-wrap">
-      <button id="filesBtn" class="btn" type="button" aria-expanded="false" aria-controls="filesPanel">Files <span class="count" id="filesCount">0</span></button>
+      <button id="filesBtn" class="btn" type="button" aria-expanded="false" aria-controls="filesPanel">Files <span class="ws-name" id="filesWs" hidden></span><span class="count" id="filesCount">0</span></button>
       <div id="filesPanel" class="files-panel" hidden>
-        <div class="fp-head"><b>Files</b><span>Tick several to view them together as one merged graph. Saving, Update, Export and History are in the Changes button of the toolbar.</span><span id="wsWhere" hidden></span></div>
+        <div class="fp-head"><div class="fp-title"><b>Files</b><div class="ws-wrap" id="wsWrap" hidden><button class="ws-btn" type="button" id="wsBtn" aria-haspopup="menu" aria-expanded="false" title="Each workspace holds its own set of files, with their history. Switch, or make a new one."></button><div class="ws-menu" id="wsMenu" role="menu" hidden></div></div></div><span>Tick several to view them together as one merged graph. Saving, Update, Export and History are in the Changes button of the toolbar.</span><span id="wsWhere" hidden></span></div>
         <div id="filesList" class="fp-list"></div>
         <div class="fp-foot">
-          <button class="btn" type="button" id="openLocal" hidden title="Open a Turtle file from where it lives on this computer. The app remembers the file: Export writes back to it, Update reads it again.">Open file…</button>
-          <label class="btn" for="file" tabindex="0" title="Add a copy of a Turtle file to the workspace. A file with the same name is replaced and its earlier content kept as a version.">Upload .ttl</label>
+          <button class="btn" type="button" id="openFile" title="Open a Turtle file. You work on a copy in the workspace; a file with the same name is replaced and its earlier content kept as a version.">Open file…</button>
+          <button class="fp-clear" type="button" id="clearBtn" title="Clear the history of all files, or the whole workspace. The actual ontology files are never touched.">Clear…</button>
           <button class="btn primary" type="button" id="viewSelected">View selected</button>
         </div>
       </div>
@@ -83,10 +83,10 @@
       <div id="empty" class="empty">
         <div class="drop-card">
           <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2.6" fill="#D99A0B"/><circle cx="19" cy="7" r="2.6" fill="#4C8DF6"/><circle cx="12" cy="18" r="2.6" fill="#2BAE8E"/><path d="M7.4 6.4 16.5 7M6.3 8.2l4.4 7.6M17.6 9.3l-4.2 6.6" stroke="currentColor" stroke-width="1.2" fill="none" opacity=".5"/></svg>
-          <h2>Drop a Turtle file here</h2>
-          <p>It's uploaded to the local server, checked for valid Turtle, and drawn with classes, individuals and properties as separate kinds of nodes. Click any node to see its SKOS description and its block in the source.</p>
+          <h2>Open a Turtle file</h2>
+          <p>Or drop one here. It is checked for valid Turtle and drawn with classes, individuals and properties as separate kinds of nodes. Click any node to see its SKOS description and its block in the source.</p>
           <div class="row">
-            <label class="btn primary" for="file">Choose a file</label>
+            <button class="btn primary" type="button" id="openFileStart">Open a file…</button>
 
           </div>
           <div id="recent" class="recent" hidden></div>
@@ -105,7 +105,7 @@
           <button type="button" role="tab" data-rtab="quality" aria-selected="false">Quality <span class="qbadge" id="qBadge" hidden></span></button>
         </div>
         <div class="details" id="details" role="tabpanel" aria-label="Inspector">
-          <p class="hint">Upload or open a Turtle file to begin.</p>
+          <p class="hint">Open a Turtle file to begin.</p>
         </div>
         <div class="details pane" id="sparqlPane" role="tabpanel" aria-label="SPARQL" hidden>
           <div class="sq-head">
@@ -135,7 +135,7 @@
     </aside>
   </main>
 </div>
-<div class="dragveil">Drop to upload</div>
+<div class="dragveil">Drop to open</div>
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>

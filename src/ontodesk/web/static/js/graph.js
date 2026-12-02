@@ -29,6 +29,55 @@ function computeGraph(opt) {
   }
   return { nodes, edges, degree };
 }
+// How much drawing the graph on screen can afford. Every pan or zoom redraws all nodes and edges, so larger
+// graphs give up the costly decorations (curves, dashes, label outlines) and hide edges while they move.
+let DRAW = { hideEdges: false, straight: false, solid: false, plain: false, hover: true };
+function drawBudget(nodes, edges) {
+  return { hideEdges: edges > 150, straight: edges > 300, solid: edges > 900, plain: nodes > 700 || edges > 900, hover: edges <= 300 };
+}
+// With the layout frozen, the graph library redraws the whole graph at once after every single change: each
+// batch of restyled items, and each node that is moved. Selecting a term makes dozens of such changes, which
+// in a large graph froze the page for seconds. Changes made inside `fn` are drawn together, once.
+// (The two events are the library's own switch for this; it has no public call for it.)
+function quietDraw(fn) {
+  const net = network;
+  if (!net || !net.body || !net.body.emitter) return fn();
+  net.body.emitter.emit('_blockRedraw');
+  try { return fn(); }
+  finally {
+    // after the library's own deferred redraws for these changes have come and gone
+    setTimeout(() => {
+      if (net !== network) return;
+      net.body.emitter.emit('_allowRedraw');
+      net.redraw();
+    }, 0);
+  }
+}
+// A camera move redraws the whole graph for every frame, with all edges. A heavy graph cannot do that smoothly,
+// so there the view jumps straight to its target instead of gliding.
+function glide(ms) {
+  const heavy = nodesDS && edgesDS && (nodesDS.length > 400 || edgesDS.length > 300);
+  return heavy ? false : { duration: ms, easingFunction: 'easeInOutQuad' };
+}
+// Expanding and collapsing change the graph without building it again: keep the canvas settings in step.
+// (Dashes and label outlines are part of each item and follow at the next full redraw.)
+function tuneDrawing() {
+  if (!network || !edgesDS) return;
+  const next = drawBudget(nodesDS.length, edgesDS.length);
+  if (next.hideEdges === DRAW.hideEdges && next.straight === DRAW.straight && next.hover === DRAW.hover) return;
+  DRAW = { ...DRAW, hideEdges: next.hideEdges, straight: next.straight, hover: next.hover };
+  network.setOptions(canvasOptions());
+}
+function canvasOptions() {
+  return {
+    // hover: the pointer is tested against every node and edge on each mouse move; tooltips do not need it
+    interaction: { hover: DRAW.hover, tooltipDelay: 180, hideEdgesOnDrag: DRAW.hideEdges, hideEdgesOnZoom: DRAW.hideEdges, keyboard: false },
+    // a label is not drawn while it is too small on screen to be read (the library's own limit is 4px)
+    nodes: { chosen: false, scaling: { label: { drawThreshold: DRAW.straight ? 7 : 5 } } },
+    edges: { chosen: false, scaling: { label: { drawThreshold: DRAW.straight ? 8 : 5 } },
+      smooth: DRAW.straight ? false : { enabled: true, type: 'continuous', roundness: 0.35 } },
+  };
+}
 const MARK = { added: '#2EA043', changed: '#E3A008', unsaved: '#4C8DF6' };
 const MARK_TEXT = { added: 'New in the current version of its file', changed: 'Changed in the current version of its file', unsaved: 'Has unsaved changes' };
 let MARKS = new Map();          // node id -> 'added' | 'changed' | 'unsaved' (set by static/versions.js)
@@ -60,7 +109,7 @@ function makeNodeBase(n, deg, opt) {
   return {
     id: n.id, label: nodeLabel(n, opt.labelMode), title: nodeTitle(n) + (mark ? '\n' + MARK_TEXT[mark] : ''), shape, size, color,
     borderWidth: mark ? 4 : n.external ? 1.4 : 1.2, shapeProperties: { borderDashes: n.external ? [4, 3] : false },
-    font: { color: rgba(T.ink, 0.92), size: fsize, face: 'Inter, system-ui, sans-serif', strokeWidth: 4, strokeColor: T.canvas },
+    font: { color: rgba(T.ink, 0.92), size: fsize, face: 'Inter, system-ui, sans-serif', strokeWidth: DRAW.plain ? 0 : 4, strokeColor: T.canvas },
     shadow: { enabled: false }
   };
 }
@@ -74,6 +123,7 @@ function makeEdgeBase(e, opt) {
   else if (p === INVERSE) { dashes = [1, 3]; arrows = { to: { enabled: false } }; }
   if (e.inversePred) arrows = { to: { enabled: true, scaleFactor: 0.5 }, from: { enabled: true, scaleFactor: 0.5 } };
   if (S.symmetric.has(p)) arrows = { to: { enabled: false } };
+  if (DRAW.solid) dashes = false;       // the colour still tells the kinds of relation apart
   const lbl = localName(p) + (e.inversePred ? ' ⇄ ' + localName(e.inversePred) : '');
   return {
     id: e.id, from: e.from, to: e.to, pred: p, inversePred: e.inversePred, fullLabel: lbl,
@@ -88,11 +138,14 @@ function makeEdgeBase(e, opt) {
 function renderGraph(keepPositions) {
   const opt = readOpts();
   const g = computeGraph(opt);
-  if (S.firstRender) { $('#optLabels').checked = g.edges.length <= 400; opt.labels = $('#optLabels').checked; }
+  // relation names on every edge are only readable, and only affordable, in a small graph; the choice follows the
+  // size of the graph until the user sets the checkbox themself
+  if (S.firstRender || S.labelsAuto !== false) { $('#optLabels').checked = g.edges.length <= 400; opt.labels = $('#optLabels').checked; }
   const big = g.nodes.length > 700 || g.edges.length > 900;
+  DRAW = drawBudget(g.nodes.length, g.edges.length);
   let positions = null;
   if (network) { if (keepPositions) positions = network.getPositions(); network.destroy(); network = null; }
-  nodeBase.clear(); nodeCol.clear(); edgeBase.clear();
+  nodeBase.clear(); nodeCol.clear(); edgeBase.clear(); forgetStyles();
   S.sat = []; S.satE = [];
   S.drawn = new Set(g.nodes);
 
@@ -134,9 +187,7 @@ function renderGraph(keepPositions) {
   network = new vis.Network($('#graph'), { nodes: nodesDS, edges: edgesDS }, {
     autoResize: true,
     layout: { improvedLayout: g.nodes.length < 250 },
-    interaction: { hover: true, tooltipDelay: 180, hideEdgesOnDrag: big, hideEdgesOnZoom: big, keyboard: false },
-    nodes: { chosen: false },
-    edges: { chosen: false, smooth: big ? false : { enabled: true, type: 'continuous', roundness: 0.35 } },
+    ...canvasOptions(),
     physics: {
       enabled: !reuse,          // only for the first layout; afterwards nodes stay where they are
       solver: 'forceAtlas2Based',
@@ -181,7 +232,7 @@ function renderGraph(keepPositions) {
     const id = String(p.nodes[0]);
     if (id.startsWith('lit:') || id.startsWith('more:')) return;
     if (S.mode === 'explore') expandNode(p.nodes[0]);
-    else network.focus(p.nodes[0], { scale: Math.max(1, network.getScale()), animation: { duration: 400, easingFunction: 'easeInOutQuad' } });
+    else network.focus(p.nodes[0], { scale: Math.max(1, network.getScale()), animation: glide(400) });
   });
   renderStats(g);
   renderLegend();
@@ -342,8 +393,10 @@ function placeholderEdge(p) {
   return { id: 'pe:' + p.id, from: p.parent, to: p.id, dashes: [2, 4], width: 1, length: 110,
     color: { color: c, highlight: c, hover: c, inherit: false }, arrows: { to: { enabled: false } } };
 }
-function syncGraph(placements = {}) {
+function syncGraph(placements = {}) { return quietDraw(() => syncGraphNow(placements)); }
+function syncGraphNow(placements = {}) {
   if (!S || !network) return;
+  forgetStyles();           // nodes come and go here; the next highlight styles everything afresh
   const opt = readOpts();
   const g = computeGraph(opt);
   const ph = computePlaceholders();
@@ -379,6 +432,7 @@ function syncGraph(placements = {}) {
   const addE = [];
   for (const e of g.edges) { if (edgeBase.has(e.id)) continue; const b = makeEdgeBase(e, opt); edgeBase.set(e.id, b); addE.push({ ...b }); }
   if (addE.length) edgesDS.add(addE);
+  tuneDrawing();
   S.drawn = new Set(g.nodes);
   renderStats(g);
   updateModeButtons();

@@ -13,7 +13,7 @@ from ontodesk.core.store import (
     parse_turtle, persist_draft, replay_ops, write_guard,
 )
 from ontodesk.editing import edits as editing
-from ontodesk.editing.drafts import apply_ops_to_draft, draft_state, editable, impact_of_ops
+from ontodesk.editing.drafts import apply_ops_to_draft, draft_state, editable, impact_of_ops, split_draft
 from ontodesk.versions import workspace as wsmod
 from ontodesk.versions.tracking import note_change, track_file
 
@@ -30,6 +30,7 @@ class EditRequest(BaseModel):
 class FileRequest(BaseModel):
     file: str
     force: bool = False
+    term: str | None = None      # save / discard: only the unsaved edits of this term
 
 
 @router.post("/api/impact")
@@ -162,6 +163,15 @@ def discard(req: FileRequest, request: Request) -> dict:
     write_guard(request)
     with lock:
         info = file_info(req.file)
+        d = drafts.get(req.file)
+        if req.term and d and d["ops"]:             # only the edits of one term; the others stay as they are
+            info, entry = editable(req.file)
+            d = drafts[req.file]
+            part = split_draft(info, entry, d, req.term, keep_chosen=False)
+            d.update(ops=part["rest"], text=part["text"], redo=[], history=[], version=d["version"] + 1)
+            persist_draft(info, d)
+            forget_file(req.file)
+            return {**draft_state(req.file), "discarded": len(part["chosen"])}
         drafts.pop(req.file, None)
         store.DRAFTS.drop(info.path)
         forget_file(req.file)
@@ -185,7 +195,11 @@ def save(req: FileRequest, request: Request) -> dict:
         if hashlib.sha256(raw).hexdigest()[:16] != d["base_rev"]:
             forget_file(req.file)
             raise ApiError(409, "stale", "The file changed on disk just now. It has been reloaded; please save again.")
-        data = (BOM if entry["bom"] else b"") + d["text"].encode("utf-8")
+        # only the edits of one term: the file gets those, the others stay unsaved on top of the new content
+        part = split_draft(info, entry, d, req.term, keep_chosen=True) if req.term else None
+        if part and not part["rest"]:
+            part = None                             # it was everything there is: an ordinary save
+        data = (BOM if entry["bom"] else b"") + (part["saved_text"] if part else d["text"]).encode("utf-8")
         try:
             track_file(info.id, info.name, info.base, info.path)
             wsmod.atomic_write(info.path, data)
@@ -193,9 +207,13 @@ def save(req: FileRequest, request: Request) -> dict:
             note_change(info.id, info.base, raw, data, "saved in the app", now_iso(), now_v)
         except OSError as err:
             raise ApiError(500, "write_failed", f"Could not write {info.name}: {err}") from err
-        saved = len(d["ops"])
-        drafts.pop(req.file, None)
-        store.DRAFTS.drop(info.path)
+        saved = len(part["chosen"]) if part else len(d["ops"])
+        if part:
+            d.update(base_rev=hashlib.sha256(data).hexdigest()[:16], ops=part["rest"], text=part["text"], redo=[], history=[], version=d["version"] + 1)
+            persist_draft(info, d)
+        else:
+            drafts.pop(req.file, None)
+            store.DRAFTS.drop(info.path)
         forget_file(req.file)
         store.WORKSPACE.invalidate()
         return {**draft_state(req.file), "saved": saved}

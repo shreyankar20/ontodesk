@@ -7,7 +7,6 @@ async function refreshFiles() {
     const listing = await api('/api/files');
     FILES = listing.files;
     LOCAL_FILES = !!listing.localFiles;
-    const ol = $('#openLocal'); if (ol) ol.hidden = !LOCAL_FILES;
     const waiting = FILES.filter(f => f.sync && (f.sync.state === 'ontologyChanged' || f.sync.state === 'bothChanged'));
     const fb = $('#filesBtn');
     if (fb) {
@@ -22,6 +21,8 @@ async function refreshFiles() {
     const where = $('#wsWhere');
     if (where) {
       where.hidden = !listing.workspace;
+      $('#clearBtn').hidden = !listing.workspace;
+      showWorkspace(listing.workspace && listing.workspace.space);
       if (listing.workspace) where.textContent = 'Workspace: ' + listing.workspace.label + '. Everything you do here stays in the workspace'
         + (listing.workspace.exportFolder ? '; a file reaches ' + listing.workspace.exportFolder + ' only when you press Export.' : '.');
     }
@@ -33,7 +34,7 @@ async function refreshFiles() {
 }
 function renderFilesPanel() {
   const list = $('#filesList');
-  if (!FILES.length) { list.replaceChildren(h('div', { class: 'fp-empty' }, 'Nothing here yet. Use Upload .ttl below, or drag a file onto the page.')); return; }
+  if (!FILES.length) { list.replaceChildren(h('div', { class: 'fp-empty' }, 'Nothing here yet. Use Open file… below, or drag a file onto the window.')); return; }
   const current = new Set(S ? S.fileIds : []);
   list.replaceChildren(...FILES.map(f => {
     const cb = h('input', { type: 'checkbox', value: f.id, 'aria-label': 'Select ' + f.name });
@@ -83,7 +84,7 @@ function renderRecent() {
   if (!FILES.length) { box.hidden = true; return; }
   const usable = FILES.filter(f => !f.error);
   if (!usable.length) { box.hidden = true; return; }
-  box.replaceChildren(h('h3', {}, usable.some(f => f.source === 'workspace') ? 'Workspace and uploaded files' : 'Previously uploaded'),
+  box.replaceChildren(h('h3', {}, 'Your files'),
     ...usable.slice(0, 6).map(f => h('button', { type: 'button', onclick: () => viewFiles([f.id]) },
       h('span', { class: 'nm' }, f.name), h('span', { class: 'meta' }, f.triples != null ? f.triples.toLocaleString() + ' triples' : fmtSize(f.size)))));
   box.hidden = false;
@@ -96,7 +97,7 @@ function toggleFilesPanel(open) {
 }
 async function uploadFile(file) { return uploadFiles(file ? [file] : []); }
 // several files (picker or drag-drop): upload each, then open the accepted ones merged
-async function uploadFiles(files) {
+async function uploadFiles(files, dropped) {
   files = [...files].filter(Boolean);
   if (!files.length) return;
   if (OntoDesk.guardEdit && !OntoDesk.guardEdit()) return;          // the Read-only switch
@@ -104,7 +105,7 @@ async function uploadFiles(files) {
   for (const file of files) {
     const fd = new FormData();
     fd.append('file', file, file.name);
-    toast('Uploading ' + file.name + '…');
+    toast('Opening ' + file.name + '…');
     try {
       const meta = await api('/api/files', { method: 'POST', body: fd });
       ids.push(meta.id);
@@ -117,8 +118,10 @@ async function uploadFiles(files) {
     }
   }
   await refreshFiles();
-  if (failed.length) toast('Upload rejected: ' + failed.join(' · '), true);
-  else if (files.length > 1) toast(`Uploaded ${ids.length} files; showing them merged.`);
+  if (failed.length) toast('Could not open: ' + failed.join(' · '), true);
+  else if (files.length > 1) toast(`Opened ${ids.length} files; showing them merged.`);
+  // a dropped file arrives as a copy: the app is not told where it lives
+  if (dropped && LOCAL_FILES && ids.length && !failed.length) toast('Opened a copy. A dropped file does not tell the app where it lives: use Open file… instead and Export will write back to the original.');
   if (ids.length) {
     // keep the files that are open and add the uploaded ones to the view
     const open = S ? S.fileIds : [];
@@ -201,6 +204,232 @@ async function openLocalFile() {
   else await viewFiles([...new Set([...open, meta.id])].slice(0, 10));
 }
 
+/* ---------- workspaces: each holds its own set of files; one is active ---------- */
+let SPACE = null;               // { id, name } of the active workspace
+function showWorkspace(space) {
+  SPACE = space || null;
+  $('#wsWrap').hidden = !SPACE;
+  const tag = $('#filesWs');
+  // the toolbar names the workspace once the user has left the first one
+  tag.hidden = !SPACE || SPACE.id === 'default';
+  if (SPACE) {
+    tag.textContent = SPACE.name;
+    $('#wsBtn').replaceChildren(h('span', { class: 'k' }, 'Workspace: '), SPACE.name, ' ▾');
+  }
+}
+function closeWsMenu() { const m = $('#wsMenu'); if (!m.hidden) { m.hidden = true; m.replaceChildren(); $('#wsBtn').setAttribute('aria-expanded', 'false'); } }
+const wsPost = (path, body, method = 'POST') => api(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+// after the active workspace changed: nothing of the old one stays on screen
+async function enterWorkspace(space, message) {
+  closeWsMenu();
+  sources.clear();
+  refreshFiles.told = '';
+  closeView();
+  await refreshFiles();
+  toggleFilesPanel(true);
+  toast(message || `Now in workspace ${space.name}.`);
+}
+async function openWsMenu() {
+  const m = $('#wsMenu');
+  if (!m.hidden) { closeWsMenu(); return; }
+  let data;
+  try { data = await api('/api/workspaces'); }
+  catch (err) { toast('Could not read the workspaces: ' + err.message, true); return; }
+  const item = (cls, kids, onclick) => { const b = h('button', { type: 'button', role: 'menuitem', class: cls || null }, kids); b.addEventListener('click', e => { e.stopPropagation(); onclick(); }); return b; };
+  const cur = data.workspaces.find(w => w.active);
+  // (replaceChildren would print a missing entry as the word "null")
+  m.replaceChildren(...[
+    ...data.workspaces.map(w => item(null, [h('span', { class: 'tick' }, w.active ? '✓' : ''), h('span', { class: 'n', title: w.name }, w.name), h('span', { class: 'r' }, `${w.files} file${w.files === 1 ? '' : 's'}`)],
+      async () => {
+        if (w.active) { closeWsMenu(); return; }
+        try { await enterWorkspace(await wsPost('/api/workspaces/switch', { id: w.id })); }
+        catch (err) { toast('Could not switch: ' + err.message, true); }
+      })),
+    h('div', { class: 'sep' }),
+    item(null, [h('span', { class: 'tick' }, '+'), h('span', { class: 'n' }, 'New workspace…')], () => { closeWsMenu(); workspaceNameDialog(null); }),
+    cur ? item(null, [h('span', { class: 'tick' }), h('span', { class: 'n' }, 'Rename this workspace…')], () => { closeWsMenu(); workspaceNameDialog(cur); }) : null,
+    cur && !cur.first ? item('danger', [h('span', { class: 'tick' }), h('span', { class: 'n' }, 'Delete this workspace…')], () => { closeWsMenu(); workspaceDeleteDialog(cur); }) : null,
+  ].filter(Boolean));
+  m.hidden = false;
+  $('#wsBtn').setAttribute('aria-expanded', 'true');
+}
+// New workspace (space = null) or a new name for an existing one.
+function workspaceNameDialog(space) {
+  if (OntoDesk.guardEdit && !OntoDesk.guardEdit()) return;          // the Read-only switch
+  const input = h('input', { type: 'text', maxlength: '60', spellcheck: 'false', autocomplete: 'off', value: space ? space.name : '' });
+  const err = h('div', { class: 'err', role: 'alert' });
+  const dlg = h('dialog', { class: 'ontodesk' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const go = async () => {
+    err.textContent = '';
+    try {
+      if (space) {
+        const r = await wsPost(`/api/workspaces/${encodeURIComponent(space.id)}/rename`, { name: input.value });
+        close(); await refreshFiles(); toast(`The workspace is now called ${r.name}.`);
+      } else {
+        const r = await wsPost('/api/workspaces', { name: input.value });
+        close(); await enterWorkspace(r, `Created workspace ${r.name}. It is empty: use Open file… to bring files in.`);
+      }
+    } catch (e) { err.textContent = e.message; }
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  dlg.append(h('div', { class: 'body' },
+    h('h2', {}, space ? 'Rename workspace' : 'New workspace'),
+    h('p', { class: 'chg-note' }, space ? 'Only the name changes; the files and their history stay as they are.'
+      : 'A workspace holds its own set of files, with their history, unsaved edits and export locations. The one you are in now stays as it is, and you can switch back at any time.'),
+    h('label', {}, 'Name', input), err,
+    h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'),
+      h('button', { class: 'btn primary', type: 'button', onclick: go }, space ? 'Rename' : 'Create and switch to it'))));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  input.focus(); input.select();
+}
+function workspaceDeleteDialog(space) {
+  if (OntoDesk.guardEdit && !OntoDesk.guardEdit()) return;          // the Read-only switch
+  const err = h('div', { class: 'err', role: 'alert' });
+  const dlg = h('dialog', { class: 'ontodesk' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const label = 'Delete workspace…', armed = `Delete ${space.name} with ${space.files} file${space.files === 1 ? '' : 's'}?`;
+  const b = h('button', { class: 'btn ws-del', type: 'button' }, label);
+  let timer = null;
+  b.addEventListener('click', async () => {
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = armed; timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 5000); return; }
+    clearTimeout(timer); b.disabled = true;
+    try {
+      const r = await wsPost(`/api/workspaces/${encodeURIComponent(space.id)}`, null, 'DELETE');
+      close(); await enterWorkspace(r.active, `Deleted workspace ${r.name}. Its folder is in the trash of the workspaces folder. You are now in ${r.active.name}.`);
+    } catch (e) { err.textContent = e.message; b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
+  });
+  dlg.append(h('div', { class: 'body' },
+    h('h2', {}, 'Delete workspace'),
+    h('p', { class: 'sub' }, space.name),
+    h('p', { class: 'chg-note' }, 'Removes this workspace with its working copies, their history and unsaved edits. The folder is moved to a trash folder, not erased, and the actual ontology files are not touched. Changes that were not exported exist only in that trash folder afterwards.'),
+    err,
+    h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), b)));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/* ---------- clearing: the history of all files, or the whole workspace ---------- */
+async function openClearDialog() {
+  if (OntoDesk.guardEdit && !OntoDesk.guardEdit()) return;          // the Read-only switch
+  let info;
+  try { info = await api('/api/clear'); }
+  catch (err) { toast('Could not read the workspace: ' + err.message, true); return; }
+  const dlg = h('dialog', { class: 'ontodesk' });
+  const err = h('div', { class: 'err', role: 'alert' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+  const names = list => list.length > 4 ? list.slice(0, 4).join(', ') + ` and ${list.length - 4} more` : list.join(', ');
+  // The button states what will go; the second click, on the red button, does it.
+  function confirmBtn(label, armedLabel, what, done) {
+    const b = h('button', { class: 'btn', type: 'button' }, label);
+    let timer = null;
+    b.addEventListener('click', async () => {
+      if (!b.classList.contains('armed')) {
+        b.classList.add('armed'); b.textContent = armedLabel;
+        timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 5000);
+        return;
+      }
+      clearTimeout(timer); b.disabled = true; err.textContent = '';
+      try {
+        const r = await api('/api/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }) });
+        close();
+        await done(r);
+      } catch (e) { err.textContent = e.message; b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
+    });
+    return b;
+  }
+  const hist = info.history, ws = info.workspace;
+  const histText = hist.versions ? `${plural(hist.versions, 'earlier version')} of ${plural(hist.files, 'file')}` : null;
+  const histBox = h('div', { class: 'clr-opt' },
+    h('h3', {}, 'History of all files'),
+    h('p', {}, 'Removes the earlier versions of every file and of every term. ', h('b', {}, 'Stays:'), ' what each file contains now, and edits you have not saved yet.'),
+    histText
+      ? confirmBtn('Clear history…', `Remove ${histText}?`, 'history', async r => {
+          toast(`Removed ${plural(r.versions, 'earlier version')} of ${plural(r.files, 'file')}. The files themselves are unchanged.`);
+          await refreshFiles();
+          if (S) await reloadView({});
+        })
+      : h('p', {}, 'No earlier versions are kept at the moment.'));
+  // one file at a time: every file of the workspace, with what can be cleared for it
+  const post = body => api('/api/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  function armBtn(label, armedLabel, run) {
+    const b = h('button', { class: 'btn', type: 'button' }, label);
+    let timer = null;
+    b.addEventListener('click', async () => {
+      if (!b.classList.contains('armed')) {
+        b.classList.add('armed'); b.textContent = armedLabel;
+        timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 5000);
+        return;
+      }
+      clearTimeout(timer); b.disabled = true; err.textContent = '';
+      try { await run(); }
+      catch (e) { err.textContent = e.message; b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
+    });
+    return b;
+  }
+  const fileRows = hist.perFile.map(f => {
+    const facts = [f.versions ? plural(f.versions, 'earlier version') : 'no earlier versions', f.unsaved ? 'unsaved edits' : null, f.notExported ? 'not exported' : null].filter(Boolean).join(' · ');
+    return h('div', { class: 'clr-file' },
+      h('span', { class: 'nm', title: f.name }, f.name),
+      h('span', { class: 'meta' + (f.unsaved || f.notExported ? ' warn' : '') }, facts),
+      f.versions ? armBtn('Clear history', `Remove ${plural(f.versions, 'version')}?`, async () => {
+        const r = await post({ what: 'file', file: f.id });
+        toast(`Removed ${plural(r.versions, 'earlier version')} of ${f.name}. The file itself is unchanged.`);
+        close();
+        await refreshFiles();
+        if (S && S.fileIds.includes(f.id)) await reloadView({});
+        openClearDialog();          // back to the list, for the next file
+      }) : null,
+      f.removable ? armBtn('Remove file', f.unsaved ? 'Lose unsaved edits?' : 'Remove it?', async () => {
+        await post({ what: 'remove', file: f.id });
+        sources.delete(f.id);
+        toast(`Removed ${f.name} from the workspace, with its history. The copy is in the .ontodesk/trash folder of the workspace.`);
+        close();
+        const left = S ? S.fileIds.filter(id => id !== f.id) : null;
+        const wasOpen = S && S.fileIds.includes(f.id);
+        await refreshFiles();
+        if (wasOpen) { if (left.length) await viewFiles(left); else closeView(); }
+        openClearDialog();
+      }) : null);
+  });
+  const oneBox = h('div', { class: 'clr-opt' },
+    h('h3', {}, 'One file'),
+    h('p', {}, h('b', {}, 'Clear history'), ' removes the earlier versions of that file and of its terms; the file stays as it is. ',
+      h('b', {}, 'Remove file'), ' takes the working copy out of the workspace with its history, unsaved edits and export location; the copy goes to the trash folder.'),
+    fileRows.length ? h('div', { class: 'clr-files' }, fileRows) : h('p', {}, 'There are no files in this workspace.'));
+  const n = ws.files.length;
+  const wsBox = h('div', { class: 'clr-opt' },
+    h('h3', {}, 'Whole workspace'),
+    h('p', {}, 'Removes every working copy, all history, your unsaved edits, and where each file was opened from. ',
+      h('b', {}, 'Stays:'), ' the actual files on your computer. The working copies are moved to the trash folder, not erased.'),
+    ws.unsaved.length ? h('p', { class: 'warn' }, `Unsaved edits will be lost in: ${names(ws.unsaved)}.`) : null,
+    ws.notExported.length ? h('p', { class: 'warn' }, `Not exported yet, so the actual file does not have these changes: ${names(ws.notExported)}.`) : null,
+    ws.kept.length ? h('p', {}, `Protected by the workspace settings, so they stay: ${names(ws.kept)}.`) : null,
+    n
+      ? confirmBtn('Clear workspace…', `Remove ${plural(n, 'file')}${histText ? ' and ' + plural(hist.versions, 'earlier version') : ''}?`, 'workspace', async r => {
+          sources.clear();
+          toast(`Cleared the workspace: ${plural(r.moved.length, 'file')} moved to the .ontodesk/trash folder of the workspace.`);
+          const left = S ? S.fileIds : [];
+          await refreshFiles();
+          const rest = left.filter(id => FILES.some(f => f.id === id));
+          if (!S) return;
+          if (rest.length) await viewFiles(rest); else closeView();
+        })
+      : h('p', {}, 'There are no files to remove.'));
+  dlg.append(h('div', { class: 'body' },
+    h('h2', {}, 'Clear'),
+    h('p', { class: 'chg-note' }, 'None of these can be undone from the app, and none touches the actual ontology files.'),
+    oneBox, histBox, wsBox, err,
+    h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Close'))));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 /* ---------- view lifecycle ---------- */
 let viewSeq = 0;
 // reload: the same files changed (an edit, or a change on disk). Keep the layout, what is expanded,
@@ -278,7 +507,7 @@ function closeView() {
   history.replaceState(null, '', location.pathname);
   $('#empty').hidden = false; $('#legend').hidden = true; $('#fitBtn').disabled = true; $('#search').disabled = true;
   $('#stats').replaceChildren(h('span', {}, 'No file open'));
-  $('#details').replaceChildren(h('p', { class: 'hint' }, 'Upload or open a Turtle file to begin.'));
+  $('#details').replaceChildren(h('p', { class: 'hint' }, 'Open a Turtle file to begin.'));
   $('#source').replaceChildren(h('div', { class: 'src-empty' }, 'No file open.'));
   $('#srcFile').replaceChildren(h('option', {}, 'Turtle source')); $('#srcFile').disabled = true;
   $('#srcInfo').textContent = '';

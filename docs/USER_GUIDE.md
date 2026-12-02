@@ -6,16 +6,19 @@ ontology about a library.
 ## 1. Open a file
 
 Click **Files** in the top bar, then **Open file…** and pick a Turtle file. The app makes a working copy in
-its workspace and remembers the file you picked: **Export** later writes back to exactly that file.
+its workspace.
 
-**Upload .ttl** adds a copy without remembering where it came from. Use it when Open file is not offered
-(the app runs on another machine or in a container); the place to export to can be chosen later in Export.
+When the app can see your computer's folders (the desktop app, or started on your own computer) it also
+remembers the file you picked: **Export** later writes back to exactly that file. When it runs elsewhere,
+for example in a container, it receives a copy only; Export then asks once where the file belongs.
 
 ![Files panel](images/02-files.png)
 
 - Tick one or more files and click **View selected** to change what is shown.
-- Uploading a file with the same name replaces it; the earlier content is kept as a version.
+- Opening a file with the same name replaces the copy; the earlier content is kept as a version.
 - **Delete** moves the file to the workspace trash.
+- **Workspace** at the top of the panel shows which workspace you are in. A workspace holds its own set of files with their history, unsaved edits and export locations. Use the menu to switch, to make a **New workspace…**, or to rename or delete the one you are in. Switching closes the open graph; unsaved edits wait in the workspace you left. The app starts in the workspace you used last. The first workspace cannot be deleted, only cleared.
+- **Clear…** offers three choices. *One file* lists every file with two buttons: **Clear history** removes its earlier versions, **Remove file** takes it out of the workspace with everything kept about it. *History of all files* removes the earlier versions of every file and term and leaves the files as they are. *Whole workspace* also removes the working copies, which are moved to the workspace trash. Each choice states what will be removed and needs a second click. The actual files are never touched.
 
 ## 2. The screen
 
@@ -99,23 +102,38 @@ Nothing is written to the file yet. The **Changes** button shows how many edits 
 
 ## 6. Save, and everything else about saving
 
-Click **Changes**.
+Click **Changes**. The first line says what is waiting across all files, or that everything is saved and
+matches the actual files.
+
+Each file then shows a line with the three places a change passes through: **Your edits**, **Workspace copy**
+and **Actual file**. A tick between two places means they agree. A coloured dot means something is held up
+there, and a block of the same colour below it has the details and the button:
 
 ![Changes](images/08-changes.png)
 
-| Button | What it does |
-|---|---|
-| **Save** | Writes your unsaved changes to the workspace file |
-| **Discard** | Throws your unsaved changes away |
-| **Update** | Brings the content of the actual ontology file into the workspace |
-| **Export** | Writes the workspace file to the actual ontology file |
-| **History** | Lists earlier versions of the file, what changed in each, and lets you go back |
+| Block | What it means | Button |
+|---|---|---|
+| **Not saved yet** | Edits you made that are not in the workspace file yet | **Save** writes them to the workspace file; **Discard** throws them away |
+| **Saved, not exported yet** | Saved in the workspace, but not in the actual file yet | **Export…** writes the workspace file to the actual file |
+| **The actual file has changed** | The actual file was changed since your copy was taken | **Update…** brings that content into the workspace |
 
-Each comparison shows the old text on the left and the new text on the right: red lines go away,
-green lines come in.
+Each block scrolls by itself, and its **↑ ↓** arrows jump to the previous or next change. Unchanged lines of a
+term are folded into one row; click it to see them. When a file has both unsaved edits and changes that are
+not exported, the blocks are numbered: save first, then export.
 
-Update and Export work on the file you opened. For an uploaded file, Export asks once where the file
-belongs and remembers it; **change…** next to the file's path picks another place. When the app cannot
+When several terms have unsaved edits, each term has its own **Save this term** and **Discard**; **Save all** and
+**Discard all** act on the whole file. Edits that build on each other, such as a rename, go together.
+
+A block only appears when it applies. If both the workspace and the actual file changed, one block shows
+the differences and offers both buttons.
+
+In every comparison the left side is how it is now and the right side how it will be: red lines go away,
+green lines come in. Export and Update open a confirmation first, because they replace a file.
+
+**History**, at the top right of a file, lists its earlier versions, what changed in each, and lets you go back.
+
+Update and Export work on the file you opened. When the app only received a copy, Export asks once where
+the file belongs and remembers it; **change…** next to the file's path picks another place. When the app cannot
 reach files on your computer, connect a folder (see [RUN.md](RUN.md)) or use **Download a copy**.
 
 ## 7. Go back to an earlier version

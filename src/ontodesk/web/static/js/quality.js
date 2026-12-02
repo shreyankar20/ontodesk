@@ -55,5 +55,5 @@ function renderQuality() {
     passed.length ? h('div', { class: 'q-passed' }, `Passed (${passed.length}):`, h('ul', {}, passed.map(c => h('li', {}, c.title)))) : null,
     h('p', { class: 'hint', style: 'margin-top:12px' }, qd.shapes
       ? `SHACL: validated against ${qd.shapes} shape${qd.shapes === 1 ? '' : 's'} found in the open files.`
-      : 'SHACL: no shapes in the open files. Upload a shapes .ttl and view it together with your data to validate against it.')].filter(Boolean));
+      : 'SHACL: no shapes in the open files. Open a shapes .ttl and view it together with your data to validate against it.')].filter(Boolean));
 }

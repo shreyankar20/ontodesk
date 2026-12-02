@@ -1,6 +1,6 @@
 [project]
 name = "ontodesk"
-version = "1.0.0"
+version = "1.0.1"
 description = "Browse, check, query and edit Turtle ontologies in the browser, with edits that change only the statement you edited."
 readme = "README.md"
 license = "Apache-2.0"

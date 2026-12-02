@@ -31,7 +31,7 @@ function sectionBox(title, count, kids, opts = {}) {
   const body = h('div', { class: 'sec-body' }, kids);
   const toggle = h('button', { class: 'sec-t', type: 'button', title: 'Show or hide this section' },
     h('span', { class: 'car', 'aria-hidden': 'true' }), title, count != null ? h('span', { class: 'cnt' }, '· ' + count) : null);
-  const sec = h('section', { class: 'd-sec' + (opts.empty ? ' empty' : ''), 'data-sec': key }, h('h3', {}, toggle, h('span', { class: 'sec-actions' })), body);
+  const sec = h('section', { class: 'd-sec' + (opts.empty ? ' sec-empty' : ''), 'data-sec': key }, h('h3', {}, toggle, h('span', { class: 'sec-actions' })), body);
   const paint = folded => { sec.classList.toggle('folded', folded); toggle.setAttribute('aria-expanded', String(!folded)); };
   paint(foldedSections().has(key));
   toggle.addEventListener('click', () => {
@@ -170,7 +170,7 @@ function renderDetails(d) {
     d.definedIn.map(fid => h('button', { class: 'icon-btn', type: 'button', title: 'Jump to the lines of this term in the Turtle text',
       onclick: () => showInSource(d.id, [fid], { scroll: true, force: fid }) }, 'Show in source' + (S.files.length > 1 ? ' · ' + fileName(fid) : ''))),
     S.drawn.has(d.id) ? h('button', { class: 'icon-btn', type: 'button', title: 'Bring this node to the middle of the graph',
-      onclick: () => network.focus(d.id, { scale: Math.max(1, network.getScale()), animation: { duration: 400, easingFunction: 'easeInOutQuad' } }) }, 'Center') : null,
+      onclick: () => network.focus(d.id, { scale: Math.max(1, network.getScale()), animation: glide(400) }) }, 'Center') : null,
     exploreButtons(d));
   el.replaceChildren(headerBlock(d, d.id, tools));
   if (!d.definedIn.length) el.append(h('p', { class: 'hint d-where' }, blank ? 'Anonymous node: the block it is written in could not be located.' : 'Not defined in the open file(s); only referenced.'));
@@ -275,7 +275,7 @@ function renderEdgeDetails(e) {
 function renderOverview() {
   const el = $('#details');
   el.replaceChildren(); el.scrollTop = 0;
-  if (!S) { el.append(h('p', { class: 'hint' }, 'Upload or open a Turtle file to begin.')); return; }
+  if (!S) { el.append(h('p', { class: 'hint' }, 'Open a Turtle file to begin.')); return; }
   const k = S.stats.kinds;
   el.append(h('div', {},
     h('div', { class: 'd-kind' }, h('span', { class: 'badge' }, S.files.length > 1 ? `${S.files.length} files merged` : 'File')),

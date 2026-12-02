@@ -1,4 +1,4 @@
-"""Endpoints for the file list: list, upload, delete, read the source, download."""
+"""Endpoints for the file list: list, upload, delete, clear, read the source, download."""
 
 from __future__ import annotations
 
@@ -6,16 +6,19 @@ from datetime import datetime
 import hashlib
 import json
 import os
+import shutil
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from ontodesk.core import store
 from ontodesk.core.store import (
-    check_id, clean_name, drafts, file_info, file_summary, forget_file, is_writable, load_file, lock,
-    MAX_UPLOAD_BYTES, meta_path, store_upload, ttl_path, write_guard,
+    ApiError, check_id, clean_name, drafts, file_info, file_summary, forget_file, is_writable, load_file, lock,
+    MAX_UPLOAD_BYTES, meta_path, store_upload, ttl_path, version_cache, write_guard,
 )
+from ontodesk.versions import spaces
 from ontodesk.versions import workspace as wsmod
 from ontodesk.versions.sync import origin_of, sync_load, sync_state
 from ontodesk.versions.tracking import store_in_workspace
@@ -24,6 +27,15 @@ router = APIRouter()
 
 
 UPLOAD_READONLY = "Uploaded files are read-only. To edit, run the app with a workspace folder and open the file from there."
+
+
+def _workspace_label() -> str:
+    """The folder of the active workspace as the user knows it (inside a container the path is a mount point)."""
+    label = os.environ.get("ONTODESK_WORKSPACE_LABEL")
+    if not label or store.HOME is None:
+        return str(store.WORKSPACE.root)
+    rel = store.WORKSPACE.root.relative_to(store.HOME).as_posix() if store.WORKSPACE.root != store.HOME else ""
+    return label.rstrip("/") + ("/" + rel if rel else "")
 
 
 @router.get("/api/files")
@@ -43,7 +55,7 @@ def list_files() -> dict:
     return {"files": ws_files + metas,
             "workspace": {"root": str(store.WORKSPACE.root), "configError": store.WORKSPACE.config_error,
                           # inside a container the root is a mount point; the label says which folder it really is
-                          "label": os.environ.get("ONTODESK_WORKSPACE_LABEL") or str(store.WORKSPACE.root),
+                          "label": _workspace_label(), "space": spaces.active(),
                           "exportFolder": store.EXPORT_LABEL if store.EXPORT_ROOT else ""} if store.WORKSPACE.root else None,
             "localFiles": store.LOCAL_FILES}
 
@@ -90,6 +102,149 @@ def delete_file(fid: str, request: Request) -> None:
         ttl_path(fid).unlink(missing_ok=True)
         meta_path(fid).unlink(missing_ok=True)
     forget_file(fid)
+
+
+class ClearRequest(BaseModel):
+    what: str                    # "file": earlier versions of one file | "remove": one file with everything kept about it |
+                                 # "history": earlier versions of every file | "workspace": the working copies as well
+    file: str | None = None      # with "file": its id
+
+
+def _trash_dir():
+    return store.WORKSPACE.root / wsmod.VERSIONS_DIR / "trash"
+
+
+def _history_counts() -> dict:
+    """How many earlier versions are kept, and of how many files (files that left the workspace included)."""
+    files = versions = 0
+    root = store.WORKSPACE.root / wsmod.VERSIONS_DIR / "versions"
+    if root.is_dir():
+        for d in root.iterdir():
+            if not d.is_dir():
+                continue
+            ver = store.VERSIONS.info(d.name)
+            n = sum(1 for v in ver["versions"] if v["n"] != ver["current"])
+            if n:
+                files += 1
+                versions += n
+    return {"files": files, "versions": versions}
+
+
+@router.get("/api/clear")
+def clear_preview() -> dict:
+    """What clearing would remove, so the user can be told before confirming."""
+    if store.WORKSPACE.root is None:
+        raise ApiError(400, "no_workspace", "There is no workspace to clear.")
+    known = sync_load()
+    infos = list(store.WORKSPACE.files(max_age=0).values())
+    locked = bool(store.WORKSPACE.config_error)
+    per_file = []
+    for i in infos:
+        ver = store.VERSIONS.info(i.id)
+        n = sum(1 for v in ver["versions"] if v["n"] != ver["current"])
+        per_file.append({"id": i.id, "name": i.name, "versions": n, "removable": not (i.protected or locked),
+                         "unsaved": bool(file_summary(i).get("dirty")),
+                         "notExported": sync_state(i, known).get("state") in ("workspaceChanged", "bothChanged")})
+    return {
+        "history": {**_history_counts(), "perFile": sorted(per_file, key=lambda f: f["name"].lower())},
+        "workspace": {
+            "files": [i.name for i in infos if not (i.protected or locked)],
+            "kept": [i.name for i in infos if i.protected or locked],
+            "unsaved": [i.name for i in infos if file_summary(i).get("dirty")],
+            "notExported": [i.name for i in infos if sync_state(i, known).get("state") in ("workspaceChanged", "bothChanged")],
+        },
+    }
+
+
+@router.post("/api/clear")
+def clear(req: ClearRequest, request: Request) -> dict:
+    """Clear the history of one file or of every file, or the whole workspace. The actual ontology files are never touched.
+
+    `file`, `history`: earlier versions of files and of terms go; current contents and unsaved edits stay.
+    `workspace`: also the working copies (moved to the trash folder, not erased), their unsaved edits, and
+    the remembered places they were opened from. Files protected by the workspace settings stay."""
+    write_guard(request)
+    if req.what not in ("file", "remove", "history", "workspace"):
+        raise ApiError(422, "bad_request", "Unknown choice.")
+    if store.WORKSPACE.root is None:
+        raise ApiError(400, "no_workspace", "There is no workspace to clear.")
+    state = store.WORKSPACE.root / wsmod.VERSIONS_DIR
+    if req.what in ("file", "remove"):
+        info = file_info(check_id(req.file or ""))
+        if info.source != "workspace":
+            raise ApiError(400, "no_history", "Only files in the workspace have a history.")
+        if req.what == "remove" and (info.protected or store.WORKSPACE.config_error):
+            raise ApiError(403, "protected", f"{info.name} is protected by the workspace settings and can't be removed from the app.")
+        with lock:
+            if req.what == "remove":               # the working copy goes to the trash; nothing about it is kept
+                try:
+                    _trash_dir().mkdir(parents=True, exist_ok=True)
+                    os.replace(info.path, _trash_dir() / f"{datetime.now():%Y%m%d-%H%M%S}_{info.name.replace('/', '_')}")
+                except OSError as err:
+                    raise ApiError(500, "write_failed", f"Could not remove {info.name}: {err}") from err
+                drafts.pop(info.id, None)
+                store.DRAFTS.drop(info.path)
+                for name in ("origins.json", "sync.json"):
+                    try:
+                        data = json.loads((state / name).read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        continue
+                    if isinstance(data, dict) and data.pop(info.id, None) is not None:
+                        wsmod.atomic_write(state / name, json.dumps(data, indent=1).encode("utf-8"))
+            ver = store.VERSIONS.info(info.id)
+            n = sum(1 for v in ver["versions"] if v["n"] != ver["current"])
+            try:
+                shutil.rmtree(state / "versions" / info.id)
+            except FileNotFoundError:
+                pass
+            except OSError as err:
+                raise ApiError(500, "write_failed", f"Could not remove the history of {info.name}: {err}") from err
+            for key in [k for k in version_cache if k[0] == info.id]:
+                del version_cache[key]
+            forget_file(info.id)
+            store.WORKSPACE.invalidate()
+        return {"what": req.what, "versions": n, "files": 1 if n else 0, "moved": [info.name] if req.what == "remove" else [], "kept": []}
+    with lock:
+        counts = _history_counts()
+        moved, kept = [], []
+        if req.what == "workspace":
+            locked = bool(store.WORKSPACE.config_error)
+            stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+            for info in list(store.WORKSPACE.files(max_age=0).values()):
+                if info.protected or locked:
+                    kept.append(info.name)
+                    continue
+                try:
+                    _trash_dir().mkdir(parents=True, exist_ok=True)
+                    os.replace(info.path, _trash_dir() / f"{stamp}_{info.name.replace('/', '_')}")
+                except OSError as err:
+                    raise ApiError(500, "write_failed", f"Could not remove {info.name}: {err}") from err
+                moved.append(info.name)
+                drafts.pop(info.id, None)
+                store.DRAFTS.drop(info.path)
+                forget_file(info.id)
+            staying = {i.id for i in store.WORKSPACE.files(max_age=0).values()}
+            for name in ("origins.json", "sync.json"):     # where files were opened from, and what was last exported
+                try:
+                    data = json.loads((state / name).read_text(encoding="utf-8"))
+                    left = {k: v for k, v in data.items() if k in staying}   # files that stay keep their place
+                except (OSError, ValueError, AttributeError):
+                    left = {}
+                if left:
+                    wsmod.atomic_write(state / name, json.dumps(left, indent=1).encode("utf-8"))
+                else:
+                    (state / name).unlink(missing_ok=True)
+        try:
+            shutil.rmtree(state / "versions")
+        except FileNotFoundError:
+            pass
+        except OSError as err:
+            raise ApiError(500, "write_failed", f"Could not remove the history: {err}") from err
+        version_cache.clear()
+        for info in store.WORKSPACE.files(max_age=0).values():
+            forget_file(info.id)                   # the file list shows version numbers
+        store.WORKSPACE.invalidate()
+    return {"what": req.what, "versions": counts["versions"], "files": counts["files"], "moved": moved, "kept": kept}
 
 
 @router.get("/api/files/{fid}/source")

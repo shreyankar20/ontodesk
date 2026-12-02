@@ -29,3 +29,12 @@ def test_every_script_and_style_of_the_page_exists():
     page = (WEB / "index.html").read_text(encoding="utf-8")
     for ref in re.findall(r'(?:src|href)="/static/([\w./-]+)', page):
         assert (WEB / "static" / ref).is_file(), ref
+
+
+def test_inspector_sections_do_not_reuse_the_start_screen_class():
+    """`.empty` is the start screen: it is laid over the whole graph. A section of the Inspector that carried
+    that class covered the graph and swallowed every click, so the app seemed frozen."""
+    css = (WEB / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    assert re.search(r"^\.empty\{[^}]*position:absolute", css, re.M)          # the start screen still works this way
+    inspector = (WEB / "static" / "js" / "inspector.js").read_text(encoding="utf-8")
+    assert "' empty'" not in inspector and '" empty"' not in inspector
