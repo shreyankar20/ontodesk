@@ -33,7 +33,9 @@ async function runSparql() {
   $('#sqRun').disabled = true;
   const view = S;  // results for a file the user has since closed must not appear
   try {
-    const res = await api('/api/sparql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: S.fileIds, query, limit }) });
+    // the open files, or the graph engine (the model together with the instance data loaded into it)
+    const onData = $('#sqTarget').value === 'data';
+    const res = await api(onData ? '/api/data/sparql' : '/api/sparql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(onData ? { query, limit } : { files: S.fileIds, query, limit }) });
     if (S !== view) return;
     sqLast = res;
     renderSparqlResults(sqLast);

@@ -28,6 +28,10 @@ function renderQuality() {
     h('span', { class: 'sev error' }, sm.error.toLocaleString(), ' error', sm.error === 1 ? '' : 's'),
     h('span', { class: 'sev warning' }, sm.warning.toLocaleString(), ' warning', sm.warning === 1 ? '' : 's'),
     h('span', { class: 'sev info' }, sm.info.toLocaleString(), ' info'));
+  const dl = $('#qDownload');                      // every issue, also those past the first ones shown here
+  dl.hidden = !(sm.error + sm.warning + sm.info);
+  dl.href = '/api/quality/download?files=' + S.fileIds.join(',');
+  dl.setAttribute('download', '');
   const failing = qd.checks.filter(c => c.count).sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count);
   const passed = qd.checks.filter(c => !c.count);
   const blocks = failing.map((c, i) => {

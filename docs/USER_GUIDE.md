@@ -124,6 +124,10 @@ not exported, the blocks are numbered: save first, then export.
 When several terms have unsaved edits, each term has its own **Save this term** and **Discard**; **Save all** and
 **Discard all** act on the whole file. Edits that build on each other, such as a rename, go together.
 
+In the **Saved, not exported yet** block each term has **Export this term only**, which writes just that term to
+the actual file, and **Revert to actual file**, which puts the term in the workspace back to what the actual
+file says. A revert arrives as an unsaved edit, so you can look at it and undo it before saving.
+
 A block only appears when it applies. If both the workspace and the actual file changed, one block shows
 the differences and offers both buttons.
 
@@ -139,12 +143,14 @@ reach files on your computer, connect a folder (see [RUN.md](RUN.md)) or use **D
 ## 7. Go back to an earlier version
 
 - **A whole file:** Changes → **History** → pick a version → **Switch to this version**.
-- **One term:** select the term, open **Versions** in the Inspector, look at a version, then **Use this
-  version**. Only that term changes, as an unsaved edit you can still undo.
+- **One term:** each version in History lists the terms it changed; pick one to compare it side by side. To put a
+  term back to what the actual file says, use **Revert to actual file** in Changes.
 
 ## 8. Check quality
 
 Open the **Quality** tab. Findings are grouped by check; click a term in a finding to select it.
+**Download** saves all findings of the open files as one CSV file, one row per finding, including those past the
+first ones the tab lists.
 
 ![Quality report](images/09-quality.png)
 
@@ -155,7 +161,49 @@ be copied as CSV. Queries can read but not change the data.
 
 ![SPARQL](images/10-sparql.png)
 
-## 10. Keep things safe
+## 10. Keep instance data outside the files
+
+Master data and other instances can make a `.ttl` file large. With **Data** in the top bar they live in a graph
+engine, and the file keeps only the model.
+
+1. **Graph engine:** where the data is kept. With Docker this is the Fuseki server that is started for you; press
+   **Test connection** to check. Without Fuseki, choose **Built into the app**.
+2. **Data sources:** add a CSV or Excel file, a PostgreSQL database or a Snowflake account. Sources are only read.
+   Passwords and keys stay on this computer and are not shown again.
+3. **Mappings:** press **+ New mapping**. All mappings, for every class, are listed and managed here.
+   - Choose the source, the class the rows become, and the **Address of each instance**: where an instance lives;
+     `{key}` is replaced by the key. Keep it stable.
+   - Each table has its own box. Choose the table (or tick **Use a query instead**), its **Key column**, which
+     identifies an instance, and optionally its **Name column**.
+   - Tick the columns to load under **Use** and say which property each becomes. A column that is not ticked is
+     not read. A column that links to another class is set to **a link to another term**, with the address where
+     those terms live. The key column can be ticked too, to keep the key as a property.
+   - **Search columns** narrows a long list; **Only used** shows the ticked ones.
+   - Each column shows how many different values it has, counted in the first 100,000 rows as soon as the table
+     is chosen. **few values** marks a short list such as a code, type or status, which is what is worth loading
+     to filter by. **one per row** marks a column that identifies a row: right as the key of a master table, not
+     as a list. The columns are ordered by how well they suit master data: short lists first, the fewest values
+     first. **Count in the whole table** gives the numbers for all rows; search first to count only some columns.
+     On Snowflake the counts are estimates.
+   - Choose a table by typing part of its name in the **Table** field.
+   - **+ Add another table** fills the same class from one more table, with its own key column and columns. The
+     same key in two tables is one instance.
+   - Only the different values of the ticked columns are pulled, not every row.
+   - **Preview** shows the first rows as they would be loaded. **Save and load** loads everything.
+4. **Refresh:** each mapping has **Refresh**; **Refresh all** reloads everything. A refresh replaces the earlier
+   load completely.
+5. **Remove data:** **Remove loaded data** empties what a mapping loaded and keeps the mapping; it is left out of
+   **Refresh all** until you press **Load** on it. **Delete** removes the mapping together with its data.
+
+To hand the data to an application, use **Export data file…** under **Data → Mappings**. It writes the loaded
+instances as `<model>-data.ttl`, a Turtle file that imports the model. The ontology file itself is not changed.
+The data file is a snapshot; export again after a refresh.
+
+A class with data lists its pulled instances in the Inspector, under **Instances from data**. Everything else
+about the data is under **Data** in the top bar. In the SPARQL tab,
+choose **Data store** to query the model and the data together.
+
+## 11. Keep things safe
 
 - Turn **Read-only** on in the toolbar when you only want to look. Any attempt to change something then
   reminds you to turn it off.

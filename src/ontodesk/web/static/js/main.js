@@ -22,6 +22,19 @@ function edgeSample(dash, color) {
   svg.append(line);
   return svg;
 }
+// Individuals are one colour. This switch gives each class of individuals its own colour instead.
+function byTypeSwitch() {
+  const cb = h('input', { type: 'checkbox', id: 'colorByType' });
+  cb.checked = COLOR_BY_TYPE;
+  cb.addEventListener('change', () => {
+    COLOR_BY_TYPE = cb.checked;
+    try { localStorage.setItem('ontodesk.colorByType', COLOR_BY_TYPE ? '1' : '0'); } catch (_) { /* no storage */ }
+    const sel = S.selected;
+    renderGraph(true); S.selected = sel; reapplySelection(); renderLegend();
+    if (sel && sel.type === 'node') selectNode(sel.key, { keepTab: true, fromSource: true });
+  });
+  return h('label', { class: 'lg-row click lg-switch', for: 'colorByType', title: 'Off: every individual has the same colour. On: individuals are coloured by the class they belong to.' }, cb, h('span', { class: 'nm' }, 'A colour per type'));
+}
 function renderLegend() {
   const k = S.stats.kinds;
   const kindRow = (kind, shape, color, label) => {
@@ -34,7 +47,7 @@ function renderLegend() {
   // members per type are only needed on click: compute then, not one full scan per type up front
   const typeKeys = t => [...S.nodes.values()].filter(n => n.kind === 'individual' && n.primaryType === t).map(n => n.id);
   const typeRows = S.typeCounts.map(t => {
-    const color = t.type ? S.typeColor.get(t.type) : C.untyped;
+    const color = !COLOR_BY_TYPE ? C.individual : t.type ? S.typeColor.get(t.type) : C.untyped;
     return h('div', { class: 'lg-row click', role: 'button', tabindex: '0', title: 'Highlight all ' + t.display, onclick: () => highlightGroup(typeKeys(t.type), t.display + ' individuals') },
       h('span', { class: 'sw dot', style: `background:${color}` }), h('span', { class: 'nm mono' }, t.display), h('span', { class: 'ct' }, t.count.toLocaleString()));
   });
@@ -43,12 +56,13 @@ function renderLegend() {
     h('div', { class: 'lg-body' },
       h('div', {}, h('h4', {}, 'Node kinds · toggle visibility'),
         kindRow('class', 'hex', C.class, 'Class'),
-        kindRow('individual', 'dot', PALETTE[0], 'Individual'),
+        kindRow('individual', 'dot', C.individual, 'Individual'),
         kindRow('property', 'dia', C.prop, 'Property'),
         kindRow('ontology', 'star', C.ont, 'Ontology'),
         kindRow('blank', 'dot', C.blank, 'Blank node'),
-        h('div', { class: 'lg-row' }, h('span', { class: 'sw ext' }), h('span', { class: 'nm' }, 'Dashed outline: external, only referenced'))),
-      typeRows.length ? h('div', {}, h('h4', {}, 'Individuals by type · click to highlight'), typeRows) : null,
+        h('div', { class: 'lg-row' }, h('span', { class: 'sw ext' }), h('span', { class: 'nm' }, 'Dashed outline: external, only referenced')),
+        OntoDesk.hasData && OntoDesk.hasData() ? h('div', { class: 'lg-row' }, h('span', { class: 'sw dot data' }), h('span', { class: 'nm' }, 'Dashed circle: instance from a data source')) : null),
+      typeRows.length ? h('div', {}, h('h4', {}, 'Individuals by type · click to highlight'), byTypeSwitch(), typeRows) : null,
       OntoDesk.legendExtra ? OntoDesk.legendExtra() : null,
       h('div', {}, h('h4', {}, 'Edges'),
         h('div', { class: 'lg-row' }, edgeSample(null, T.edge), h('span', { class: 'nm' }, 'Relation between resources')),

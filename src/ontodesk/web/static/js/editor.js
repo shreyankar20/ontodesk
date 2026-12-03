@@ -79,6 +79,7 @@ function start() {
     return false;
   };
   R.guardEdit = allowed;
+  R.combo = (input, options) => combo(input, options);        // a text field with suggestions, also for the Data screens
   const stateChip = h('span', { class: 'state' }, '');
   const genChip = h('span', { class: 'state warn', hidden: true, title: 'This file is produced by a generator script. Hand edits are overwritten the next time the script runs.' }, 'Generated file');
   const undoBtn = h('button', { class: 'btn', type: 'button', title: 'Undo the last change (Ctrl+Z)' }, 'Undo');
@@ -268,6 +269,11 @@ function start() {
 
   // ---------- suggestions under a text field (the browser's own list cannot be styled) ----------
   // `options()` gives the current choices. Typing filters them; any other text can still be entered.
+  // A term without a short name is written as its full address, <https://…/Name>. In a list those all begin the
+  // same way and get cut off before the part that tells them apart: show the name first, the address after it.
+  const tailOf = o => (o.startsWith('<') ? o.slice(1, -1).replace(/[#/]+$/, '').replace(/^.*[#/]/, '') : '');
+  const optionText = o => (o.startsWith('<') && tailOf(o)
+    ? [h('span', { class: 'co-name' }, tailOf(o)), h('span', { class: 'co-from' }, o.slice(1, -1).replace(/^[a-z]+:\/\//i, ''))] : o);
   function combo(input, options) {
     const list = h('div', { class: 'combo-list', role: 'listbox', hidden: true });
     const box = h('div', { class: 'combo' }, input, list);
@@ -283,9 +289,11 @@ function start() {
       if (input.readOnly || input.disabled) return close();
       const ql = all ? '' : input.value.trim().toLowerCase();
       const opts = options();
-      shown = [...opts.filter(o => o.toLowerCase().startsWith(ql)), ...opts.filter(o => !o.toLowerCase().startsWith(ql) && o.toLowerCase().includes(ql))].slice(0, 60);
+      // names are written prefix:Name; what is typed is matched against the start of either part first
+      const starts = o => { const l = o.toLowerCase(); return l.startsWith(ql) || l.slice(l.indexOf(':') + 1).startsWith(ql) || tailOf(l).startsWith(ql); };
+      shown = [...opts.filter(starts), ...opts.filter(o => !starts(o) && o.toLowerCase().includes(ql))].slice(0, 60);
       if (!shown.length || (shown.length === 1 && shown[0] === input.value)) return close();
-      list.replaceChildren(...shown.map(o => h('div', { class: 'combo-opt', role: 'option', onmousedown: e => { e.preventDefault(); choose(o); } }, o)));
+      list.replaceChildren(...shown.map(o => h('div', { class: 'combo-opt', role: 'option', title: o, onmousedown: e => { e.preventDefault(); choose(o); } }, optionText(o))));
       active = -1; list.hidden = false;
     }
     input.addEventListener('focus', () => open(true));
@@ -442,7 +450,7 @@ function start() {
         if (extras) sec.querySelector('.sec-body').append(...extras.filter(Boolean));
       };
       slot('values', h('button', { class: 'more', type: 'button', title: 'Add a label, definition or other value', onclick: () => openLit(d.id, null) }, '+ Add'));
-      slot('relations', h('button', { class: 'more', type: 'button', title: 'Add a relation to another term', onclick: () => openRel(d.id) }, '+ Add'), relationExtras(d));
+      slot('relations', addMenu(d), relationExtras(d));
     } else if (!d.id.startsWith('_:')) {
       const twin = workspaceTwin();
       el.append(h('div', { class: 'd-edit' }, h('span', { class: 'why' }, 'Read-only: ' + (whyNot()
@@ -462,14 +470,6 @@ function start() {
   const COMMON_REL = ['rdfs:seeAlso', 'owl:sameAs', 'owl:differentFrom', 'skos:broader', 'skos:narrower', 'skos:related', 'skos:exactMatch', 'skos:closeMatch'];
   const CHARACTERISTICS = [['FunctionalProperty', 'Functional'], ['InverseFunctionalProperty', 'Inverse functional'], ['TransitiveProperty', 'Transitive'],
     ['SymmetricProperty', 'Symmetric'], ['AsymmetricProperty', 'Asymmetric'], ['ReflexiveProperty', 'Reflexive'], ['IrreflexiveProperty', 'Irreflexive']];
-  // quick-add buttons: [button text, predicate, which kind of term to offer, dialog title]
-  const QUICK = {
-    class: [['+ Superclass', P.subClassOf, 'class', 'Add a superclass'], ['+ Equivalent class', P.equivalentClass, 'class', 'Add an equivalent class'],
-      ['+ Disjoint class', P.disjointWith, 'class', 'Add a disjoint class']],
-    property: [['+ Domain', P.domain, 'class', 'Add a domain'], ['+ Range', P.range, 'range', 'Add a range'],
-      ['+ Super-property', P.subPropertyOf, 'property', 'Add a super-property'], ['+ Inverse of', P.inverseOf, 'property', 'Set the inverse property']],
-    individual: []
-  };
   const kindFor = p => (p === P.type ? 'type' : p === P.range ? 'range' : [P.subClassOf, P.equivalentClass, P.disjointWith, P.domain].includes(p) ? 'class'
     : [P.subPropertyOf, P.inverseOf].includes(p) ? 'property' : 'any');
 
@@ -606,7 +606,7 @@ function start() {
     rSub.textContent = disp(subject) + (p ? '   ' + disp(p) : '');
     rPredRow.hidden = !!p;
     if (!p) {
-      const names = new Set(COMMON_REL.filter(c => toIri(c)));
+      const names = new Set(['rdf:type', ...COMMON_REL].filter(c => toIri(c)));
       for (const n of S.nodes.values()) if (n.kind === 'property' && !n.types.some(t => /#(DatatypeProperty|AnnotationProperty)$/.test(t))) names.add(n.display);
       relNames = [...names];
       rPred.value = '';
@@ -640,10 +640,48 @@ function start() {
         h('button', { type: 'button', class: 'rm', title: 'Remove this statement from the term', 'aria-label': 'Remove',
           onclick: async ev => { ev.stopPropagation(); if (await applyOps([{ op: 'remove', s: d.id, p, o: { iri: o } }])) toast('Removed. Use Undo to bring it back.'); } }, '✕')));
   });
-  // what the editor adds below the relations: property characteristics and the quick "add" buttons
+  // "+ Add" in the Relations section: one menu, each choice in plain words with the technical name beside it.
+  // [words, technical name, what it opens]
+  function addChoices(d) {
+    const rel = (p, kind, title) => () => openRel(d.id, { p, kind, title });
+    const other = ['Other…', 'any relation, also a type', () => openRel(d.id)];
+    if (d.kind === 'class') return [
+      ['Is a kind of…', 'superclass', rel(P.subClassOf, 'class', 'Is a kind of')],
+      ['Means the same as…', 'equivalent class', rel(P.equivalentClass, 'class', 'Means the same as')],
+      ['Never overlaps with…', 'disjoint class', rel(P.disjointWith, 'class', 'Never overlaps with')],
+      ['New relationship to another class…', 'new property', () => openNew({ kind: 'objprop', domain: d.display, then: () => R.selectNode(d.id, { keepTab: true }) })],
+      other];
+    if (d.kind === 'property') return [
+      ['Starts from…', 'domain', rel(P.domain, 'class', 'Starts from')],
+      ['Points to…', 'range', rel(P.range, 'range', 'Points to')],
+      ['Is a special case of…', 'super-property', rel(P.subPropertyOf, 'property', 'Is a special case of')],
+      ['Is the reverse of…', 'inverse', rel(P.inverseOf, 'property', 'Is the reverse of')],
+      other];
+    if (d.kind === 'individual') return [['Is a…', 'its class', rel(P.type, 'class', 'Is a')], other];
+    return [other];
+  }
+  let openAddMenu = null;
+  document.addEventListener('click', () => { if (openAddMenu) openAddMenu(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openAddMenu) openAddMenu(); });
+  function addMenu(d) {
+    const menu = h('div', { class: 'add-menu', role: 'menu', hidden: true });
+    const button = h('button', { class: 'more', type: 'button', title: 'Add a relation to another term', 'aria-haspopup': 'menu' }, '+ Add');
+    const close = () => { menu.hidden = true; if (openAddMenu === close) openAddMenu = null; };
+    button.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!menu.hidden) { close(); return; }
+      if (openAddMenu) openAddMenu();
+      menu.replaceChildren(...addChoices(d).map(([words, tech, run]) => {
+        const b = h('button', { type: 'button', role: 'menuitem' }, h('span', { class: 'n' }, words), h('span', { class: 'r' }, tech));
+        b.addEventListener('click', ev => { ev.stopPropagation(); close(); run(); });
+        return b;
+      }));
+      menu.hidden = false; openAddMenu = close;
+    });
+    return h('span', { class: 'add-wrap' }, button, menu);
+  }
+  // what the editor adds below the relations: the characteristics of a property
   function relationExtras(d) {
-    const quick = (QUICK[d.kind] || []).map(([text, p, kind, title]) => h('button', { class: 'btn', type: 'button', onclick: () => openRel(d.id, { p, kind, title }) }, text));
-    quick.push(h('button', { class: 'btn', type: 'button', onclick: () => openRel(d.id, { p: P.type, kind: 'type', title: 'Add a type' }) }, '+ Type'));
     let chars = null;
     if (d.kind === 'property') {
       const isData = d.types.some(t => t.endsWith('#DatatypeProperty')), isAnnot = d.types.some(t => t.endsWith('#AnnotationProperty')) && !d.types.some(t => t.endsWith('#ObjectProperty'));
@@ -662,7 +700,7 @@ function start() {
         }));
       }
     }
-    return [chars, h('div', { class: 'rel-add' }, h('span', { class: 'rel-add-h' }, 'Add a relation'), h('div', { class: 'rel-quick' }, quick))];
+    return [chars];
   }
 
   // ---------- pending changes ----------
@@ -680,7 +718,9 @@ function start() {
     ['objprop', 'Property linking two terms', NSX.owl + 'ObjectProperty', 'Special case of (optional)', 'property'],
     ['dataprop', 'Property holding a value', NSX.owl + 'DatatypeProperty', 'Special case of (optional)', 'property']
   ];
-  const namesOf = kind => { const out = []; for (const n of R.state().nodes.values()) if (n.kind === kind && !n.id.startsWith('_:')) out.push(n.display); return out.sort(); };
+  const namesOf = kind => { const out = []; for (const n of R.state().nodes.values()) if (n.kind === kind && !n.id.startsWith('_:')) out.push(n.display);
+    // short names first; terms written as a full address after them
+    return out.sort((a, b) => a.startsWith('<') - b.startsWith('<') || a.localeCompare(b)); };
   // the namespace most terms of the open files are written in: where a new term most likely belongs
   function usualNamespace() {
     const count = new Map();
@@ -707,6 +747,15 @@ function start() {
   const nLabel = h('input', { type: 'text', autocomplete: 'off', placeholder: 'The name people read (optional)' });
   const nParent = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false' });
   const nParentCap = h('span', {}, '');
+  // for a property: the class it starts from, and what it points to (a class, or a kind of value)
+  const nDomain = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Type to pick a class' });
+  const nRange = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Type to pick a class' });
+  const nRangeType = h('select', {}, h('option', { value: '' }, 'Not stated'), XSD_TYPES.map(x => h('option', { value: x }, 'xsd:' + x.slice(XSD.length))));
+  const nRangeCombo = combo(nRange, () => namesOf('class'));
+  const nRangeCap = h('span', {}, '');
+  const nEnds = h('div', { class: 'new-ends' },
+    h('label', {}, 'Starts from (domain, optional)', combo(nDomain, () => namesOf('class'))),
+    h('label', {}, nRangeCap, nRangeCombo, nRangeType));
   const nFile = h('select', {});
   const nFileRow = h('label', {}, 'Write it in', nFile);
   const nIri = h('code', { class: 'new-iri' });
@@ -717,6 +766,11 @@ function start() {
     const k = kindRow();
     nParentCap.textContent = k[3];
     nParent.placeholder = k[4] === 'class' ? 'Type to pick a class' : 'Type to pick a property';
+    // domain and range only make sense for a property; a property holding a value points to a kind of value
+    const prop = k[4] === 'property', value = k[0] === 'dataprop';
+    nEnds.hidden = !prop;
+    nRangeCap.textContent = value ? 'Kind of value (range, optional)' : 'Points to (range, optional)';
+    nRangeCombo.hidden = value; nRangeType.hidden = !value;
     nIri.textContent = nName.value.trim() ? newIri() : '';
     nErr.textContent = '';
   };
@@ -728,6 +782,7 @@ function start() {
     h('div', { class: 'row' }, h('label', {}, 'Namespace', nNs), h('label', {}, 'Name', nName)),
     h('div', { class: 'new-iri-row' }, h('span', {}, 'Full IRI: '), nIri),
     h('label', {}, 'Label', nLabel),
+    nEnds,
     h('label', {}, nParentCap, combo(nParent, () => namesOf(kindRow()[4]))),
     nFileRow, nErr,
     h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => newDlg.close() }, 'Cancel'),
@@ -745,11 +800,13 @@ function start() {
     if (t && files.some(f => f.id === t.id)) nFile.value = t.id;
     nFileRow.hidden = files.length < 2;
     nNs.value = usualNamespace(); nName.value = ''; nLabel.value = ''; nParent.value = '';
+    nDomain.value = ''; nRange.value = ''; nRangeType.value = '';
     if (R.current && R.current.kind === 'class') nParent.value = R.current.display;
     nKind.value = opts.kind || 'class';
     if (opts.kind) nParent.value = '';
     if (opts.name) nName.value = opts.name;
     if (opts.ns) nNs.value = opts.ns;
+    if (opts.domain) nDomain.value = opts.domain;
     paintNew();
     newDlg.showModal(); (opts.name ? nLabel : nName).focus();
   }
@@ -766,6 +823,17 @@ function start() {
       if (!parent) { nErr.textContent = 'An individual needs the class it belongs to.'; return; }
       statements.push({ p: P.type, o: { iri: parent } });
     } else if (parent) statements.push({ p: k[0] === 'class' ? P.subClassOf : P.subPropertyOf, o: { iri: parent } });
+    if (k[4] === 'property') {
+      const ends = [[nDomain, P.domain, 'the class it starts from'], k[0] === 'dataprop' ? null : [nRange, P.range, 'the class it points to']].filter(Boolean);
+      for (const [field, pred, what] of ends) {
+        const text = field.value.trim();
+        if (!text) continue;
+        const end = toIri(text);
+        if (!end) { nErr.textContent = `Pick ${what} from the list, or leave the field empty.`; field.focus(); return; }
+        statements.push({ p: pred, o: { iri: end } });
+      }
+      if (k[0] === 'dataprop' && nRangeType.value) statements.push({ p: P.range, o: { iri: nRangeType.value } });
+    }
     if (nLabel.value.trim()) statements.push({ p: RDFS_LABEL, o: { lit: { v: nLabel.value.trim(), lang: 'en', dt: '' } } });
     const file = openFiles().find(f => f.id === nFile.value);
     newDlg.close();
@@ -924,7 +992,8 @@ function start() {
     return h('span', { class: 'df-navs' }, count, btn('↑', 'Previous change', -1), btn('↓', 'Next change', 1));
   }
   // the terms that differ between the workspace file and the actual file; pick one to see it side by side
-  function exchangeTerms(f, t, exporting) {
+  // `act`: { state, after } lets single terms be exported or reverted; without it the terms are only shown
+  function exchangeTerms(f, t, exporting, act) {
     if (t.sameStatements) return [h('p', { class: 'chg-note' }, 'Both say the same; only the layout of the text differs.')];
     const KIND = { changed: 'differs', onlyWorkspace: 'only in the workspace', onlyOntology: 'only in the actual file' };
     const view = h('div', { class: 'hub-term' });
@@ -937,9 +1006,44 @@ function start() {
         // left: the side that would be changed, as it is now; right: what it becomes
         const d = exporting ? R.diffGrid(one.display, one.ontology, one.workspace, 'Actual file now', 'After export')
           : R.diffGrid(one.display, one.workspace, one.ontology, 'Workspace now', 'After update');
-        view.replaceChildren(h('div', { class: 'hub-term-h' }, h('span', {}, h('code', {}, one.display), ' ', R.diffBadges(d.removed, d.added))), d.grid);
+        view.replaceChildren(h('div', { class: 'hub-term-h' }, h('span', {}, h('code', {}, one.display), ' ', R.diffBadges(d.removed, d.added)), termActs(term, one.display)), d.grid);
       } catch (err) { view.replaceChildren(h('p', { class: 'chg-note' }, err.message)); }
     };
+    // One term at a time: write it to the actual file, or take the actual file's version of it into the workspace.
+    const sendTerm = (iri, direction) => post('/api/exchange/term', { file: f.id, target: t.path, iri, direction });
+    const tiny = (label, armed, title, run) => {
+      const b = h('button', { class: 'btn', type: 'button', title }, label);
+      let timer = null;
+      b.addEventListener('click', async () => {
+        if (!allowed()) return;
+        if (armed && !b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = armed; timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 4000); return; }
+        clearTimeout(timer); b.disabled = true;
+        try { await run(); }
+        catch (err) { toast(err.message, true); b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
+      });
+      return b;
+    };
+    const left = k => (k ? ` ${k} term${k === 1 ? ' is' : 's are'} still waiting.` : ' Nothing else is waiting.');
+    const skippedNote = r => (r.skipped ? ` ${r.skipped} statement${r.skipped === 1 ? '' : 's'} with a bracketed value could not be carried over.` : '');
+    function termActs(term, display) {
+      if (!act) return null;
+      const revert = tiny(exporting ? 'Revert to actual file' : 'Update this term only', null,
+        exporting ? 'Put this term in the workspace back to what the actual file says. It arrives as an unsaved edit: you can look at it, undo it, and it only counts once saved.'
+          : 'Bring only this term from the actual file into the workspace, as an unsaved edit.',
+        async () => {
+          const r = await sendTerm(term.iri, 'revert');
+          await act.after(r.changed ? `${display} is back to what the actual file says, as an unsaved edit. Save it to keep it.${skippedNote(r)}` : `${display} could not be changed this way.${skippedNote(r)}`);
+        });
+      // single terms can only be written while the actual file itself has not moved on
+      const send = act.state === 'workspaceChanged' ? tiny('Export this term only', `Write ${display} to the actual file?`,
+        'Write only this term to the actual file. The other terms stay waiting.',
+        async () => {
+          const r = await sendTerm(term.iri, 'export');
+          const missing = (r.missing || []).length ? ` It points to ${r.missing.join(', ')}, which the actual file does not describe yet.` : '';
+          await act.after(`Wrote ${display} to the actual file.${left(r.left)}${missing}${skippedNote(r)}`);
+        }) : null;
+      return h('span', { class: 'hub-term-acts' }, send, revert);
+    }
     // seen from the side that gets changed: + comes in, − goes away
     const mark = k => (k === 'changed' ? '~' : (k === 'onlyWorkspace') === exporting ? '+' : '−');
     const list = h('div', { class: 'x-terms' }, t.terms.map(term => {
@@ -1030,7 +1134,7 @@ function start() {
     const updateBtn = (primary) => h('button', { class: 'btn' + (primary ? ' primary' : ''), type: 'button', title: 'Look at it once more, then bring the actual file into the workspace', onclick: elsewhere(() => R.openExchange(f, 'update')) }, 'Update…');
     const unsavedNote = n ? h('p', { class: 'chg-note hub-warn' }, `Your ${n} unsaved edit${n === 1 ? ' is' : 's are'} not part of this. Save ${n === 1 ? 'it' : 'them'} first to include ${n === 1 ? 'it' : 'them'}.`) : null;
     if (t && !t.identical && R.diffGrid) {
-      const xt = exchangeTerms(f, t, sync.state !== 'ontologyChanged');
+      const xt = exchangeTerms(f, t, sync.state !== 'ontologyChanged', { state: sync.state, after });
       if (sync.state === 'workspaceChanged') {
         blocks.push(['export', `Export writes version ${ex.version} to the actual file.`, [exportBtn(!n)], [...xt], { more: xt.more }]);
       } else if (sync.state === 'ontologyChanged') {
@@ -1053,24 +1157,28 @@ function start() {
         f.versions && R.openVersions ? h('button', { class: 'more', type: 'button', title: 'Earlier versions of this file, and switching to one', onclick: elsewhere(() => R.openVersions(f)) }, 'History') : null));
     const choose = R.openExchange ? h('button', { class: 'btn', type: 'button', title: 'Say which file on your computer this working copy belongs to. Export then writes to it.', onclick: elsewhere(() => R.openExchange(f, 'export')) }, 'Choose where to export…') : null;
     // the name and the line stay in view while the blocks of this file scroll past
-    return h('section', { class: 'hub-file' }, h('div', { class: 'hub-top' }, head, hubTrack(f, n, choose)),
+    // how much is waiting at each step: terms with unsaved edits, and terms that differ from the actual file
+    const counts = { unsaved: st ? (st.terms || []).length : 0, differ: t && !t.identical ? t.terms.length + (t.more || 0) : 0 };
+    return h('section', { class: 'hub-file' }, h('div', { class: 'hub-top' }, head, hubTrack(f, n, choose, counts)),
       built.length ? h('div', { class: 'hub-blocks' }, built) : null);
   }
   // The three places a change passes through, and how they stand to each other right now. The same line reads
   // "all fine" (two ticks) and "something is waiting" (a coloured dot where it is held up, matching its block below).
-  function hubTrack(f, n, choose) {
+  function hubTrack(f, n, choose, counts = {}) {
     const sync = f.sync || {};
+    const terms = k => `${k} term${k === 1 ? '' : 's'}`;
+    const k = counts.differ || 0;
     const place = (title, sub, cls) => h('div', { class: 'hub-place' + (cls ? ' ' + cls : '') }, h('span', { class: 't' }, title), h('span', { class: 's' }, sub));
     const link = (cls, sym, text, title) => h('div', { class: 'hub-link ' + cls, title: title || null },
       h('span', { class: 'bar' }, h('span', { class: 'ln' }), h('span', { class: 'dot' }, sym), h('span', { class: 'ln' })), h('span', { class: 'cap' }, text));
-    const first = n ? link('wait unsaved', '●', 'not saved', 'Edits that are not in the workspace file yet. Save writes them there.')
+    const first = n ? link('wait unsaved', '●', counts.unsaved ? `${terms(counts.unsaved)} not saved` : 'not saved', 'Edits that are not in the workspace file yet. Save writes them there.')
       : link('ok', '✓', 'saved', 'Nothing is waiting to be saved.');
     const SECOND = {
       same: ['ok', '✓', 'match', 'The workspace copy and the actual file say the same.'],
-      workspaceChanged: ['wait export', '●', 'not exported', 'Saved in the workspace, not in the actual file yet. Export writes it there.'],
-      ontologyChanged: ['wait update', '●', 'actual file changed', 'The actual file has changed since the workspace copy was taken. Update brings the change in.'],
-      bothChanged: ['wait both', '●', 'both changed', 'Both sides changed since they last agreed.'],
-      differs: ['wait both', '●', 'differ', 'The two differ, and it is not known which side changed.'],
+      workspaceChanged: ['wait export', '●', k ? `${terms(k)} not exported` : 'not exported', 'Saved in the workspace, not in the actual file yet. Export writes it there.'],
+      ontologyChanged: ['wait update', '●', k ? `${terms(k)} changed in the actual file` : 'actual file changed', 'The actual file has changed since the workspace copy was taken. Update brings the change in.'],
+      bothChanged: ['wait both', '●', k ? `${terms(k)} differ, both changed` : 'both changed', 'Both sides changed since they last agreed.'],
+      differs: ['wait both', '●', k ? `${terms(k)} differ` : 'differ', 'The two differ, and it is not known which side changed.'],
     };
     const second = SECOND[sync.state] ? link(...SECOND[sync.state]) : link('off', '', 'not connected', 'This working copy has no actual file yet.');
     const where = f.origin || sync.target;

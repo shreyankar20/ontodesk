@@ -1,0 +1,773 @@
+/* Data add-on for OntoDesk.
+   Instance data is kept in a graph engine, not in the .ttl files. This file holds the three things the user sets
+   up for that (the engine, the data sources, the mappings from a table to a class), the Data section of a class
+   in the Inspector, and the lists of instances read back from the engine. */
+(function () {
+'use strict';
+
+function start() {
+  const R = window.OntoDesk;
+  const allowed = () => !R.guardEdit || R.guardEdit();          // the Read-only switch
+  const send = (path, method, body) => api(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const plural = (n, word) => `${Number(n).toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+  const ago = iso => {
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' minutes ago' : s < 129600 ? Math.round(s / 3600) + ' hours ago' : Math.round(s / 86400) + ' days ago';
+  };
+  // a button whose second click does it: for things that cannot be taken back
+  function armed(label, question, run, cls) {
+    const b = h('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button' }, label);
+    let timer = null;
+    b.addEventListener('click', async () => {
+      if (!allowed()) return;
+      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = question; timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 4000); return; }
+      clearTimeout(timer); b.disabled = true;
+      try { await run(); } catch (err) { toast(err.message, true); b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
+    });
+    return b;
+  }
+  const field = (label, control, hint) => h('label', {}, label, control, hint ? h('span', { class: 'dt-hint' }, hint) : null);
+  const text = (value, attrs = {}) => h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', value: value == null ? '' : String(value), ...attrs });
+  const select = (options, value) => { const s = h('select', {}, options.map(([v, l]) => h('option', { value: v }, l))); s.value = value == null ? '' : value; return s; };
+
+  // ---------- what the engine holds, per class (shown in the Inspector) ----------
+  let summary = { available: false, counts: {}, mapped: {} };
+  async function refreshSummary() {
+    try { summary = await api('/api/data/summary'); } catch (_) { summary = { available: false, counts: {}, mapped: {} }; }
+    if (S && typeof renderLegend === 'function') renderLegend();       // the legend explains the dashed circles once there is data
+    if (S && S.selected && S.selected.type === 'node' && (S.nodes.get(S.selected.key) || {}).kind === 'class') selectNode(S.selected.key, { keepTab: true, fromSource: true });
+  }
+
+  // ---------- the Data dialog: mappings, sources, graph engine ----------
+  const body = h('div', { class: 'body' });
+  const dlg = h('dialog', { class: 'ontodesk wide data-dlg' }, body);
+  document.body.append(dlg);
+  let tab = 'mappings';
+  const TABS = [['mappings', 'Mappings'], ['sources', 'Data sources'], ['engine', 'Graph engine']];
+  function frame(content) {
+    body.classList.remove('editing');
+    body.replaceChildren(
+      h('h2', {}, 'Data'),
+      h('p', { class: 'chg-note' }, 'Data from your tables is kept outside the .ttl files. A mapping links a table to a class.'),
+      h('div', { class: 'dt-tabs', role: 'tablist' }, TABS.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: k === tab ? 'on' : null, onclick: () => open(k) }, label))),
+      ...[].concat(content),
+      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close')));
+  }
+  async function open(which) {
+    tab = which || tab;
+    frame(h('p', { class: 'chg-note' }, 'Loading…'));
+    if (!dlg.open) dlg.showModal();
+    try { await ({ mappings: showMappings, sources: showSources, engine: showEngine })[tab](); }
+    catch (err) { frame(h('p', { class: 'err' }, err.message)); }
+  }
+
+  // --- mappings ---
+  function loadLine(last) {
+    if (!last) return h('span', { class: 'dt-muted' }, 'not loaded yet');
+    if (!last.ok) return h('span', { class: 'dt-bad', title: last.error }, 'last load failed: ' + last.error);
+    if (last.removed) return h('span', { class: 'dt-muted', title: fmtDate(last.when) }, `its data was removed ${ago(last.when)} · not loaded`);
+    const several = (last.tables || []).length > 1;      // a value found in two tables is expected there, not something to look into
+    const left = [last.noKey ? plural(last.noKey, 'row') + ' without a key left out' : null, last.duplicates && !several ? plural(last.duplicates, 'repeated key') : null,
+      (last.missingColumns || []).length ? 'columns gone from the source: ' + last.missingColumns.join(', ') : null].filter(Boolean);
+    const per = (last.tables || []).length > 1 ? last.tables.map(t => `${t.table}: ${Number(t.rows).toLocaleString()} read, ${Number(t.new).toLocaleString()} new`).join('\n') : '';
+    return h('span', { title: fmtDate(last.when) + (per ? '\n' + per : '') }, `${plural(last.written, 'instance')} from ${plural(last.rows, 'different row')}` + (per ? ` in ${last.tables.length} tables` : '') + ` · ${ago(last.when)}`,
+      left.length ? h('span', { class: 'dt-warn' }, ' · ' + left.join(' · ')) : null);
+  }
+  async function showMappings() {
+    const { mappings } = await api('/api/data/mappings');
+    const one = async (m, btn) => {
+      btn.disabled = true; btn.textContent = 'Loading…';
+      try { const r = await send(`/api/data/mappings/${m.id}/load`, 'POST'); toast(`Loaded ${plural(r.lastLoad.written, 'instance')} of ${displayName(m.class)}.`); }
+      catch (err) { toast(err.message, true); }
+      await refreshSummary(); open('mappings');
+    };
+    const all = h('button', { class: 'btn', type: 'button' }, 'Refresh all');
+    all.addEventListener('click', async () => {
+      if (!allowed()) return;
+      all.disabled = true; all.textContent = 'Loading…';
+      try {
+        const r = await send('/api/data/refresh', 'POST');
+        const left = (r.skipped || []).length ? ` ${plural(r.skipped.length, 'mapping')} whose data you removed ${r.skipped.length === 1 ? 'was' : 'were'} left out.` : '';
+        toast((r.failed.length ? `${r.failed.length} of ${r.failed.length + r.loaded.length} could not be loaded: ${r.failed.map(f => f.name).join(', ')}.` : `Loaded ${plural(r.loaded.length, 'mapping')} again.`) + left, r.failed.length > 0);
+      } catch (err) { toast(err.message, true); }
+      await refreshSummary(); open('mappings');
+    });
+    frame([
+      h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, mappings.length ? plural(mappings.length, 'mapping') : ''),
+        h('span', { class: 'dt-acts' }, mappings.some(m => m.lastLoad && m.lastLoad.ok && !m.lastLoad.removed) ? h('button', { class: 'btn', type: 'button', title: 'Write the loaded data as a Turtle file of its own, linked to the model', onclick: showExport }, 'Export data file…') : null,
+          mappings.length > 1 ? all : null, h('button', { class: 'btn primary', type: 'button', onclick: () => editMapping(null) }, '+ New mapping'))),
+      mappings.length ? h('div', { class: 'dt-list' }, mappings.map(m => {
+        const loaded = m.lastLoad && m.lastLoad.ok && !m.lastLoad.removed;
+        const refresh = h('button', { class: 'btn', type: 'button', title: 'Read the source again and replace what the engine holds for this mapping' }, loaded ? 'Refresh' : 'Load');
+        // empties the mapping's data and keeps the mapping: it stays out of "Refresh all" until it is loaded again
+        const unload = loaded ? armed('Remove loaded data', `Remove ${plural(m.lastLoad.written, 'instance')}?`, async () => {
+          await send(`/api/data/mappings/${m.id}/unload`, 'POST');
+          toast(`Removed the data of ${m.name} from the graph engine. The mapping is kept; press Load to bring the data back.`);
+          await refreshSummary(); open('mappings');
+        }) : null;
+        refresh.addEventListener('click', () => { if (allowed()) one(m, refresh); });
+        return h('div', { class: 'dt-row' },
+          h('div', { class: 'dt-main' },
+            h('div', { class: 'dt-name' }, h('strong', {}, m.name)),
+            h('div', { class: 'dt-sub' }, h('code', {}, m.where || m.table || 'a query'), ' in ', m.sourceName, '  →  ',
+              S && S.nodes.has(m.class) ? h('button', { class: 'more', type: 'button', title: 'Show this class in the graph', onclick: () => { dlg.close(); selectNode(m.class, { focus: true }); } }, displayName(m.class)) : h('code', {}, displayName(m.class)),
+              loaded ? [' · ', h('button', { class: 'more', type: 'button', onclick: () => showInstances(m.class) }, 'show instances')] : null),
+            h('div', { class: 'dt-sub' }, loadLine(m.lastLoad))),
+          h('div', { class: 'dt-acts' }, refresh, unload, h('button', { class: 'btn', type: 'button', onclick: () => editMapping(m) }, 'Edit'),
+            armed('Delete', 'Delete with its data?', async () => { await send('/api/data/mappings/' + m.id, 'DELETE'); toast(`Deleted the mapping ${m.name} and the instances it loaded.`); await refreshSummary(); open('mappings'); })));
+      })) : h('p', { class: 'dt-empty' }, 'No mappings yet. Add a data source, then a mapping.')]);
+  }
+
+  // --- the loaded data as a file of its own, next to the model ---
+  async function showExport() {
+    frame(h('p', { class: 'chg-note' }, 'Loading…'));
+    let files;
+    try { ({ files } = await api('/api/data/export')); } catch (err) { frame(h('p', { class: 'err' }, err.message)); return; }
+    const out = h('div', { class: 'err', role: 'status' });
+    frame([h('h3', { class: 'dt-h' }, 'Export data file'),
+      h('p', { class: 'chg-note' }, 'Saves the loaded data as a separate file that links to the model. Export again after a refresh.'),
+      files.length ? h('div', { class: 'dt-list' }, files.map(f => {
+        const url = '/api/data/export/download?file=' + encodeURIComponent(f.file);
+        const write = f.folder ? h('button', { class: 'btn primary', type: 'button', title: 'Writes ' + f.folderLabel }, 'Save next to model') : null;
+        if (write) write.addEventListener('click', async () => {
+          if (!allowed()) return;
+          write.disabled = true; out.textContent = '';
+          try { const r = await send('/api/data/export', 'POST', { file: f.file }); out.className = 'dt-ok'; out.textContent = `Wrote ${r.path} with ${plural(r.instances, 'instance')}.`; }
+          catch (e) { out.className = 'err'; out.textContent = e.message; }
+          write.disabled = false;
+        });
+        return h('div', { class: 'dt-row' },
+          h('div', { class: 'dt-main' },
+            h('div', { class: 'dt-name' }, h('strong', {}, f.name), h('span', { class: 'ftag' }, plural(f.instances, 'instance'))),
+            h('div', { class: 'dt-sub' }, f.model ? ['Model: ', h('code', {}, f.model), f.ontology ? null : ' · not linked: the model has no ontology address'] : 'No model file found for these classes'),
+            h('div', { class: 'dt-sub' }, f.mappings.map(m => `${displayName(m.class)}: ${m.instances.toLocaleString()} from ${m.table.split(', ').map(t => t.replace(/^[^./]+\./, '')).join(', ')}`).join(' · ')),
+            f.folder ? h('div', { class: 'dt-sub' }, 'Saves to ', h('code', {}, f.folderLabel)) : null),
+          h('div', { class: 'dt-acts' }, write, h('a', { class: 'btn', href: url, download: f.name }, 'Download')));
+      })) : h('p', { class: 'dt-empty' }, 'No data loaded yet.'),
+      out, h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'))]);
+  }
+
+  // --- data sources ---
+  const SOURCE_TYPES = [['file', 'CSV or Excel file'], ['postgres', 'PostgreSQL'], ['snowflake', 'Snowflake']];
+  const typeName = t => (SOURCE_TYPES.find(x => x[0] === t) || [0, t])[1];
+  const sourceLine = s => (s.type === 'file' ? s.file : s.type === 'postgres' ? `${s.user || ''}@${s.host || 'localhost'}:${s.port || 5432}/${s.database || ''}`
+    : [s.account, s.database, s.schema].filter(Boolean).join(' · '));
+  async function showSources() {
+    const { sources } = await api('/api/data/sources');
+    frame([
+      h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, 'Sources are read only. Passwords and keys stay on this computer.'),
+        h('span', { class: 'dt-acts' }, h('button', { class: 'btn primary', type: 'button', onclick: () => editSource(null) }, '+ Add source'))),
+      sources.length ? h('div', { class: 'dt-list' }, sources.map(s => {
+        const test = h('button', { class: 'btn', type: 'button' }, 'Test');
+        test.addEventListener('click', async () => {
+          test.disabled = true; test.textContent = 'Testing…';
+          try { toast(s.name + ': ' + (await send('/api/data/sources/test', 'POST', { id: s.id, settings: {} })).detail); } catch (err) { toast(s.name + ': ' + err.message, true); }
+          test.disabled = false; test.textContent = 'Test';
+        });
+        return h('div', { class: 'dt-row' },
+          h('div', { class: 'dt-main' }, h('div', { class: 'dt-name' }, h('strong', {}, s.name), h('span', { class: 'ftag' }, typeName(s.type))), h('div', { class: 'dt-sub' }, sourceLine(s))),
+          h('div', { class: 'dt-acts' }, test, s.type === 'file' ? null : h('button', { class: 'btn', type: 'button', onclick: () => editSource(s) }, 'Edit'),
+            armed('Delete', 'Delete this source?', async () => { await send('/api/data/sources/' + s.id, 'DELETE'); open('sources'); })));
+      })) : h('p', { class: 'dt-empty' }, 'No data sources yet. A source is a file or a database the instance data is read from.')]);
+  }
+  function editSource(src) {
+    if (!allowed()) return;
+    const type = select(SOURCE_TYPES, src ? src.type : 'file');
+    type.disabled = !!src;
+    const name = text(src ? src.name : '', { placeholder: 'A name you will recognise' });
+    const err = h('div', { class: 'err', role: 'alert' });
+    const fields = h('div', { class: 'dt-form' });
+    const secret = (key, placeholder) => h('input', { type: 'password', autocomplete: 'new-password', placeholder: src && src['has_' + key] ? 'unchanged' : placeholder || '' });
+    let get = () => ({});
+    const paint = () => {
+      const v = k => (src ? src[k] : '');
+      if (type.value === 'file') {
+        const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm' });
+        fields.replaceChildren(field('File', file, 'A copy is kept in the app’s private folder. In an Excel file every sheet is a table; the first row holds the column names.'));
+        get = () => ({ file: file.files[0] });
+      } else if (type.value === 'postgres') {
+        const f = { host: text(v('host') || 'localhost'), port: text(v('port') || 5432), database: text(v('database')), user: text(v('user')), password: secret('password') };
+        fields.replaceChildren(h('div', { class: 'row' }, field('Host', f.host), field('Port', f.port)), field('Database', f.database),
+          h('div', { class: 'row' }, field('User', f.user), field('Password', f.password)));
+        get = () => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+      } else {
+        const f = { account: text(v('account'), { placeholder: 'e.g. myorg-myaccount' }), user: text(v('user')), role: text(v('role')), warehouse: text(v('warehouse')),
+          database: text(v('database')), schema: text(v('schema')), password: secret('password'),
+          private_key: h('textarea', { spellcheck: 'false', placeholder: src && src.has_private_key ? 'unchanged' : '-----BEGIN ENCRYPTED PRIVATE KEY-----' }), passphrase: secret('passphrase') };
+        // the key file is read here in the browser and sent as text with the other settings: no copying by hand
+        const keyFile = h('input', { type: 'file', accept: '.p8,.pem,.key,.txt', hidden: true });
+        const keyNote = h('span', { class: 'dt-muted' });
+        keyFile.addEventListener('change', async () => {
+          const file = keyFile.files[0];
+          if (!file) return;
+          const body = await file.text();
+          if (!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(body)) { keyNote.className = 'dt-bad'; keyNote.textContent = `${file.name} does not look like a private key file.`; return; }
+          f.private_key.value = body.trim(); keyNote.className = 'dt-ok'; keyNote.textContent = `Read ${file.name}` + (/ENCRYPTED/.test(body) ? ': it is encrypted, so give its passphrase below.' : '.');
+          keyFile.value = '';
+        });
+        const keyBox = h('div', { class: 'dt-keybox' }, h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => keyFile.click() }, 'Choose key file…'), keyNote, keyFile), f.private_key);
+        fields.replaceChildren(h('div', { class: 'row' }, field('Account', f.account), field('User', f.user)),
+          h('div', { class: 'row' }, field('Role', f.role), field('Warehouse', f.warehouse)), h('div', { class: 'row' }, field('Database', f.database), field('Schema', f.schema)),
+          field('Password', f.password, 'Leave empty when you sign in with a key.'),
+          field('Private key', keyBox, 'For key-pair sign-in. Choose the private key file (.p8 or .pem), or paste its text.'), field('Passphrase of the key', f.passphrase));
+        get = () => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+      }
+    };
+    const test = h('button', { class: 'btn', type: 'button' }, 'Test connection');
+    type.addEventListener('change', () => { paint(); test.hidden = type.value === 'file'; }); paint();
+    const settings = () => ({ type: type.value, name: name.value, ...get() });
+    test.addEventListener('click', async () => {
+      err.textContent = ''; test.disabled = true;
+      try { const r = await send('/api/data/sources/test', 'POST', { id: src ? src.id : null, settings: settings() }); err.className = 'dt-ok'; err.textContent = r.detail; }
+      catch (e) { err.className = 'err'; err.textContent = e.message; }
+      test.disabled = false;
+    });
+    const save = h('button', { class: 'btn primary', type: 'button' }, src ? 'Save' : 'Add');
+    save.addEventListener('click', async () => {
+      err.className = 'err'; err.textContent = ''; save.disabled = true;
+      try {
+        const s = settings();
+        if (s.type === 'file') {
+          if (!s.file) throw new Error('Choose a file.');
+          const fd = new FormData(); fd.append('file', s.file, s.file.name); fd.append('name', s.name);
+          await api('/api/data/sources/file', { method: 'POST', body: fd });
+        } else await send(src ? '/api/data/sources/' + src.id : '/api/data/sources', src ? 'PUT' : 'POST', { settings: s });
+        open('sources');
+      } catch (e) { err.textContent = e.message; save.disabled = false; }
+    });
+    frame([h('h3', { class: 'dt-h' }, src ? 'Edit ' + src.name : 'Add a data source'),
+      h('div', { class: 'row' }, field('Kind of source', type), field('Name', name)), fields, err,
+      h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('sources') }, 'Back'),
+        h('span', { class: 'dt-acts' }, test, save))]);
+    test.hidden = type.value === 'file';
+  }
+
+  // --- graph engine ---
+  async function showEngine() {
+    const { settings: s, kinds } = await api('/api/data/engine');
+    const kind = select(kinds, s.kind || 'builtin');
+    const f = { url: text(s.url, { placeholder: 'http://localhost:3030' }), dataset: text(s.dataset || 'ontodesk'), user: text(s.user || 'admin'),
+      password: h('input', { type: 'password', autocomplete: 'new-password', placeholder: s.has_password ? 'unchanged' : '' }) };
+    const server = h('div', { class: 'dt-form' }, h('div', { class: 'row' }, field('Address', f.url), field('Dataset', f.dataset)), h('div', { class: 'row' }, field('User', f.user), field('Password', f.password)));
+    const note = h('p', { class: 'chg-note' });
+    const paint = () => {
+      server.hidden = kind.value !== 'fuseki';
+      note.textContent = kind.value === 'fuseki' ? 'A Fuseki server, for example the one started by the compose file. The dataset is created if the server allows it.'
+        : 'A store inside the app, kept in its private folder. Nothing to install or start.';
+    };
+    kind.addEventListener('change', paint); paint();
+    const settings = () => ({ kind: kind.value, url: f.url.value.trim(), dataset: f.dataset.value.trim(), user: f.user.value.trim(), password: f.password.value });
+    const out = h('div', { class: 'err', role: 'status' });
+    const test = h('button', { class: 'btn', type: 'button' }, 'Test connection');
+    test.addEventListener('click', async () => {
+      out.textContent = ''; test.disabled = true;
+      try { out.className = 'dt-ok'; out.textContent = (await send('/api/data/engine/test', 'POST', { settings: settings() })).detail; }
+      catch (e) { out.className = 'err'; out.textContent = e.message; }
+      test.disabled = false;
+    });
+    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+    save.addEventListener('click', async () => {
+      if (!allowed()) return;
+      try { await send('/api/data/engine', 'PUT', { settings: settings() }); toast('Saved. Load the mappings again to fill this engine.'); await refreshSummary(); open('engine'); }
+      catch (e) { out.className = 'err'; out.textContent = e.message; }
+    });
+    const sync = h('button', { class: 'btn', type: 'button', title: 'Copy the ontology files of this workspace into the engine, so queries there see model and data together. Also done on every load.' }, 'Copy the model now');
+    sync.addEventListener('click', async () => {
+      sync.disabled = true;
+      try { const r = await send('/api/data/model/sync', 'POST'); out.className = 'dt-ok'; out.textContent = `Copied ${plural(r.files, 'ontology file')} into the engine.`; }
+      catch (e) { out.className = 'err'; out.textContent = e.message; }
+      sync.disabled = false;
+    });
+    frame([field('Where the instance data is kept', kind), note, server, out, h('div', { class: 'dt-bar' }, sync, h('span', { class: 'dt-acts' }, test, save))]);
+  }
+
+  // ---------- one mapping: one or more tables to a class ----------
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const templateFor = iri => { const cut = Math.max(iri.lastIndexOf('#'), iri.lastIndexOf('/')); return iri.slice(0, cut).replace(/[#/]+$/, '') + '/' + iri.slice(cut + 1) + '/{key}'; };
+  const nodesOf = kind => (S ? [...S.nodes.values()].filter(n => n.kind === kind && !n.id.startsWith('_:')) : []);
+  const byDisplay = kind => new Map(nodesOf(kind).map(n => [n.display, n.id]));
+  const names = kind => [...byDisplay(kind).keys()].sort((a, b) => a.startsWith('<') - b.startsWith('<') || a.localeCompare(b));
+  const SAMPLE_ROWS = 100000;                      // a table's columns are sized up on its first rows as soon as it is chosen
+  const MANY_INSTANCES = 50000;                    // loading more than this from one key column is asked about first
+  // what the number of different values says about a column
+  function cardinality(distinct, rows) {
+    if (distinct == null || rows == null) return null;
+    // rank: how well the column suits a list of master data, best first (the column list is ordered by it)
+    if (!distinct) return { cls: 'none', rank: 4, word: 'empty', tip: 'No values in this column.' };
+    if (distinct === 1) return { cls: 'none', rank: 3, word: 'one value', tip: 'Every row has the same value: nothing to tell rows apart or to filter by.' };
+    if (rows > 1 && distinct >= rows * 0.95) return { cls: 'id', rank: 2, word: 'one per row', tip: 'Almost every row has its own value: this identifies a row. Right as the key of a master table, not as a list to filter by.' };
+    if (distinct <= 2000 && distinct <= rows * 0.2) return { cls: 'list', rank: 0, word: 'few values', tip: 'Few different values that repeat over many rows: a code, type or status. Good as a list to filter by.' };
+    return { cls: 'many', rank: 1, word: 'many values', tip: 'Many different values. Loading it as a list gives one instance per value: check that this is what you want.' };
+  }
+  async function editMapping(m, forClass) {
+    if (!allowed()) return;
+    if (!S) { toast('Open the ontology file first: a mapping refers to its classes and properties.', true); return; }
+    let sources, existing;
+    try { [{ sources }, { mappings: existing }] = await Promise.all([api('/api/data/sources'), api('/api/data/mappings')]); }
+    catch (err) { toast(err.message, true); return; }
+    if (!sources.length) { toast('Add a data source first.'); open('sources'); return; }
+    const classes = byDisplay('class'), props = byDisplay('property');
+    const shown = iri => (S.nodes.get(iri) || {}).display || (iri ? '<' + iri + '>' : '');
+    const toIri = (map, value) => map.get(value.trim()) || (/^<.+>$/.test(value.trim()) ? value.trim().slice(1, -1) : null);
+    const cls = text(m ? shown(m.class) : forClass ? shown(forClass) : '', { placeholder: 'Type to pick a class' });
+    const src = select(sources.map(s => [s.id, `${s.name} (${typeName(s.type)})`]), m ? m.source : sources[0].id);
+    const template = text(m ? m.template : '', { placeholder: 'https://example.org/Thing/{key}' });
+    const out = h('div', { class: 'dt-preview' });
+    const err = h('div', { class: 'err', role: 'alert' });
+    const cards = h('div', { class: 'dt-inputs' });
+    const sourceOf = () => sources.find(s => s.id === src.value);
+    // where the instances of a class live: what an existing mapping of that class says, else the usual place
+    const targetTemplate = classIri => (existing.find(x => x.class === classIri && (!m || x.id !== m.id)) || {}).template || templateFor(classIri);
+    // a column name that matches a property's name or label is offered as that property
+    function suggest(col) {
+      const n = norm(col);
+      // only a property with the same name or label: "description" must not be taken for "lineDescription"
+      const hit = nodesOf('property').find(p => norm(p.local) === n || (p.label && norm(p.label) === n));
+      if (!hit) return null;
+      const link = (hit.types || []).some(t => t.endsWith('#ObjectProperty'));
+      const range = link ? (S.edges.find(e => e.from === hit.id && e.pred === RANGE) || {}).to : null;
+      return { column: col, use: true, property: hit.id, kind: link ? 'link' : 'value', template: range ? targetTemplate(range) : '', suggested: true };
+    }
+    let tables = [], tablesError = '';
+    let inputs = [];                               // one per table the mapping reads
+
+    // One table of the mapping: which table, its key and name column, and which of its columns are used.
+    function makeInput(init) {
+      const table = select([['', 'Loading…']], '');          // holds the chosen table; what the user sees is the search field
+      const tableBox = text('', { placeholder: 'Loading…', class: 'dt-tablebox' });
+      let tableCut = 0;                                     // the schema in front of every name, left out of what is shown
+      const shortName = name => name.slice(tableCut);
+      tableBox.addEventListener('change', () => {
+        const typed = tableBox.value.trim().toLowerCase();
+        const hit = tables.find(t => shortName(t.name).toLowerCase() === typed) || tables.find(t => t.name.toLowerCase() === typed);
+        if (!hit) { if (typed) tableBox.value = table.value ? shortName(table.value) : ''; return; }   // not a table: back to the one chosen
+        tableBox.value = shortName(hit.name);
+        if (hit.name !== table.value) { table.value = hit.name; table.dispatchEvent(new Event('change')); }
+      });
+      tableBox.addEventListener('focus', () => tableBox.select());
+      const query = h('textarea', { spellcheck: 'false', placeholder: 'SELECT … (one read statement)' }, init && init.query ? init.query : '');
+      const useQuery = h('input', { type: 'checkbox' }); useQuery.checked = !!(init && init.query);
+      const key = select([['', '']], ''), label = select([['', '(none)']], '');
+      // a column is chosen by typing part of its name; the select underneath holds the choice
+      function picker(sel, placeholder, mayBeEmpty) {
+        const box = text('', { placeholder });
+        const opts = () => [...sel.options].map(o => o.value).filter(Boolean);
+        const sync = () => { box.value = sel.value || ''; };
+        box.addEventListener('change', () => {
+          const typed = box.value.trim().toLowerCase();
+          const hit = typed ? opts().find(o => o.toLowerCase() === typed) : (mayBeEmpty ? '' : null);
+          if (hit == null) { sync(); return; }
+          box.value = hit;
+          if (hit !== sel.value) { sel.value = hit; sel.dispatchEvent(new Event('change')); }
+        });
+        box.addEventListener('focus', () => box.select());
+        return { el: R.combo ? R.combo(box, opts) : sel, sync };
+      }
+      const keyPick = picker(key, 'Type to search columns', false), labelPick = picker(label, '(none)', true);
+      const filter = text('', { placeholder: 'Search columns', class: 'dt-filter', type: 'search' });
+      const onlyUsed = h('input', { type: 'checkbox' });
+      const grid = h('div', { class: 'dt-cols' });
+      const countBtn = h('button', { class: 'btn', type: 'button' }, 'Count different values');
+      const countNote = h('span', { class: 'dt-muted' });
+      const usedNote = h('span', { class: 'dt-muted' });
+      const title = h('strong', {});
+      let columns = [], rows = [], counts = null;
+      let colState = new Map(((init && init.columns) || []).map(c => [c.column, { ...c, use: true }]));
+      let readQuery = init && init.query ? init.query.trim() : '';
+      const usesQuery = () => useQuery.checked && sourceOf().type !== 'file';
+      const stale = () => usesQuery() && query.value.trim() !== readQuery;
+      const staleNote = h('span', { class: 'dt-stale', hidden: true }, 'The columns below are not those of this query yet.');
+      const readBtn = h('button', { class: 'btn', type: 'button', onclick: () => { colState = new Map(); loadColumns(false); } }, 'Read columns');
+      const queryRow = h('label', { class: 'dt-check dt-useq', title: 'Read the result of a SELECT statement instead of a whole table' }, useQuery, ' Use a query');
+      const queryBox = h('div', { class: 'dt-query' }, field('Query', query, 'One SELECT statement. Its columns are read when you leave the field, press Ctrl+Enter, or press Read columns.'),
+        h('div', { class: 'dt-bar' }, staleNote, readBtn));
+      function paintStale() { staleNote.hidden = !stale(); grid.classList.toggle('stale', stale()); }
+      const paintQuery = () => { queryRow.hidden = sourceOf().type === 'file'; queryBox.hidden = !usesQuery(); table.disabled = tableBox.disabled = usesQuery(); paintStale(); };
+      const what = () => (usesQuery() ? 'a query' : table.value || 'No table chosen yet');
+      const examples = c => {
+        const i = columns.indexOf(c), seen = [];
+        for (const r of rows) { const v = r[i]; if (v != null && v !== '' && !seen.includes(String(v))) { seen.push(String(v)); if (seen.length === 3) break; } }
+        return seen.join(', ');
+      };
+      const visible = () => {
+        const f = filter.value.trim().toLowerCase();
+        const list = columns.filter(c => (!f || c.toLowerCase().includes(f)) && (!onlyUsed.checked || c === key.value || c === label.value || (colState.get(c) || {}).use));
+        if (!counts) return list;
+        // best suited as master data first: short lists, the fewest values first; then many values, identifiers, and what holds nothing
+        const order = c => { const d = counts.counts[c]; if (d == null) return [5, 0]; return [cardinality(d, counts.rows).rank, d]; };
+        return list.map((c, i) => [c, order(c), i]).sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1] || a[2] - b[2]).map(x => x[0]);
+      };
+      const ticked = () => columns.filter(c => (colState.get(c) || {}).use || c === key.value || c === label.value);
+      // the columns a count is made for: the ticked ones and the key, else the ones the search shows
+      const toCount = () => { const t = [...new Set([key.value, label.value, ...ticked()].filter(c => c && columns.includes(c)))]; return filter.value.trim() || onlyUsed.checked ? [...new Set([...visible(), ...t])] : columns; };
+      let colsOpen = ((init && init.columns) || []).length > 0, counted = false;     // the column list is shown when asked for, or when the mapping uses columns
+      const colsBtn = h('button', { class: 'btn dt-colsbtn', type: 'button' });
+      const panel = h('div', { class: 'dt-colpanel' });
+      function paintPanel() {
+        panel.hidden = !colsOpen || !columns.length; colsBtn.hidden = !columns.length;
+        if (colsOpen && columns.length && !counted) { counted = true; count(columns, SAMPLE_ROWS); }   // sized up on the first rows, once the list is looked at
+      }
+      colsBtn.addEventListener('click', () => { colsOpen = !colsOpen; paintPanel(); paintHead(); });
+      function paintHead() {
+        title.textContent = what();
+        const n = ticked().length;
+        colsBtn.textContent = `${colsOpen ? '▾' : '▸'} Columns · ${n} of ${columns.length} used`;
+        usedNote.textContent = counts && !counts.sample ? `${Number(counts.rows).toLocaleString()} rows` : '';
+        const c = toCount().length;
+        countBtn.textContent = counts && !counts.sample ? 'Count again' : 'Count whole table';
+        countBtn.title = `Counts the different values of ${c === columns.length ? 'all ' + c : c} column${c === 1 ? '' : 's'} in the whole table, not only in its first rows. On a large table this takes a moment. Search first to count only some columns.`;
+        countBtn.hidden = !columns.length;
+      }
+      function paintColumns() {
+        const list = visible();
+        grid.replaceChildren(h('div', { class: 'dt-colhead' }, h('span', {}, 'Use'), h('span', {}, 'Column'), h('span', {}, 'Examples'), h('span', {}, 'Distinct values'), h('span', {}, 'Becomes'), h('span', {}, 'As')),
+          ...list.map(c => {
+            const st = colState.get(c) || {};
+            const role = c === key.value ? 'key' : c === label.value ? 'name' : '';
+            // the key and the name column are always read: their tick is set and cannot be taken away here
+            const use = h('input', { type: 'checkbox', title: role ? `Always read: it is the ${role} column. Choose another ${role} column above to change that.` : 'Load this column' });
+            use.checked = !!st.use || !!role; use.disabled = !!role;
+            const prop = text(st.property ? shown(st.property) : st.raw || '', { placeholder: role ? 'optional: a property' : 'pick a property', title: role ? `The ${role} column is read anyway. Pick a property here to keep its value as that property too.` : '' });
+            const kind = select([['value', 'a value'], ['link', 'a link to another term']], st.kind || 'value');
+            const tpl = text(st.template || '', { placeholder: 'https://example.org/Other/{key}', title: 'Where the linked terms live. {key} is replaced by the value of this column.' });
+            const row = h('div', { class: 'dt-col' + (st.suggested ? ' sug' : '') + (st.use || role ? ' used' : '') + (role ? ' role' : '') });
+            const write = () => {
+              const iri = toIri(props, prop.value);
+              const wanted = role ? !!prop.value.trim() : use.checked;      // for the key and name column, a property is what makes it a column to load as well
+              if (!prop.value.trim() && !wanted) colState.delete(c);
+              else colState.set(c, { column: c, use: wanted, property: iri || '', kind: kind.value, template: tpl.value.trim(), raw: prop.value });
+              tpl.hidden = kind.value !== 'link' || !prop.value.trim();
+              row.classList.toggle('used', use.checked); row.classList.remove('sug');
+              paintHead();
+            };
+            use.addEventListener('change', () => { write(); if (use.checked && !prop.value.trim()) prop.focus(); });
+            prop.addEventListener('input', () => {                       // picking an object property switches to "link" and fills where its targets live
+              const iri = toIri(props, prop.value), node = iri && S.nodes.get(iri);
+              if (node && (node.types || []).some(t => t.endsWith('#ObjectProperty'))) {
+                kind.value = 'link';
+                const range = (S.edges.find(e => e.from === iri && e.pred === RANGE) || {}).to;
+                if (range && !tpl.value) tpl.value = targetTemplate(range);
+              }
+              if (!role) use.checked = !!prop.value.trim();              // naming a property means the column is wanted
+              write();
+            });
+            [kind, tpl].forEach(el => el.addEventListener('input', write));
+            tpl.hidden = kind.value !== 'link' || !st.property;
+            const d = counts && counts.counts[c] != null ? counts.counts[c] : null, card = cardinality(d, counts && counts.rows);
+            return (row.append(h('span', { class: 'dt-use' }, use),
+              h('span', { class: 'dt-cn' }, h('code', { title: c }, c), role ? h('span', { class: 'dt-role' }, role) : null),
+              h('span', { class: 'dt-ex', title: examples(c) }, examples(c)),
+              h('span', { class: 'dt-card' }, d == null ? h('span', { class: 'dt-muted' }, '–') : [h('span', { class: 'n' }, (counts.approx ? '≈ ' : '') + Number(d).toLocaleString()), h('span', { class: 'dt-cardtag ' + card.cls, title: card.tip }, card.word)]),
+              R.combo ? R.combo(prop, () => names('property')) : prop, h('span', { class: 'dt-as' }, kind, tpl)), row);
+          }),
+          ...(columns.length && !list.length ? [h('p', { class: 'dt-empty' }, onlyUsed.checked && !filter.value.trim() ? 'No column is used yet. Untick “Only used” to see them all.' : 'No column matches.')] : []));
+        paintHead();
+      }
+      async function loadColumns(first) {
+        err.textContent = ''; out.replaceChildren(); counts = null; countRun++; countNote.textContent = '';
+        const s = sourceOf();
+        const q = usesQuery() ? query.value.trim() : '';
+        readQuery = q;
+        paintStale();
+        if ((!q && !table.value) || (usesQuery() && !q)) { columns = []; rows = []; keyPick.sync(); labelPick.sync(); paintColumns(); paintPanel(); return; }
+        grid.replaceChildren(h('p', { class: 'dt-empty' }, 'Reading the columns…'));
+        try {
+          const r = await api(`/api/data/sources/${s.id}/preview?` + (q ? 'query=' + encodeURIComponent(q) : 'table=' + encodeURIComponent(table.value)));
+          columns = r.columns; rows = r.rows;
+        } catch (e) { err.textContent = e.message; columns = []; rows = []; }
+        const opts = columns.map(c => [c, c]);
+        const keep = (sel, extra, want) => { sel.replaceChildren(...[...extra, ...opts].map(([v, l]) => h('option', { value: v }, l))); sel.value = columns.includes(want) ? want : extra.length ? '' : (columns[0] || ''); };
+        // a choice made for this table is kept; another table of the same mapping starts from the key the first one uses
+        const had = c => (columns.includes(c) ? c : '');
+        const other = inputs.find(x => x !== self && x.keyValue());
+        keep(key, [], first && init ? init.key : had(key.value) || (other && had(other.keyValue())) || columns.find(c => /(^|_)(id|key|code|number|no|nr|sku)$/i.test(c)));
+        keep(label, [['', '(none)']], first && init ? init.label : had(label.value) || '');   // no name column is guessed: a wrong one would give every instance a wrong name
+        if (!(first && init)) for (const c of columns) if (!colState.has(c) && c !== key.value && c !== label.value) { const sug = suggest(c); if (sug) colState.set(c, sug); }
+        onlyUsed.checked = false; counted = false;
+        keyPick.sync(); labelPick.sync();
+        paintColumns(); paintPanel();
+      }
+      let countRun = 0;
+      async function count(cols, sample) {
+        const run = ++countRun, s = sourceOf(), t = usesQuery() ? null : table.value, q = usesQuery() ? query.value.trim() : null;
+        countBtn.disabled = !sample; countNote.className = 'dt-muted';
+        countNote.textContent = sample ? 'Counting different values…' : `Counting ${cols.length} column${cols.length === 1 ? '' : 's'} in the whole table…`;
+        try {
+          const r = await send(`/api/data/sources/${s.id}/profile`, 'POST', { table: t, query: q, columns: cols, sample: sample || null });
+          if (run !== countRun) return;                          // another table was chosen, or another count started, meanwhile
+          // counts of the whole table replace those of the first rows; the two are never mixed
+          counts = { rows: r.rows, approx: r.approx, sample: r.sample, counts: counts && !counts.sample === !r.sample ? { ...counts.counts, ...r.counts } : r.counts };
+          countNote.textContent = r.sample ? `Counted in the first ${Number(r.sample).toLocaleString()} rows.` : 'Counted in the whole table' + (r.approx ? ' (≈ estimates)' : '') + '.';
+        } catch (e) { if (run !== countRun) return; countNote.className = 'dt-bad'; countNote.textContent = 'Could not count: ' + e.message; }
+        countBtn.disabled = false; paintColumns();
+      }
+      function fillTables(first) {
+        paintQuery();
+        if (tablesError) { table.replaceChildren(h('option', { value: '' }, '(could not be listed)')); tableBox.placeholder = 'The tables could not be listed'; return loadColumns(first); }
+        const keepTable = first && init && init.table ? init.table : table.value;
+        // all tables in one schema: the schema is left out of the label, so typing the first letters of a table jumps to it
+        const lead = tables.length && tables[0].name.includes('.') ? tables[0].name.split('.')[0] + '.' : '';
+        const cut = lead && tables.every(t => t.name.startsWith(lead)) ? lead.length : 0;
+        // no table is chosen for you: choosing one reads its first rows, and that is the user's call
+        table.replaceChildren(h('option', { value: '' }, `Choose a table (${tables.length.toLocaleString()})…`),
+          ...tables.map(t => h('option', { value: t.name }, t.name.slice(cut) + (t.rows != null ? `  (${Number(t.rows).toLocaleString()} rows)` : ''))));
+        table.value = tables.some(t => t.name === keepTable) ? keepTable : tables.length === 1 ? tables[0].name : '';
+        tableCut = cut;
+        tableBox.value = table.value ? shortName(table.value) : '';
+        tableBox.placeholder = `Type to search ${tables.length.toLocaleString()} table${tables.length === 1 ? '' : 's'}`;
+        return loadColumns(first);
+      }
+      countBtn.addEventListener('click', () => { const cols = toCount(); if (cols.length) count(cols, 0); });
+      useQuery.addEventListener('change', () => { paintQuery(); colState = new Map(); loadColumns(false); });
+      query.addEventListener('input', paintStale);
+      query.addEventListener('change', () => { if (stale()) { colState = new Map(); loadColumns(false); } });
+      query.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); colState = new Map(); loadColumns(false); } });
+      table.addEventListener('change', () => { colState = new Map(); loadColumns(false); });
+      key.addEventListener('change', paintColumns);
+      label.addEventListener('change', paintColumns);
+      filter.addEventListener('input', paintColumns);
+      onlyUsed.addEventListener('change', paintColumns);
+      const remove = h('button', { class: 'btn', type: 'button', title: 'Leave this table out of the mapping' }, 'Remove table');
+      remove.addEventListener('click', () => { inputs = inputs.filter(x => x !== self); paintCards(); });
+      panel.append(h('div', { class: 'dt-colbar' }, filter, h('label', { class: 'dt-check' }, onlyUsed, ' Only used'), h('span', { class: 'dt-acts' }, countNote, countBtn)), grid);
+      const el = h('div', { class: 'dt-input' },
+        h('div', { class: 'dt-inhead' }, title, usedNote, h('span', { class: 'dt-acts' }, queryRow, remove)),
+        h('div', { class: 'row three' }, field('Table', R.combo ? R.combo(tableBox, () => tables.map(t => shortName(t.name))) : table),
+          h('label', { title: 'The column that identifies an instance' }, 'Key column', keyPick.el), h('label', { title: 'Shown as the name of each instance' }, 'Name column (optional)', labelPick.el)),
+        queryBox,
+        h('div', { class: 'dt-bar' }, colsBtn),
+        panel);
+      const self = {
+        el, remove, fillTables, stale, keyValue: () => key.value,
+        reread: () => { colState = new Map(); return loadColumns(false); },
+        // more instances than is usual for a list of values: said before it is loaded
+        large: () => (counts && !counts.sample && counts.counts[key.value] > MANY_INSTANCES ? `${what()}: the key column ${key.value} has about ${Number(counts.counts[key.value]).toLocaleString()} different values` : ''),
+        collect() {
+          const cols = [];
+          if (!key.value) throw new Error(`${what()}: choose the key column.`);
+          for (const [c, st] of colState) {
+            if (!columns.includes(c) || !st.use) continue;
+            if (!st.property) throw new Error(`${what()}, column ${c}: pick the property from the list, or untick the column to leave it out.`);
+            cols.push({ column: c, property: st.property, kind: st.kind || 'value', template: st.template || '' });
+          }
+          const q = usesQuery() ? query.value.trim() : '';
+          return { table: q ? '' : table.value, query: q, key: key.value, label: label.value, columns: cols };
+        },
+      };
+      return self;
+    }
+    const addBtn = h('button', { class: 'btn', type: 'button', title: 'The same class can be filled from several tables: each names its own key column, and the same key is the same instance' }, '+ Add another table');
+    function paintCards() {
+      inputs.forEach(x => { x.remove.hidden = inputs.length < 2; });
+      cards.replaceChildren(...inputs.map(x => x.el));
+    }
+    addBtn.addEventListener('click', () => { const x = makeInput(null); inputs.push(x); paintCards(); x.fillTables(false); x.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    async function loadTables(first) {
+      const s = sourceOf();
+      tables = []; tablesError = '';
+      try { ({ tables } = await api(`/api/data/sources/${s.id}/tables`)); } catch (e) { tablesError = e.message; err.textContent = e.message; }
+      for (const x of inputs) await x.fillTables(first);
+    }
+    src.addEventListener('change', () => { inputs = [makeInput(null)]; paintCards(); loadTables(false); });
+    cls.addEventListener('change', () => { const iri = toIri(classes, cls.value); if (iri && (!template.value || template.dataset.auto === '1')) { template.value = targetTemplate(iri); template.dataset.auto = '1'; } });
+    template.addEventListener('input', () => { template.dataset.auto = ''; });
+    if (!m && forClass) { template.value = targetTemplate(forClass); template.dataset.auto = '1'; }
+    function collect() {
+      const classIri = toIri(classes, cls.value);
+      if (!classIri) throw new Error('Pick the class from the list.');
+      return { name: m ? m.name : '', source: sourceOf().id, class: classIri, template: template.value.trim(), inputs: inputs.map(x => x.collect()) };
+    }
+    const act = (labelText, primary, run) => {
+      const b = h('button', { class: 'btn' + (primary ? ' primary' : ''), type: 'button' }, labelText);
+      b.addEventListener('click', async () => {
+        err.textContent = ''; b.disabled = true;
+        try {
+          const old = inputs.filter(x => x.stale());
+          if (old.length) { for (const x of old) await x.reread(); throw new Error('A query changed, so its columns were read again. Check the mapping below, then press the button once more.'); }
+          await run(collect(), b);
+        } catch (e) { err.textContent = e.message; }
+        b.disabled = false;
+      });
+      return b;
+    };
+    const store = async (mapping, thenLoad) => {
+      const saved = await send(m ? '/api/data/mappings/' + m.id : '/api/data/mappings', m ? 'PUT' : 'POST', { mapping });
+      if (thenLoad) {
+        const r = await send(`/api/data/mappings/${saved.id}/load`, 'POST');
+        toast(`Loaded ${plural(r.lastLoad.written, 'instance')} of ${displayName(saved.class)} into the graph engine.`);
+      } else toast('Saved the mapping. Nothing is loaded until you press Load.');
+      await refreshSummary(); open('mappings');
+    };
+    inputs = (m ? (m.inputs && m.inputs.length ? m.inputs : [m]) : [null]).map(makeInput);
+    frame([h('h3', { class: 'dt-h' }, m ? 'Edit mapping' : 'New mapping'),
+      h('div', { class: 'row' }, field('Data source', src), field('Each row becomes a', R.combo ? R.combo(cls, () => names('class')) : cls)),
+      field('Address of each instance', template, '{key} is replaced by the key. Keep it stable.'),
+      h('div', { class: 'dt-h2', title: 'Tick the columns to load and pick a property for each. Only distinct values are pulled. Best columns for master data come first.' }, 'Tables'),
+      cards, h('div', { class: 'dt-bar' }, addBtn),
+      out, err,
+      h('div', { class: 'dt-bar dt-foot' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'),
+        h('span', { class: 'dt-acts' },
+          act('Preview', false, async mapping => {
+            const r = await send('/api/data/mappings/preview', 'POST', { mapping }), st = r.stats;
+            out.replaceChildren(h('div', { class: 'dt-h2' }, 'Preview of the first rows'),
+              h('p', { class: 'chg-note' }, `${plural(st.rows, 'different row')} read` + (r.tables.length > 1 ? ` from ${r.tables.length} tables` : '') + `: ${plural(st.written, 'instance')}, ${plural(st.statements, 'statement')}.`
+                + (st.noKey ? ` ${plural(st.noKey, 'row')} without a key left out.` : '') + (st.duplicates ? ` ${plural(st.duplicates, 'repeated key')}: their values go to the same instance.` : '')),
+              h('pre', { class: 'dt-nt' }, r.statements.slice(0, 40).join('\n')));
+          }),
+          act('Save', false, mapping => store(mapping, false)),
+          act('Save and load', true, async (mapping, b) => {
+            const big = inputs.map(x => x.large()).filter(Boolean);
+            if (big.length && b.dataset.sure !== '1') { b.dataset.sure = '1'; throw new Error(big.join('; ') + '. That many instances would be loaded. Press Save and load once more to do it anyway.'); }
+            await store(mapping, true);
+          })))]);
+    body.classList.add('editing');                 // the form gets the whole dialog: no heading, intro or second Close
+    paintCards();
+    await loadTables(true);
+  }
+  R.hasData = () => Object.keys(summary.counts).length > 0;
+  R.mapClass = iri => { tab = 'mappings'; if (!dlg.open) dlg.showModal(); editMapping(null, iri); };
+
+  // ---------- instances read back from the engine ----------
+  const iDlg = h('dialog', { class: 'ontodesk wide' });
+  document.body.append(iDlg);
+  const valueText = o => (o.type === 'literal' ? o.value : (S && S.nodes.has(o.value) ? displayName(o.value) : o.value));
+  // One instance: said plainly that it comes from a data source and is not in the file, then what is known of it.
+  // a property's short name, also for the common vocabularies when the open file does not declare their prefix
+  const COMMON_NS = { rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', owl: 'http://www.w3.org/2002/07/owl#',
+    xsd: 'http://www.w3.org/2001/XMLSchema#', skos: 'http://www.w3.org/2004/02/skos/core#' };
+  function shortName(iri) {
+    if (S && S.nodes.has(iri)) return S.nodes.get(iri).display;
+    let best = null;
+    for (const [pfx, ns] of Object.entries({ ...COMMON_NS, ...(S ? S.prefixes : {}) })) if (ns && iri.startsWith(ns) && iri.length > ns.length && (!best || ns.length > best[1].length)) best = [pfx, ns];
+    return best ? best[0] + ':' + iri.slice(best[1].length) : iri;
+  }
+  const FACT_WORDS = { 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type': 'is a', 'http://www.w3.org/2000/01/rdf-schema#label': 'name' };
+  async function showInstance(iri, back) {
+    const key = decodeURIComponent(iri.replace(/^.*\//, ''));
+    const badge = () => h('span', { class: 'dt-badge' }, 'From a data source');
+    const foot = () => h('div', { class: 'foot' }, back ? h('button', { class: 'btn', type: 'button', onclick: back }, 'Back') : null, h('button', { class: 'btn', type: 'button', onclick: () => iDlg.close() }, 'Close'));
+    const box = h('div', { class: 'body' }, badge(), h('h2', {}, key), h('p', { class: 'chg-note' }, 'Loading…'));
+    iDlg.replaceChildren(box);
+    if (!iDlg.open) iDlg.showModal();
+    try {
+      const r = await api('/api/data/instance?iri=' + encodeURIComponent(iri));
+      const name = (r.statements.find(s => FACT_WORDS[s.p] === 'name') || { o: {} }).o.value;
+      const from = r.origin.length
+        ? r.origin.map(o => h('p', { class: 'dt-origin' }, 'Row ', h('code', {}, key), ' of ', h('code', {}, o.table), ' in ', h('strong', {}, o.source),
+            o.loaded ? [' · loaded ', h('span', { title: fmtDate(o.loaded) }, ago(o.loaded))] : null))
+        : [h('p', { class: 'dt-origin' }, 'Loaded by a mapping that no longer exists.')];
+      box.replaceChildren(...[badge(), h('h2', {}, key), name && name !== key ? h('p', { class: 'dt-iname' }, name) : null,
+        h('div', { class: 'dt-from' }, from,
+          h('p', { class: 'dt-origin dt-muted' }, 'Not written in the ontology file. It is a copy held in the graph engine: change it in the source, then press Refresh.')),
+        h('div', { class: 'dt-h2' }, 'What is known about it'),
+        h('div', { class: 'dt-facts' }, r.statements.map(s => [
+          h('span', { class: 'dt-fk', title: s.p }, FACT_WORDS[s.p] ? [h('span', { class: 'w' }, FACT_WORDS[s.p]), ' ', h('code', {}, shortName(s.p))] : h('code', {}, shortName(s.p))),
+          s.o.type === 'uri' && !(S && S.nodes.has(s.o.value)) ? h('button', { class: 'more', type: 'button', title: s.o.value, onclick: () => showInstance(s.o.value, () => showInstance(iri, back)) }, decodeURIComponent(s.o.value.replace(/^.*\//, '')))
+            : h('span', { title: s.o.datatype || '' }, valueText(s.o))])),
+        h('p', { class: 'dt-addr', title: 'Its address in the graph' }, iri),
+        foot()].filter(Boolean));
+    } catch (err) { box.replaceChildren(badge(), h('h2', {}, key), h('p', { class: 'err' }, err.message), foot()); }
+  }
+  async function showInstances(classIri) {
+    const search = text('', { placeholder: 'Search by name or key' });
+    const list = h('div', { class: 'dt-inst' }), info2 = h('span', { class: 'dt-muted' });
+    let offset = 0;
+    const PAGE = 100;
+    const more = h('button', { class: 'btn', type: 'button' }, 'Show more');
+    async function fill(reset) {
+      if (reset) { offset = 0; list.replaceChildren(); }
+      try {
+        const r = await api(`/api/data/instances?class=${encodeURIComponent(classIri)}&limit=${PAGE}&offset=${offset}&q=${encodeURIComponent(search.value)}`);
+        list.append(...r.items.map(i => h('button', { class: 'dt-item', type: 'button', title: i.iri, onclick: () => showInstance(i.iri, () => showInstances(classIri)) },
+          h('span', { class: 'n' }, i.label || decodeURIComponent(i.iri.replace(/^.*\//, ''))), h('span', { class: 'r' }, decodeURIComponent(i.iri.replace(/^.*\//, ''))))));
+        offset += r.items.length;
+        info2.textContent = `${offset.toLocaleString()} of ${r.total.toLocaleString()}`;
+        more.hidden = offset >= r.total;
+      } catch (err) { list.replaceChildren(h('p', { class: 'err' }, err.message)); more.hidden = true; }
+    }
+    let timer = null;
+    search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => fill(true), 250); });
+    more.addEventListener('click', () => fill(false));
+    iDlg.replaceChildren(h('div', { class: 'body' }, h('h2', {}, 'Instances'), h('p', { class: 'sub' }, displayName(classIri)),
+      h('p', { class: 'chg-note' }, 'Read from the graph engine. They are not in the .ttl file.'), search, list,
+      h('div', { class: 'dt-bar' }, info2, more), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => iDlg.close() }, 'Close'))));
+    if (!iDlg.open) iDlg.showModal();
+    fill(true);
+  }
+
+  // ---------- what a class shows about its data ----------
+  // Only the instances that were pulled for it. Everything about mappings (which table, refresh, remove, export)
+  // is in one place for all classes: Data, in the top bar.
+  const LISTED = 8;
+  R.hooks.details.push((d, el) => {
+    if (!d || d.kind !== 'class' || !d.id || d.id.startsWith('_:')) return;
+    const n = summary.counts[d.id] || 0;
+    if (!n) return;
+    const list = h('div', { class: 'dt-chips' }, h('span', { class: 'hint' }, 'Loading…'));
+    const sec = sectionBox('Instances from data', n, [list], { key: 'data' });
+    const before = el.querySelector('[data-sec="usedby"]');
+    if (before) before.before(sec); else el.append(sec);
+    api(`/api/data/instances?class=${encodeURIComponent(d.id)}&limit=${LISTED}`).then(r => {
+      if (!list.isConnected) return;               // another term was selected meanwhile
+      list.replaceChildren(...r.items.map(i => {
+        const key = decodeURIComponent(i.iri.replace(/^.*\//, ''));
+        return h('button', { class: 'chip dt-chip', type: 'button', title: [key, i.label, i.iri].filter(Boolean).join('\n'), onclick: () => (S && S.nodes.has(i.iri) ? selectNode(i.iri, { focus: true }) : showInstance(i.iri)) },
+          h('span', { class: 'sw dot data' }), h('span', { class: 't' }, key), i.label && i.label !== key ? h('span', { class: 'dt-chip-name' }, i.label) : null);
+      }), r.total > r.items.length ? h('button', { class: 'more', type: 'button', onclick: () => showInstances(d.id) }, `show all ${r.total.toLocaleString()}`) : null);
+    }).catch(err => { if (list.isConnected) list.replaceChildren(h('span', { class: 'hint dt-bad' }, err.message)); });
+    drawInstances(d.id, n);
+  });
+
+  // ---------- instances from the engine, drawn around their class ----------
+  // They are not in the file, so they are not part of the graph that was loaded. While their class is selected,
+  // the first ones are drawn around it with a dashed outline (as are the values of a term), and go away again
+  // with the selection. Clicking one opens it.
+  const DRAWN = 24;
+  const BLUE = '#6C8EF5';
+  async function drawInstances(classIri, total) {
+    if (!S || !network || !nodesDS || !nodesDS.get(classIri)) return;
+    const view = S;
+    let r;
+    try { r = await api(`/api/data/instances?class=${encodeURIComponent(classIri)}&limit=${DRAWN}`); } catch (_) { return; }
+    // only if that class is still the selected one, and nothing was drawn for it meanwhile
+    if (S !== view || !S.selected || S.selected.key !== classIri || !nodesDS.get(classIri) || S.sat.some(id => String(id).startsWith('lit:data:'))) return;
+    if (r.items.some(i => S.nodes.has(i.iri))) return;      // the data file is open too: these instances are in the graph already
+    const pos = network.getPositions([classIri])[classIri] || { x: 0, y: 0 };
+    // the key first (it is what identifies the instance), its name under it when that says more
+    const cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+    const items = r.items.map(i => {
+      const key = decodeURIComponent(i.iri.replace(/^.*\//, ''));
+      const name = i.label && i.label !== key ? i.label : '';
+      return { id: 'lit:data:' + i.iri, label: cut(key, 30) + (name ? '\n' + cut(name, 34) : ''), title: [key, name, i.iri, 'From the graph engine, not in the file. Click to open.'].filter(Boolean).join('\n') };
+    });
+    if (total > r.items.length) items.push({ id: 'lit:data:more:' + classIri, label: `+${(total - r.items.length).toLocaleString()} more`, title: 'Show all instances', more: true });
+    // drawn like the instances written in the file (same size, the colour of their class), but with a dashed
+    // outline and a lighter fill: they live in the graph engine
+    // the colour of every other individual: what sets these apart is the dashed outline and the lighter fill
+    const col = typeof colorOf === 'function' ? colorOf({ kind: 'individual', primaryType: classIri }) : BLUE;
+    const fill = typeof rgba === 'function' ? rgba(col, 0.38) : T.canvas;
+    const draw = () => items.forEach((it, i) => {
+      const a = (i / items.length) * Math.PI * 2 - Math.PI / 2 + 0.35, radius = 270 + (i % 2) * 80;
+      nodesDS.add({ id: it.id, label: it.label, title: it.title, shape: it.more ? 'box' : 'dot', size: 12, margin: 5,
+        x: pos.x + Math.cos(a) * radius, y: pos.y + Math.sin(a) * radius, borderWidth: 2, shapeProperties: { borderDashes: [5, 3] },
+        color: { background: it.more ? T.canvas : fill, border: col, highlight: { background: fill, border: col }, hover: { background: fill, border: col } },
+        font: { color: T.ink, size: 11, face: 'Inter, system-ui, sans-serif', strokeWidth: 3, strokeColor: T.canvas } });
+      edgesDS.add({ id: 'le:data:' + i, from: it.id, to: classIri, label: it.more ? '' : 'type', dashes: [2, 4], width: 1.2, length: 220,
+        color: { color: col, highlight: col, hover: col, inherit: false, opacity: 0.8 }, arrows: { to: { enabled: !it.more, scaleFactor: 0.45 } },
+        font: { size: 9, color: T.muted, strokeWidth: 3, strokeColor: T.canvas, face: 'Inter, system-ui, sans-serif' } });
+      S.sat.push(it.id); S.satE.push('le:data:' + i);
+    });
+    if (typeof quietDraw === 'function') quietDraw(draw); else draw();
+  }
+  // a click on such a node (static/graph.js sends it here)
+  R.openDataNode = id => {
+    const rest = id.slice('lit:data:'.length);
+    if (rest.startsWith('more:')) showInstances(rest.slice(5)); else showInstance(rest);
+  };
+  R.hooks.view.push(() => { refreshSummary(); });
+
+  $('#dataBtn').addEventListener('click', () => open());
+}
+
+if (window.OntoDesk && window.OntoDesk.ready) start(); else document.addEventListener('ontodesk-ready', start, { once: true });
+})();
