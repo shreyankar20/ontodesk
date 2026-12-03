@@ -314,3 +314,52 @@ dialog.ontodesk .new-ends[hidden], dialog.ontodesk .combo[hidden], dialog.ontode
 .add-menu button:hover, .add-menu button:focus-visible{background:var(--surface-2); outline:none}
 .add-menu .r{font-size:11.5px; color:var(--muted); white-space:nowrap}
 .add-menu .n{white-space:nowrap}
+/* Data: graph engine, sources, mappings, instances */
+dialog.ontodesk.data-dlg{width:min(1040px, calc(100vw - 32px))}
+.dt-tabs{display:flex; gap:2px; border-bottom:1px solid var(--line)}
+.dt-tabs button{border:0; border-bottom:2px solid transparent; background:none; color:var(--muted); font:600 13px var(--font-ui); padding:8px 12px; cursor:pointer}
+.dt-tabs button:hover{color:var(--ink)}
+.dt-tabs button.on{color:var(--ink); border-bottom-color:var(--accent)}
+.dt-bar{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap}
+.dt-acts{display:inline-flex; gap:6px; flex-wrap:wrap; align-items:center}
+.dt-acts .btn{padding:4px 10px; font-size:12.5px}
+.dt-acts .btn.armed{background:var(--danger); border-color:var(--danger); color:#fff}
+.dt-list{display:flex; flex-direction:column; gap:8px; max-height:52vh; overflow:auto}
+.dt-row{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2)}
+.dt-main{display:flex; flex-direction:column; gap:3px; min-width:0; flex:1 1 320px}
+.dt-name{display:flex; align-items:center; gap:8px; font-size:13.5px}
+.dt-sub{font-size:12.5px; color:var(--muted); word-break:break-word}
+.dt-sub code, .dt-col code{font-family:var(--font-mono); font-size:12px; color:var(--ink)}
+.dt-muted{font-size:12.5px; color:var(--muted)}
+.dt-bad{color:var(--danger)} .dt-warn{color:var(--warn)}
+.dt-ok{color:var(--good); font-size:13px; min-height:18px}
+.dt-empty{margin:0; padding:22px 8px; text-align:center; color:var(--muted); font-size:13px}
+.dt-h{margin:0; font-size:14px}
+.dt-h2{font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-weight:700}
+.dt-form{display:flex; flex-direction:column; gap:12px}
+.dt-form[hidden]{display:none}
+.dt-hint{font-weight:400; font-size:12px; color:var(--muted)}
+.dt-check{flex-direction:row !important; align-items:center; gap:6px; font-weight:400 !important; color:var(--ink) !important; font-size:13px !important}
+.dt-check[hidden], dialog.ontodesk label[hidden], dialog.ontodesk .btn[hidden]{display:none}
+dialog.ontodesk .dt-check input{width:16px; height:16px; padding:0; border:0; accent-color:var(--accent)}
+.dt-cols{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; overflow:visible; max-height:none}
+.dt-colhead, .dt-col{display:grid; grid-template-columns:minmax(110px, 1fr) minmax(90px, 1fr) minmax(190px, 1.5fr) minmax(190px, 1.5fr); gap:8px; align-items:center; padding:6px 10px}
+.dt-colhead{font:700 11px var(--font-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); background:var(--surface-2); border-radius:8px 8px 0 0}
+.dt-col{border-top:1px solid var(--line)}
+.dt-col.sug{background:color-mix(in srgb, var(--accent) 6%, transparent)}
+.dt-col code{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dt-ex{font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dt-as{display:flex; flex-direction:column; gap:4px; min-width:0}
+.dt-col input, .dt-col select{padding:4px 7px !important; font-size:13px !important}
+.dt-col input[hidden]{display:none}
+.dt-nt{margin:0; padding:10px; max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); font:12px/1.5 var(--font-mono); white-space:pre-wrap; word-break:break-all}
+.dt-inst{display:flex; flex-direction:column; max-height:46vh; overflow:auto; border:1px solid var(--line); border-radius:8px}
+.dt-item{display:flex; justify-content:space-between; gap:12px; border:0; border-top:1px solid var(--line); background:none; color:var(--ink); font:13px var(--font-ui); text-align:left; padding:7px 10px; cursor:pointer}
+.dt-item:first-child{border-top:0}
+.dt-item:hover{background:var(--surface-2)}
+.dt-item .r{font:12px var(--font-mono); color:var(--muted); white-space:nowrap}
+.dt-facts{display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:6px 14px; font-size:13px; max-height:52vh; overflow:auto}
+.dt-facts code{font-family:var(--font-mono); font-size:12.5px; color:var(--muted)}
+.dt-facts .more{text-align:left; word-break:break-all}
+.dt-count{margin:0; font-size:13px}
+#sqTarget{font:12.5px var(--font-ui); padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--surface-2); color:var(--ink)}

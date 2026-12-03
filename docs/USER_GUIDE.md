@@ -159,7 +159,29 @@ be copied as CSV. Queries can read but not change the data.
 
 ![SPARQL](images/10-sparql.png)
 
-## 10. Keep things safe
+## 10. Keep instance data outside the files
+
+Master data and other instances can make a `.ttl` file large. With **Data** in the top bar they live in a graph
+engine, and the file keeps only the model.
+
+1. **Graph engine:** where the data is kept. With Docker this is the Fuseki server that is started for you; press
+   **Test connection** to check. Without Fuseki, choose **Built into the app**.
+2. **Data sources:** add a CSV or Excel file, a PostgreSQL database or a Snowflake account. Sources are only read.
+   Passwords and keys stay on this computer and are not shown again.
+3. **Mappings:** press **+ New mapping**, or select a class and use **Map a table…** in its **Data** section.
+   - Choose the source and the table, or tick **Use a query instead**.
+   - **Key column** identifies a row. **Name column** gives each instance its name.
+   - **Address of each instance** is where an instance lives; `{key}` is replaced by the key. Keep it stable.
+   - Under **Columns**, each column becomes a property. A column that links to another class is set to
+     **a link to another term**, with the address where those terms live.
+   - **Preview** shows the first rows as they would be loaded. **Save and load** loads the whole table.
+4. **Refresh:** each mapping has **Refresh**; **Refresh all** reloads everything. A refresh replaces the earlier
+   load completely.
+
+A class with data shows the number of instances in its **Data** section; **show** lists them. In the SPARQL tab,
+choose **Data store** to query the model and the data together.
+
+## 11. Keep things safe
 
 - Turn **Read-only** on in the toolbar when you only want to look. Any attempt to change something then
   reminds you to turn it off.

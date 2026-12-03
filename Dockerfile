@@ -9,6 +9,12 @@ WORKDIR /app
 
 RUN pip install "fastapi>=0.110" "uvicorn>=0.27" "python-multipart>=0.0.9" "rdflib>=7.0" "pyshacl>=0.25" "pyoxigraph>=0.4"
 
+# Data sources: Excel files and PostgreSQL always; Snowflake unless it is built without (its driver is large):
+#   docker compose build --build-arg WITH_SNOWFLAKE=0
+ARG WITH_SNOWFLAKE=1
+RUN pip install "psycopg[binary]>=3.1" "openpyxl>=3.1" \
+    && if [ "$WITH_SNOWFLAKE" = "1" ]; then pip install "snowflake-connector-python>=3.7"; fi
+
 RUN useradd --create-home --uid 1000 viewer \
     && mkdir -p /app/uploads /app/state /app/workspace /app/export \
     && chown viewer:viewer /app/uploads /app/state /app/workspace /app/export

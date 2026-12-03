@@ -36,6 +36,7 @@ src/ontodesk/
     exchange.py        compare with, update from and export to the ontology file
     local.py           files on the user's own computer: browse, open from a path, choose where to export
     workspaces.py      list, create, switch, rename and delete workspaces
+    data.py            the graph engine, data sources, mappings, and reading instance data back
   core/
     vocabulary.py      IRIs of the RDF / RDFS / OWL / SKOS / SHACL / XSD terms the app knows
     turtle_scan.py     statement boundaries, subjects and line ranges of a Turtle text
@@ -50,6 +51,11 @@ src/ontodesk/
     edits.py           plans the text edits for an operation and verifies the result
     drafts.py          unsaved changes of a file and what they affect
     impact.py          what a change breaks and what usually changes with it
+  data/
+    engine.py          the graph engine: a SPARQL server (Fuseki) or a store inside the app
+    sources.py         read-only data sources: CSV and Excel files, PostgreSQL, Snowflake
+    mappings.py        table-to-class mappings, loading rows into the engine, reading instances back
+    config.py          connection settings, kept in the state folder with their secrets
   versions/
     workspace.py       workspace folder, protection settings, safe file replacement, version store, draft store
     node_versions.py   versions of single terms
@@ -89,6 +95,7 @@ ones define.
 | `main.js` | Stats, legend, search, wiring of the controls, start-up |
 | `editor.js` | Editing: dialogs, Undo / Redo, Read-only switch, Changes |
 | `versions.js` | Versions, comparisons, Update and Export dialogs |
+| `data.js` | Data dialog (graph engine, sources, mappings), the Data section of a class, lists of instances |
 
 `main.js` publishes a small bridge object, `window.OntoDesk`, that `editor.js` and `versions.js` use to reach
 the viewer (selected term, reload, sections of the Inspector).
@@ -161,6 +168,16 @@ upload only.
 a window (pywebview). When the page needs a file it calls `window.pywebview.api.pick_path`, which opens
 the system's dialog and returns the path. In a browser the page falls back to its own folder dialog,
 served by `api/local.py`. The workspace and drafts live in the user's application-data folder.
+
+### Instance data
+
+`data/` keeps instances out of the `.ttl` files. `engine.py` talks to the graph engine through three operations
+(replace a named graph, drop it, run a read query), implemented for a SPARQL server such as Fuseki and for a
+store inside the app. `sources.py` reads tables from files, PostgreSQL and Snowflake, read-only. `mappings.py`
+turns the rows of a table into statements and loads them into the mapping's own graph, `urn:ontodesk:data:<id>`;
+the ontology files are copied to `urn:ontodesk:model:<file>` so queries see both. Connection settings are in the
+state folder (`connections.json`, readable by the user only); mappings are in the workspace
+(`.ontodesk/mappings.json`) and hold no data and no passwords.
 
 ## Design decisions
 

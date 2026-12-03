@@ -18,6 +18,9 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8", "httpx>=0.27"]
 desktop = ["pywebview>=5"]
+# data sources: Excel files and PostgreSQL; Snowflake separately, because its driver is large
+data = ["psycopg[binary]>=3.1", "openpyxl>=3.1"]
+snowflake = ["snowflake-connector-python>=3.7"]
 build = ["pyinstaller>=6", "pywebview>=5"]
 
 [project.scripts]

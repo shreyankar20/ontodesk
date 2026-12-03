@@ -31,6 +31,15 @@ echo 'ONTODESK_WORKSPACE_DIR=/path/to/a/folder' >> .env
 docker compose up -d
 ```
 
+The compose file also starts **Apache Jena Fuseki**, the graph engine that holds instance data loaded from data
+sources. It is reachable from this computer only, at http://localhost:3030 (user `admin`):
+
+```bash
+echo 'ONTODESK_FUSEKI_PASSWORD=choose-one' >> .env           # its password; without this line it is "ontodesk"
+docker compose up -d
+docker compose build --build-arg WITH_SNOWFLAKE=0            # a smaller image without the Snowflake driver
+```
+
 ## Without Docker
 
 ```bash
@@ -42,6 +51,16 @@ uv run ontodesk --protect "reference/*.ttl"
 uv run ontodesk --state-dir ~/.local/state/ontodesk
 uv run ontodesk --no-local-files                             # upload only: no opening of files by their path
 ```
+
+Data sources need extra parts; add them to any `uv run` command:
+
+```bash
+uv run --extra data ontodesk                                 # Excel files and PostgreSQL
+uv run --extra data --extra snowflake ontodesk               # and Snowflake
+docker run -d --name fuseki -p 127.0.0.1:3030:3030 -e ADMIN_PASSWORD=choose-one -e FUSEKI_DATASET_1=ontodesk stain/jena-fuseki
+```
+
+Without a Fuseki server the app keeps instance data in a store of its own; choose it under **Data → Graph engine**.
 
 ## Tests
 

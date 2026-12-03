@@ -16,6 +16,11 @@ services:
       ONTODESK_WORKSPACE_LABEL: ${ONTODESK_WORKSPACE_DIR:-./workspace}
       ONTODESK_EXPORT: /app/export
       ONTODESK_EXPORT_LABEL: ${ONTODESK_EXPORT_DIR:-./export}
+      # the graph engine for instance data (the `fuseki` service below); can be changed in the app under Data
+      ONTODESK_FUSEKI_URL: http://fuseki:3030
+      ONTODESK_FUSEKI_DATASET: ontodesk
+      ONTODESK_FUSEKI_USER: admin
+      ONTODESK_FUSEKI_PASSWORD: ${ONTODESK_FUSEKI_PASSWORD:-ontodesk}
     volumes:
       # the workspace: ./workspace by default; set ONTODESK_WORKSPACE_DIR (e.g. in a .env file next to this one)
       # to work directly in another folder, such as a Git checkout of ontology files
@@ -27,7 +32,23 @@ services:
       # only read once: files uploaded with an earlier release are moved into the workspace
       - ontodesk-uploads:/app/uploads
 
+  # Apache Jena Fuseki: holds the instance data loaded from data sources, so the .ttl files stay small.
+  # Reachable from this computer only, at http://localhost:3030 (user admin).
+  fuseki:
+    image: stain/jena-fuseki:latest
+    container_name: ontodesk-fuseki
+    restart: unless-stopped
+    environment:
+      ADMIN_PASSWORD: ${ONTODESK_FUSEKI_PASSWORD:-ontodesk}
+      FUSEKI_DATASET_1: ontodesk
+    ports:
+      - "127.0.0.1:3030:3030"
+    volumes:
+      - ontodesk-fuseki:/fuseki
+
 volumes:
+  ontodesk-fuseki:
+    name: ontodesk-fuseki
   ontodesk-state:
     name: ontodesk-state
   ontodesk-uploads:

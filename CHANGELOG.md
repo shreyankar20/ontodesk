@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Instance data outside the files: load tables from CSV and Excel files, PostgreSQL and Snowflake into a graph engine (Apache Jena Fuseki, or a store built into the app) and keep the `.ttl` files to the model
+- Mappings from a table to a class, with a preview, load and refresh; a class shows its instances; SPARQL runs on model and data together
+
 ## 1.0.2
 
 - Versions are in one place: Changes → History. The Inspector no longer has a Versions section

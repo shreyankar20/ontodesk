@@ -79,6 +79,7 @@ function start() {
     return false;
   };
   R.guardEdit = allowed;
+  R.combo = (input, options) => combo(input, options);        // a text field with suggestions, also for the Data screens
   const stateChip = h('span', { class: 'state' }, '');
   const genChip = h('span', { class: 'state warn', hidden: true, title: 'This file is produced by a generator script. Hand edits are overwritten the next time the script runs.' }, 'Generated file');
   const undoBtn = h('button', { class: 'btn', type: 'button', title: 'Undo the last change (Ctrl+Z)' }, 'Undo');

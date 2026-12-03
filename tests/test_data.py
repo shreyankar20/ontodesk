@@ -1,0 +1,137 @@
+"""Instance data outside the files: a source, a mapping, loading into the graph engine, and reading it back."""
+import stat
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ontodesk.core import store
+from ontodesk.data import config, mappings
+from ontodesk.data.engine import BuiltinEngine
+from ontodesk.main import app
+from test_versions import H, upload
+
+LIB = "https://example.org/library#"
+MODEL = ("@prefix : <https://example.org/library#> .\n@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\n"
+         ":Author a owl:Class .\n:Book a owl:Class .\n:title a owl:DatatypeProperty .\n:pages a owl:DatatypeProperty .\n:writtenBy a owl:ObjectProperty ; rdfs:domain :Book ; rdfs:range :Author .\n")
+BOOKS = "isbn,title,pages,author_id\n111,The Long River,320,a1\n222,Stars Explained,,a2\n,No key here,10,a1\n111,The Long River (2nd printing),,a1\n"
+AUTHORS = "id;name\na1;Ada Writer\na2;Sam \"Sky\" Reader\n"
+
+
+@pytest.fixture
+def ws(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    store.UPLOAD_DIR = tmp_path / "uploads"
+    store.configure(str(root), [], str(tmp_path / "state"))
+    yield root
+    BuiltinEngine._stores.clear()
+    store.configure(None, [], str(tmp_path / "state"))
+
+
+@pytest.fixture
+def client():
+    return TestClient(app)
+
+
+def add_file(client, name, text):
+    r = client.post("/api/data/sources/file", files={"file": (name, text.encode("utf-8"), "text/csv")}, data={"name": name}, headers=H)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def book_mapping(src):
+    return {"source": src, "table": "books", "class": LIB + "Book", "key": "isbn", "label": "title",
+            "columns": [{"column": "title", "property": LIB + "title"}, {"column": "pages", "property": LIB + "pages", "datatype": "http://www.w3.org/2001/XMLSchema#integer"},
+                        {"column": "author_id", "property": LIB + "writtenBy", "kind": "link", "template": "https://example.org/library/Author/{key}"}]}
+
+
+def test_a_file_is_mapped_loaded_and_read_back(ws, client):
+    upload(client, "library.ttl", MODEL)
+    books, authors = add_file(client, "books.csv", BOOKS), add_file(client, "authors.csv", AUTHORS)
+    assert client.get(f"/api/data/sources/{books}/tables").json()["tables"] == [{"name": "books", "rows": None}]
+    pre = client.get(f"/api/data/sources/{authors}/preview", params={"table": "authors"}).json()      # semicolons are recognised
+    assert pre["columns"] == ["id", "name"] and pre["rows"][1] == ["a2", 'Sam "Sky" Reader']
+
+    show = client.post("/api/data/mappings/preview", json={"mapping": book_mapping(books)}, headers=H).json()
+    assert show["stats"] == {"rows": 4, "written": 2, "noKey": 1, "duplicates": 1, "missingColumns": [], "statements": 11}
+    assert '<https://example.org/library/Book/111> <https://example.org/library#pages> "320"^^<http://www.w3.org/2001/XMLSchema#integer> .' in show["statements"]
+    assert client.get("/api/data/summary").json()["counts"] == {}                                    # a preview loads nothing
+
+    mb = client.post("/api/data/mappings", json={"mapping": book_mapping(books)}, headers=H).json()
+    assert mb["template"] == "https://example.org/library/Book/{key}" and mb["name"] == "books → Book"
+    ma = client.post("/api/data/mappings", json={"mapping": {"source": authors, "table": "authors", "class": LIB + "Author", "key": "id", "label": "name", "columns": []}}, headers=H).json()
+    out = client.post("/api/data/refresh", headers=H).json()
+    assert out["failed"] == [] and {m["name"]: m["written"] for m in out["loaded"]} == {"books → Book": 2, "authors → Author": 2} and out["model"] == {"files": 1}
+
+    assert client.get("/api/data/summary").json()["counts"] == {LIB + "Book": 2, LIB + "Author": 2}
+    got = client.get("/api/data/instances", params={"class": LIB + "Author", "q": "sky"}).json()
+    assert got == {"total": 1, "items": [{"iri": "https://example.org/library/Author/a2", "label": 'Sam "Sky" Reader'}]}
+    one = client.get("/api/data/instance", params={"iri": "https://example.org/library/Book/111"}).json()["statements"]
+    assert {"p": LIB + "writtenBy", "o": {"type": "uri", "value": "https://example.org/library/Author/a1"}} in one
+    # model and data together: the book's author through the relation the ontology file declares
+    q = "SELECT ?name WHERE { ?p a owl:ObjectProperty ; rdfs:range ?c . ?b ?p ?a . ?a a ?c ; rdfs:label ?name } ORDER BY ?name"
+    res = client.post("/api/data/sparql", json={"query": q}).json()
+    assert res["type"] == "select" and [r[0]["v"] for r in res["rows"]] == ["Ada Writer", 'Sam "Sky" Reader']
+    one_book = client.post("/api/data/sparql", json={"query": "SELECT ?b ?n WHERE { ?b a :Book ; :pages ?n }"}).json()["rows"][0]
+    assert one_book[0]["t"] == "uri" and one_book[1] == {"t": "lit", "v": "320", "lang": "", "dt": "xsd:integer"}
+    assert client.post("/api/data/sparql", json={"query": "ASK { ?b a :Book }"}).json()["value"] is True
+    assert client.post("/api/data/sparql", json={"query": "DROP ALL"}).status_code == 400
+    assert LIB in (ws / "library.ttl").read_text() and "Long River" not in (ws / "library.ttl").read_text()   # the file holds no data
+
+    # a refresh replaces the graph: a row that is gone from the source is gone from the engine
+    src = config.source(books)
+    open(src["path"], "w", encoding="utf-8").write("isbn,title,pages,author_id\n333,New Book,5,a2\n")
+    last = client.post(f"/api/data/mappings/{mb['id']}/load", headers=H).json()["lastLoad"]
+    assert last["ok"] and last["written"] == 1
+    assert [i["label"] for i in client.get("/api/data/instances", params={"class": LIB + "Book"}).json()["items"]] == ["New Book"]
+
+    assert client.delete(f"/api/data/sources/{books}", headers=H).status_code == 409                # still used by a mapping
+    assert client.delete(f"/api/data/mappings/{mb['id']}", headers=H).status_code == 204
+    assert client.get("/api/data/summary").json()["counts"] == {LIB + "Author": 2}                   # its instances went with it
+    assert client.delete(f"/api/data/sources/{books}", headers=H).status_code == 204 and ma["id"] in mappings.all_mappings()
+
+
+def test_secrets_stay_out_of_the_page_and_out_of_the_workspace(ws, client, tmp_path):
+    made = client.post("/api/data/sources", json={"settings": {"type": "postgres", "name": "Warehouse", "host": "db.example.org", "user": "reader", "password": "s3cret"}}, headers=H)
+    assert made.status_code == 201 and "password" not in made.json() and made.json()["has_password"] is True
+    sid = made.json()["id"]
+    assert "s3cret" not in client.get("/api/data/sources").text
+    client.put(f"/api/data/sources/{sid}", json={"settings": {"name": "Warehouse 2", "host": "db.example.org", "user": "reader", "password": ""}}, headers=H)
+    assert config.source(sid)["password"] == "s3cret" and config.source(sid)["name"] == "Warehouse 2"   # an empty field keeps the stored one
+    path = tmp_path / "state" / "connections.json"
+    assert "s3cret" in path.read_text() and stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert not any("s3cret" in p.read_text(errors="ignore") for p in ws.rglob("*") if p.is_file())
+    assert client.put("/api/data/engine", json={"settings": {"kind": "fuseki", "url": "http://127.0.0.1:9", "dataset": "x", "user": "admin", "password": "pw"}}, headers=H).status_code == 200
+    assert "pw" not in client.get("/api/data/engine").text.replace("password", "")
+    r = client.post("/api/data/engine/test", json={"settings": {"kind": "fuseki", "url": "http://127.0.0.1:9", "dataset": "x"}}, headers=H)
+    assert r.status_code == 502 and "could not be reached" in r.json()["detail"]
+    assert client.get("/api/data/summary").json()["counts"] == {}                                    # an engine that is down does not break the page
+    assert client.post("/api/data/sources", json={"settings": {"type": "postgres", "name": "x"}}).status_code == 403
+
+
+def test_what_a_mapping_must_have(ws, client):
+    src = add_file(client, "books.csv", BOOKS)
+    bad = lambda **kw: client.post("/api/data/mappings", json={"mapping": {**book_mapping(src), **kw}}, headers=H)  # noqa: E731
+    assert bad(key="").status_code == 422 and bad(**{"class": ""}).status_code == 422 and bad(template="https://example.org/Book/").status_code == 422
+    assert bad(columns=[{"column": "author_id", "property": LIB + "writtenBy", "kind": "link"}]).status_code == 422   # a link needs to know where its targets live
+    r = client.post("/api/data/mappings/preview", json={"mapping": {**book_mapping(src), "key": "nope"}}, headers=H)
+    assert r.status_code == 422 and "isbn" in r.json()["detail"]
+    assert client.post("/api/data/sources/file", files={"file": ("notes.pdf", b"x", "application/pdf")}, headers=H).status_code == 415
+
+
+def test_an_excel_file_has_one_table_per_sheet(ws, client, tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    wb.active.title = "Vendors"
+    for row in (["id", "name", "since"], ["V1", "Acme Paper", "2019-04-01"], [None, None, None], ["V2", "Blue Ink", None]):
+        wb.active.append(row)
+    wb.create_sheet("Empty")
+    path = tmp_path / "master.xlsx"
+    wb.save(path)
+    r = client.post("/api/data/sources/file", files={"file": ("master.xlsx", path.read_bytes(), "application/octet-stream")}, headers=H)
+    sid = r.json()["id"]
+    assert [t["name"] for t in client.get(f"/api/data/sources/{sid}/tables").json()["tables"]] == ["Vendors", "Empty"]
+    pre = client.get(f"/api/data/sources/{sid}/preview", params={"table": "Vendors"}).json()
+    assert pre["columns"] == ["id", "name", "since"] and pre["rows"] == [["V1", "Acme Paper", "2019-04-01"], ["V2", "Blue Ink", None]]   # the empty row is skipped
+    m = client.post("/api/data/mappings", json={"mapping": {"source": sid, "table": "Vendors", "class": LIB + "Author", "key": "id", "label": "name", "columns": []}}, headers=H).json()
+    assert client.post(f"/api/data/mappings/{m['id']}/load", headers=H).json()["lastLoad"]["written"] == 2

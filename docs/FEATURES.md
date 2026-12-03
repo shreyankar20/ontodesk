@@ -68,6 +68,19 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Clear workspace | Remove all working copies, history and unsaved edits. The working copies go to the trash folder; the actual files are not touched |
 | Workspaces | Keep separate sets of files, each with its own history, unsaved edits and export locations. Create, switch, rename and delete them; the app reopens the one used last |
 
+## Instance data outside the files
+
+| Feature | What it does |
+|---|---|
+| Graph engine | Instance data, such as master data, is kept in a graph engine and not in the `.ttl` files: Apache Jena Fuseki, or a store built into the app |
+| Data sources | Read-only connections to CSV and Excel files, PostgreSQL and Snowflake; browse tables and preview rows |
+| Mappings | Say which table fills which class: the key column, the name column, and for each column the property it becomes, as a value or as a link to another class. Columns whose names match a property are filled in |
+| Preview | The first rows as they would be loaded, with counts of rows without a key and repeated keys |
+| Load and refresh | Each mapping fills its own graph in the engine; a refresh replaces it in one step. Every load records when it ran and how many rows it read |
+| Data on a class | A class shows how many instances the engine holds, where they came from and when; the instances can be searched and opened |
+| Queries on model and data | The SPARQL tab runs on the open files or on the engine, where the model and the instance data are together |
+| Credentials | Passwords and keys are kept in the app's private folder on the computer, never in the workspace, and are not shown again after they are saved |
+
 ## Limits
 
 - Turtle files only (`.ttl`, `.turtle`, `.n3`, `.nt`), up to 25 MB each.
