@@ -50,14 +50,23 @@ class SparqlBody(BaseModel):
 
 @router.get("/api/data/engine")
 def engine_get() -> dict:
+    from ontodesk.data import bundled
     s = config.engine_settings()
-    return {"settings": config.public({"kind": "builtin", **s}), "kinds": [["builtin", "Built into the app"], ["fuseki", "Apache Jena Fuseki (SPARQL server)"]]}
+    kinds = [["builtin", "Built into the app"], ["fuseki", "Apache Jena Fuseki (SPARQL server)"]]
+    out = {"settings": config.public({"kind": "builtin", **s}), "kinds": kinds}
+    if bundled.available():
+        kinds.insert(0, ["bundled", "Apache Jena Fuseki, included with the app"])
+        state = bundled.status()
+        out["bundled"] = state
+        if s.get("kind") == "bundled" and state["state"] == "failed":
+            out["note"] = f"The included Fuseki could not start: {state['error']}. The app's own store is used instead."
+    return out
 
 
 @router.put("/api/data/engine")
 def engine_put(body: Settings, request: Request) -> dict:
     write_guard(request)
-    if body.settings.get("kind") not in ("builtin", "fuseki"):
+    if body.settings.get("kind") not in ("builtin", "fuseki", "bundled"):
         raise ApiError(422, "bad_request", "Unknown kind of graph engine.")
     return {"settings": config.public(config.set_engine(body.settings))}
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- The desktop app can do everything the Docker setup can: it includes Apache Jena Fuseki, which starts with the app, and the drivers for PostgreSQL, Snowflake and Excel files
+- The loaded instance data of the desktop app is kept in the user's application-data folder and stays across updates
+
 ## 1.1.0
 
 - Instance data outside the files: load tables from CSV and Excel files, PostgreSQL and Snowflake into a graph engine (Apache Jena Fuseki, or a store built into the app) and keep the `.ttl` files to the model

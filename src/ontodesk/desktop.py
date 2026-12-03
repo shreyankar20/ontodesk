@@ -73,18 +73,61 @@ def serve(port: int) -> threading.Thread:
     raise RuntimeError("The application could not start its server.")
 
 
+def self_check(report: str) -> int:
+    """Try the parts that cannot be seen from outside a packaged app: the database drivers and the included
+    Fuseki. Writes what it found to `report` and returns 0 when all of it works. Opens no window."""
+    import json
+    import tempfile
+
+    from ontodesk.data import bundled
+    from ontodesk.data.engine import HttpEngine
+
+    found: dict = {}
+    for name, module in (("postgres", "psycopg"), ("snowflake", "snowflake.connector"), ("excel", "openpyxl"), ("snowflake keys", "cryptography.hazmat.primitives.serialization")):
+        try:
+            __import__(module, fromlist=["x"])
+            found[name] = "ok"
+        except Exception as err:                         # whatever keeps a driver from loading is what the report is for
+            found[name] = f"FAILED: {type(err).__name__}: {err}"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        if bundled.archive() is None:
+            found["fuseki"] = "FAILED: not included in this build"
+        else:
+            bundled.start(Path(tmp) / "fuseki")
+            address = bundled.url()
+            try:
+                if not address:
+                    raise RuntimeError(bundled.status()["error"])
+                engine = HttpEngine(address, bundled.DATASET)
+                engine.put_graph("urn:ontodesk:check", b"<urn:a> <urn:b> <urn:c> .\n")
+                n = engine.select("SELECT (COUNT(*) AS ?n) WHERE { GRAPH <urn:ontodesk:check> { ?s ?p ?o } }")["rows"][0][0]["value"]
+                found["fuseki"] = "ok" if n == "1" else f"FAILED: read back {n} statements instead of 1"
+            except Exception as err:
+                found["fuseki"] = f"FAILED: {err}"
+            finally:
+                bundled.stop()
+    Path(report).write_text(json.dumps(found, indent=1), encoding="utf-8")
+    return 0 if all(v == "ok" for v in found.values()) else 1
+
+
 def main() -> None:
+    if len(sys.argv) >= 3 and sys.argv[1] == "--self-check":
+        sys.exit(self_check(sys.argv[2]))
+
     import webview
 
+    from ontodesk.data import bundled
     from ontodesk.main import start_up
 
     home = data_dir()
     start_up(home / "workspace", state_dir=str(home / "state"), local_files=True)
+    bundled.start(home / "fuseki")                   # the included Fuseki, in the background; ready by the time data is loaded
     port = free_port()
     serve(port)
     api = Api()
     api._window = webview.create_window(APP_NAME, f"http://127.0.0.1:{port}/", js_api=api, width=1500, height=950, min_size=(1000, 650))
     webview.start()
+    bundled.stop()
 
 
 if __name__ == "__main__":

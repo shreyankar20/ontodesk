@@ -166,6 +166,12 @@ class HttpEngine:
 
 
 def from_settings(s: dict):
+    if (s or {}).get("kind") == "bundled":           # the Fuseki that comes with the desktop app
+        from ontodesk.data import bundled
+        address = bundled.url()
+        if address:
+            return HttpEngine(address, bundled.DATASET)
+        return BuiltinEngine(store.DRAFTS.dir.parent / "datastore")     # it could not start: the app's own store takes over
     if (s or {}).get("kind") == "fuseki":
         if not s.get("url") or not s.get("dataset"):
             raise EngineError("Give the address of the graph engine and the name of its dataset.", 400)

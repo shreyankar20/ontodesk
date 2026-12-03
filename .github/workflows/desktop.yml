@@ -28,12 +28,31 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
+      - name: Fetch Fuseki and make its Java runtime
+        run: uv run python packaging/fetch_fuseki.py
       - name: Build
         if: runner.os != 'Linux'
-        run: uv run --extra build python packaging/build.py
+        run: uv run --extra build --extra data --extra snowflake python packaging/build.py
       - name: Build (Linux, with the Qt window)
         if: runner.os == 'Linux'
-        run: uv run --extra build --with "pywebview[qt]" python packaging/build.py
+        run: uv run --extra build --extra data --extra snowflake --with "pywebview[qt]" python packaging/build.py
+      # The packaged app is asked to try its database drivers and the Fuseki inside it, so a build that
+      # lacks one of them never becomes a release.
+      - name: Check the packaged app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\OntoDesk.exe" -ArgumentList "--self-check","$PWD\check.json" -Wait -PassThru
+          Get-Content check.json
+          exit $p.ExitCode
+      - name: Check the packaged app (macOS, Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          app="dist/OntoDesk"; [ "${{ runner.os }}" = "macOS" ] && app="dist/OntoDesk.app/Contents/MacOS/OntoDesk"
+          code=0; "$app" --self-check "$PWD/check.json" || code=$?
+          cat check.json
+          exit $code
       - name: Name the program for download
         shell: bash
         run: |
