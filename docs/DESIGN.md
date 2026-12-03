@@ -53,7 +53,7 @@ src/ontodesk/
     impact.py          what a change breaks and what usually changes with it
   data/
     engine.py          the graph engine: a SPARQL server (Fuseki) or a store inside the app
-    sources.py         read-only data sources: CSV and Excel files, PostgreSQL, Snowflake
+    sources.py         read-only data sources: CSV and Excel files, PostgreSQL, Oracle, Snowflake, Databricks
     mappings.py        table-to-class mappings, loading rows into the engine, reading instances back
     config.py          connection settings, kept in the state folder with their secrets
   versions/
@@ -173,7 +173,7 @@ served by `api/local.py`. The workspace and drafts live in the user's applicatio
 
 `data/` keeps instances out of the `.ttl` files. `engine.py` talks to the graph engine through three operations
 (replace a named graph, drop it, run a read query), implemented for a SPARQL server such as Fuseki and for a
-store inside the app. `sources.py` reads tables from files, PostgreSQL and Snowflake, read-only. `mappings.py`
+store inside the app. `sources.py` reads tables from files, PostgreSQL, Oracle, Snowflake and Databricks, read-only. `mappings.py`
 turns the rows of a table into statements and loads them into the mapping's own graph, `urn:ontodesk:data:<id>`;
 the ontology files are copied to `urn:ontodesk:model:<file>` so queries see both. Connection settings are in the
 state folder (`connections.json`, readable by the user only); mappings are in the workspace

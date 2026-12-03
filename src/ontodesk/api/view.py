@@ -71,5 +71,16 @@ def quality_download(files: str = Query(..., description="Comma-separated file i
     from ontodesk.core.quality import quality_csv
     model = get_model(parse_file_ids(files))
     stem = model.files[0]["name"].rsplit(".", 1)[0] if len(model.files) == 1 else "ontologies"
+    more = []
+    try:                                             # the loaded instances that break a shape belong in the same file
+        from urllib.parse import unquote
+
+        from ontodesk.core import store
+        from ontodesk.data import mappings, shacl
+        if store.WORKSPACE.root is not None and mappings.all_mappings():
+            more = [[i["severity"], "SHACL on loaded data", unquote(i["iri"].rsplit("/", 1)[-1]), i["iri"], i["message"], "", "loaded data"]
+                    for i in shacl.validate(model, limit=None)["items"]]
+    except Exception:                                # noqa: S110  (an engine that is not reachable must not keep the file findings from downloading)
+        pass
     # with a byte order mark, so that Excel reads the accents and arrows right
-    return Response("\ufeff" + quality_csv(model), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{stem}-quality.csv"'})
+    return Response("\ufeff" + quality_csv(model, more), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{stem}-quality.csv"'})

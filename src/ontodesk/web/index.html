@@ -120,7 +120,7 @@
           <div id="sqResults"></div>
         </div>
         <div class="details pane" id="qualityPane" role="tabpanel" aria-label="Quality checks" hidden>
-          <div class="q-head"><div id="qSummary" class="q-summary"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun">Re-run</button></span></div>
+          <div class="q-head"><div id="qSummary" class="q-tabs" role="tablist" aria-label="Parts of the quality report"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun">Re-run</button></span></div>
           <div id="qList"><p class="hint">Open a file to check it.</p></div>
         </div>
       </section>
@@ -154,5 +154,6 @@
 <script src="/static/js/editor.js?v={{assets}}" defer></script>
 <script src="/static/js/versions.js?v={{assets}}" defer></script>
 <script src="/static/js/data.js?v={{assets}}" defer></script>
+<script src="/static/js/reason.js?v={{assets}}" defer></script>
 </body>
 </html>

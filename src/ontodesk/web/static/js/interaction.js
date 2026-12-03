@@ -162,6 +162,31 @@ function applyHighlightNow(centers, { neighbors = true, hotEdges = [], warmNodes
     for (const n of network.getConnectedNodes(id)) warm.add(n);
   }
   for (const eid of hotEdges) { const e = edgesDS.get(eid); if (e) { warm.add(e.from); warm.add(e.to); } }
+  // A definition is written through unnamed nodes (a restriction, a list of classes): what hangs on them is part
+  // of what the selected term says, so the chain is lit to its end and not only its first link.
+  if (centers.length <= 25) {
+    const blank = id => String(id).startsWith('_:');
+    const queue = [...hot, ...warm].filter(blank);
+    for (let budget = 150; queue.length && budget > 0; budget--) {
+      const b = queue.pop();
+      if (!nodesDS.get(b)) continue;
+      for (const eid of network.getConnectedEdges(b)) {
+        if (/^(le|pe):/.test(String(eid))) continue;
+        const e = edgesDS.get(eid), other = e.from === b ? e.to : e.from;
+        hotE.add(eid);
+        if (!hot.has(other) && !warm.has(other)) { warm.add(other); if (blank(other)) queue.push(other); }
+      }
+    }
+  }
+  // inferred links (drawn by the reasoner): one that touches the selection lights the term at its other end too
+  const inferred = [];
+  edgesDS.forEach(e => {
+    if (!String(e.id).startsWith('le:inf:')) return;
+    const on = hot.has(e.from) || hot.has(e.to);
+    if (on) { warm.add(e.from); warm.add(e.to); }
+    const c = on ? C.inferred : rgba(C.inferred, 0.22);
+    inferred.push({ id: e.id, color: { color: c, highlight: c, hover: c, inherit: false }, label: on ? 'subClassOf (inferred)' : '' });
+  });
   const centerLevel = centers.length <= 25 ? 3 : 2;
   const glow = hot.size + warm.size <= 30;
   const nu = [];
@@ -183,14 +208,17 @@ function applyHighlightNow(centers, { neighbors = true, hotEdges = [], warmNodes
     const s = edgeStyle(e.id, level);
     if (s) { eu.push(s); STYLED.e.set(e.id, level); }
   });
-  if (eu.length) edgesDS.update(eu);
+  if (eu.length || inferred.length) edgesDS.update([...eu, ...inferred]);
 }
 function resetStyles() { return quietDraw(resetStylesNow); }
 function resetStylesNow() {
   if (!nodesDS) return;
   forgetStyles();
   const nu = []; nodesDS.forEach(n => { const s = nodeStyle(n.id, -1); if (s) nu.push(s); }); nodesDS.update(nu);
-  const eu = []; edgesDS.forEach(e => { const s = edgeStyle(e.id, -1); if (s) eu.push(s); }); edgesDS.update(eu);
+  const eu = []; edgesDS.forEach(e => {
+    if (String(e.id).startsWith('le:inf:')) { eu.push({ id: e.id, color: { color: C.inferred, highlight: C.inferred, hover: C.inferred, inherit: false }, label: 'subClassOf (inferred)' }); return; }
+    const s = edgeStyle(e.id, -1); if (s) eu.push(s);
+  }); edgesDS.update(eu);
 }
 function removeSatellites() { return quietDraw(removeSatellitesNow); }
 function removeSatellitesNow() {

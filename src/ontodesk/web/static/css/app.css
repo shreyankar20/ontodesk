@@ -389,3 +389,75 @@ div.vis-tooltip{font-family:var(--font-ui)!important; font-size:12px!important; 
 .q-acts{display:flex; align-items:center; gap:8px}
 .q-acts a.btn{text-decoration:none}
 .q-acts a.btn[hidden]{display:none}
+/* the reasoner's section in the Quality tab */
+.rs-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0 4px}
+.rs-bar select{padding:5px 8px; border:1px solid var(--line); border-radius:7px; background:var(--surface-2); color:var(--ink); font-size:12.5px}
+.rs-bad{color:var(--danger) !important}
+.rs-why{font-size:12.5px; margin-top:4px}
+.rs-why ul{margin:2px 0 0 18px; padding:0}
+.rs-why li{font-family:var(--font-mono); font-size:12px; margin:1px 0}
+.rs-h{font:700 11px var(--font-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:10px 0 2px}
+.rs-pair{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+.rs-show{display:flex; align-items:center; gap:6px; font-size:13px; margin:4px 0}
+.q-item.rs-pair{display:flex !important; flex-direction:row !important; justify-content:flex-start; align-items:center; gap:6px; flex-wrap:wrap; padding:5px 10px}
+.q-item.rs-pair > *{flex:none}
+
+/* ---------- Quality: three parts (Checks, Shapes, Reasoner), one look ---------- */
+.q-head{gap:10px; flex-wrap:wrap; padding-bottom:8px; border-bottom:1px solid var(--line); margin-bottom:10px}
+.q-tabs{display:inline-flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2)}
+.q-tabs button{display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border:0; border-radius:6px; background:transparent; color:var(--muted); font:600 12.5px var(--font-ui); cursor:pointer}
+.q-tabs button:hover{color:var(--ink)}
+.q-tabs button.on{background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.q-mark{min-width:16px; padding:0 5px; border-radius:999px; font-size:10.5px; font-weight:700; line-height:16px; text-align:center; font-variant-numeric:tabular-nums; color:#fff}
+.q-mark:empty{display:none}
+.q-mark.error{background:var(--danger)} .q-mark.warning{background:var(--warn)} .q-mark.info{background:var(--info)}
+.q-mark.ok{background:transparent; color:var(--good); font-size:12px; padding:0}
+.q-pane[hidden]{display:none}
+.q-pane{display:flex; flex-direction:column; gap:8px}
+.q-dot{flex:none; width:8px; height:8px; border-radius:50%; background:var(--muted)}
+.q-dot.error{background:var(--danger)} .q-dot.warning{background:var(--warn)} .q-dot.info{background:var(--info)} .q-dot.ok{background:var(--good)}
+.q-line{display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; margin:0; font-size:12.5px; color:var(--muted)}
+.q-tally{display:inline-flex; align-items:center; gap:6px}
+.q-empty{margin:0; padding:6px 2px; font-size:12.5px; color:var(--muted)}
+.q-pane .q-check{border:1px solid var(--line); border-left:1px solid var(--line) !important; border-radius:9px; background:var(--surface); margin:0}
+.q-pane .q-check + .q-check{margin-top:0}
+.q-pane .q-check > summary{padding:8px 11px; gap:9px; font-weight:600; font-size:12.5px}
+.q-pane .q-check > summary::after{content:'▸'; color:var(--muted); font-size:10px; order:3}
+.q-pane .q-check[open] > summary::after{content:'▾'}
+.q-title{flex:1 1 auto; min-width:0}
+.q-pane .q-check > summary .ct{margin-left:0}
+.q-pane .q-desc{padding:0 11px 8px 28px; font-size:12px}
+.q-pane .q-item{display:flex !important; flex-direction:row !important; align-items:flex-start; gap:9px; padding:7px 11px; border-top:1px solid var(--line); font-size:12.5px}
+.q-pane .q-item > .q-dot{margin-top:6px}
+.q-what{display:flex; flex-direction:column; gap:3px; min-width:0; flex:1 1 auto}
+.q-pane .q-passed{margin-top:0; color:var(--muted)}
+.q-pane .q-passed ul{margin:0; padding:0 11px 9px 40px; font-size:12px}
+.q-group{border:1px solid var(--line); border-radius:9px; background:var(--surface); overflow:hidden}
+.q-group[hidden]{display:none}
+.q-gh{display:flex; align-items:center; justify-content:space-between; padding:7px 11px; font:700 11px var(--font-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); background:var(--surface-2)}
+.q-gh .ct{font-variant-numeric:tabular-nums; letter-spacing:0}
+.q-group .q-desc{padding:7px 11px 6px}
+.q-group .q-empty{padding:8px 11px}
+.q-more{padding-top:7px !important; border-top:1px solid var(--line)}
+/* the reasoner in the same look */
+.rs-box{display:flex; flex-direction:column; gap:8px}
+.rs-box .rs-bar{padding:0}
+.rs-box > .q-item{border:1px solid var(--line); border-radius:9px; background:var(--surface)}
+.rs-box > .q-gh{border:1px solid var(--line); border-radius:9px 9px 0 0; margin-bottom:-8px}
+.rs-box > .q-item.rs-pair{border-radius:0; border-top:0; margin-bottom:-8px; padding:6px 11px}
+.rs-box > .q-desc{padding:0 2px}
+.rs-box .rs-show{margin:0}
+.q-acts{margin-left:auto; gap:6px}
+.q-acts .btn{padding:4px 9px; font-size:12px}
+.q-tabs button{padding:5px 9px}
+/* open or closed must be plain to see: an arrow in front that turns, and an open row keeps a tinted head */
+.q-pane .q-check > summary::after{content:none}
+.q-pane .q-check > summary::before{content:''; flex:none; width:7px; height:7px; margin:0 2px 0 1px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(-45deg); transition:transform .12s}
+.q-pane .q-check[open] > summary::before{transform:rotate(45deg); border-color:var(--ink)}
+.q-pane .q-check > summary:hover{background:color-mix(in srgb, var(--accent) 7%, transparent)}
+.q-pane .q-check[open]{border-color:color-mix(in srgb, var(--accent) 45%, var(--line)) !important}
+.q-pane .q-check[open] > summary{background:var(--surface-2); border-bottom:1px solid var(--line); border-radius:9px 9px 0 0; margin-bottom:8px}
+.q-pane .q-check > summary{border-radius:9px}
+.rs-whybtn{margin-left:auto !important; font-size:12px}
+.rs-box > .rs-because{border:1px solid var(--line); border-top:0; margin-bottom:-8px; padding:6px 11px 8px 14px; background:var(--surface-2)}
+.rs-because[hidden]{display:none}

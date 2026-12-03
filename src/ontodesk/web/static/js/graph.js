@@ -143,8 +143,9 @@ function renderGraph(keepPositions) {
   if (S.firstRender || S.labelsAuto !== false) { $('#optLabels').checked = g.edges.length <= 400; opt.labels = $('#optLabels').checked; }
   const big = g.nodes.length > 700 || g.edges.length > 900;
   DRAW = drawBudget(g.nodes.length, g.edges.length);
-  let positions = null;
-  if (network) { if (keepPositions) positions = network.getPositions(); network.destroy(); network = null; }
+  let positions = null, camera = null;
+  // a redraw that keeps the nodes where they are also keeps what the user was looking at
+  if (network) { if (keepPositions) { positions = network.getPositions(); camera = { position: network.getViewPosition(), scale: network.getScale() }; } network.destroy(); network = null; }
   nodeBase.clear(); nodeCol.clear(); edgeBase.clear(); forgetStyles();
   S.sat = []; S.satE = [];
   S.drawn = new Set(g.nodes);
@@ -209,6 +210,7 @@ function renderGraph(keepPositions) {
     if (!g.nodes.length) $('#progress').hidden = true;
   } else {
     $('#progress').hidden = true; S.firstRender = false;
+    if (camera) { network.moveTo({ ...camera, animation: false }); network.once('afterDrawing', () => network.moveTo({ ...camera, animation: false })); }
   }
   network.on('click', p => {
     if (p.nodes.length) {

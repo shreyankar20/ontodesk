@@ -93,8 +93,8 @@ The example maps a table `vendor` to a class `Vendor`.
 
 ### Handing it to an application
 
-**Export data file…** writes the loaded instances as a Turtle file of their own, `<model>-data.ttl`, next to the
-model or as a download. The data file declares that it imports the model (`owl:imports`), so the two files
+**Export…** under **Data → Mappings** downloads the loaded instances as a Turtle file of their own, `<model>-data.ttl`.
+The data file declares that it imports the model (`owl:imports`), so the two files
 belong together and an application can load both without a graph engine of its own. It is a snapshot of what
 was last loaded, stamped with the time and the sources; export again after a refresh.
 

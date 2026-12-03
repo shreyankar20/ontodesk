@@ -13,7 +13,7 @@ from ontodesk.core import store
 from ontodesk.core.sparql import _UPDATE_RE, SPARQL_MAX_ROWS
 from ontodesk.core.store import ApiError, clean_name, lock, write_guard
 from ontodesk.core.vocabulary import NS
-from ontodesk.data import config, export, mappings, sources
+from ontodesk.data import config, export, mappings, r2rml, sources
 from ontodesk.data import engine as engines
 from ontodesk.versions.workspace import atomic_write
 
@@ -35,6 +35,11 @@ class ProfileBody(BaseModel):
     query: str | None = None
     columns: list[str]
     sample: int | None = None
+
+
+class R2rmlFile(BaseModel):
+    file: str
+    source: str
 
 
 class FileBody(BaseModel):
@@ -214,6 +219,48 @@ def mapping_delete(mid: str, request: Request) -> None:
     mappings.drop(mid)
 
 
+@router.get("/api/data/mappings/r2rml")
+def mappings_r2rml() -> Response:
+    """Every mapping as R2RML, the standard other tools read."""
+    return Response(r2rml.export(), media_type="text/turtle; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="mappings.r2rml.ttl"'})
+
+
+@router.post("/api/data/mappings/r2rml", status_code=201)
+async def mappings_r2rml_import(request: Request, file: UploadFile = File(...), source: str = Form(...)) -> dict:
+    """Make mappings from an R2RML file. They read the data source that is named."""
+    write_guard(request)
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise ApiError(413, "too_large", "The file is larger than 5 MB.")
+    return r2rml.bring_in(data.decode("utf-8-sig", "replace"), source)
+
+
+def _open_file_text(fid: str) -> tuple[str, str]:
+    info = store.file_info(fid)
+    try:
+        return info.name, info.path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError as err:
+        raise ApiError(404, "no_file", f"{info.name} is no longer on disk.") from err
+
+
+@router.get("/api/data/mappings/r2rml/check")
+def mappings_r2rml_check(file: str = Query(...)) -> dict:
+    """How many mappings an open file would give, if it is an R2RML file."""
+    name, text = _open_file_text(file)
+    try:
+        made, notes = r2rml.read(text)
+    except ApiError:
+        return {"file": file, "name": name, "mappings": 0, "notes": []}
+    return {"file": file, "name": name, "mappings": len(made), "notes": notes}
+
+
+@router.post("/api/data/mappings/r2rml/file", status_code=201)
+def mappings_r2rml_from_file(body: R2rmlFile, request: Request) -> dict:
+    """Make mappings from an R2RML file that is open in the workspace."""
+    write_guard(request)
+    return r2rml.bring_in(_open_file_text(body.file)[1], body.source)
+
+
 @router.post("/api/data/mappings/preview")
 def mapping_preview(body: MappingBody, request: Request) -> dict:
     write_guard(request)
@@ -307,6 +354,16 @@ def instances(cls: str = Query(..., alias="class"), limit: int = Query(50, ge=1,
 @router.get("/api/data/instance")
 def instance(iri: str = Query(...)) -> dict:
     return mappings.instance(iri)
+
+
+@router.get("/api/data/shacl")
+def data_shacl(files: str = Query(..., description="Comma-separated file ids")) -> dict:
+    """The loaded instances checked against the SHACL shapes of the open files."""
+    from ontodesk.core.store import get_model, parse_file_ids
+    from ontodesk.data import shacl
+    if store.WORKSPACE.root is None or not mappings.all_mappings():
+        return {"shapes": 0, "instances": 0, "count": 0, "items": [], "by": None}
+    return shacl.validate(get_model(parse_file_ids(files)))
 
 
 @router.post("/api/data/sparql")

@@ -1,6 +1,6 @@
 [project]
 name = "ontodesk"
-version = "1.1.1"
+version = "1.2.0"
 description = "Browse, check, query and edit Turtle ontologies in the browser, with edits that change only the statement you edited."
 readme = "README.md"
 license = "Apache-2.0"
@@ -18,9 +18,10 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8", "httpx>=0.27"]
 desktop = ["pywebview>=5"]
-# data sources: Excel files and PostgreSQL; Snowflake separately, because its driver is large
-data = ["psycopg[binary]>=3.1", "openpyxl>=3.1"]
+# data sources: Excel files, PostgreSQL and Oracle; Snowflake and Databricks separately, because their drivers are large
+data = ["psycopg[binary]>=3.1", "openpyxl>=3.1", "oracledb>=2.0"]
 snowflake = ["snowflake-connector-python>=3.7"]
+databricks = ["databricks-sql-connector>=4.0"]
 build = ["pyinstaller>=6", "pywebview>=5"]
 
 [project.scripts]

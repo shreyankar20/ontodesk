@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+- New data sources: Oracle and Databricks, in Docker and in the desktop app
+- The Quality tab has three parts with one look: Checks, Shapes and Reasoner, each with its count
+- Reasoner: the Quality tab runs ELK or HermiT on the open files, says whether the ontology is consistent, lists classes that can never have a member with the reason, and shows what is inferred; inferred links can be drawn in the graph. Included in Docker and in the desktop app
+- Selecting a term lights up its whole definition, through unnamed nodes to the terms at the end
+- Ticking a box in the legend keeps the view and the selection
+- SHACL on loaded data: the Quality tab checks the loaded instances against the shapes of the open files; Fuseki does the validation where its SHACL service is on, as it is in Docker and in the desktop app
+- Mappings can be exported as R2RML, the W3C standard other tools read, and imported from an R2RML file
+- New term: a definition can be given when the term is created
+
 ## 1.1.1
 
 - The desktop app can do everything the Docker setup can: it includes Apache Jena Fuseki, which starts with the app, and the drivers for PostgreSQL, Snowflake and Excel files

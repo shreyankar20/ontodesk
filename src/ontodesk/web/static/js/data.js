@@ -94,8 +94,10 @@ function start() {
     });
     frame([
       h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, mappings.length ? plural(mappings.length, 'mapping') : ''),
-        h('span', { class: 'dt-acts' }, mappings.some(m => m.lastLoad && m.lastLoad.ok && !m.lastLoad.removed) ? h('button', { class: 'btn', type: 'button', title: 'Write the loaded data as a Turtle file of its own, linked to the model', onclick: showExport }, 'Export data file…') : null,
-          mappings.length > 1 ? all : null, h('button', { class: 'btn primary', type: 'button', onclick: () => editMapping(null) }, '+ New mapping'))),
+        h('span', { class: 'dt-acts' }, mappings.length ? h('button', { class: 'btn', type: 'button', title: 'The loaded data as Turtle, and the mappings as R2RML', onclick: () => showExport(mappings.length) }, 'Export…') : null,
+          mappings.length > 1 ? all : null,
+          h('button', { class: 'btn', type: 'button', title: 'Make mappings from an R2RML file', onclick: importR2rml }, 'Import R2RML…'),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => editMapping(null) }, '+ New mapping'))),
       mappings.length ? h('div', { class: 'dt-list' }, mappings.map(m => {
         const loaded = m.lastLoad && m.lastLoad.ok && !m.lastLoad.removed;
         const refresh = h('button', { class: 'btn', type: 'button', title: 'Read the source again and replace what the engine holds for this mapping' }, loaded ? 'Refresh' : 'Load');
@@ -118,39 +120,74 @@ function start() {
       })) : h('p', { class: 'dt-empty' }, 'No mappings yet. Add a data source, then a mapping.')]);
   }
 
+  // --- mappings from an R2RML file ---
+  // `opened`: an R2RML file that is open in the app ({file, name, mappings}); without it, a file is chosen here
+  async function importR2rml(opened) {
+    opened = opened && opened.file ? opened : null;
+    if (!allowed()) return;
+    let sources;
+    try { ({ sources } = await api('/api/data/sources')); } catch (err) { toast(err.message, true); return; }
+    if (!sources.length) { toast('Add a data source first: the imported mappings read from it.'); open('sources'); return; }
+    const file = h('input', { type: 'file', accept: '.ttl,.r2rml,.rml,.n3' });
+    const src = select(sources.map(s => [s.id, `${s.name} (${typeName(s.type)})`]), sources[0].id);
+    const out = h('div', { role: 'status' });
+    const go = h('button', { class: 'btn primary', type: 'button' }, 'Import');
+    go.addEventListener('click', async () => {
+      if (!opened && !file.files[0]) { out.className = 'err'; out.textContent = 'Choose a file.'; return; }
+      go.disabled = true; out.textContent = '';
+      try {
+        let r;
+        if (opened) r = await send('/api/data/mappings/r2rml/file', 'POST', { file: opened.file, source: src.value });
+        else {
+          const fd = new FormData(); fd.append('file', file.files[0], file.files[0].name); fd.append('source', src.value);
+          r = await api('/api/data/mappings/r2rml', { method: 'POST', body: fd });
+        }
+        out.className = '';
+        out.replaceChildren(...[h('p', { class: r.created.length ? 'dt-ok' : 'err' }, r.created.length ? `Made ${plural(r.created.length, 'mapping')}: ${r.created.join(', ')}. Press Load on each to pull its data.` : 'No mapping could be made from this file.'),
+          r.notes.length ? h('div', { class: 'dt-notes' }, h('p', { class: 'dt-muted' }, 'Not taken over:'), h('ul', {}, r.notes.map(n => h('li', {}, n)))) : null].filter(Boolean));
+        await refreshSummary();
+      } catch (e) { out.className = 'err'; out.textContent = e.message; }
+      go.disabled = false;
+    });
+    frame([h('h3', { class: 'dt-h' }, 'Import R2RML'),
+      h('p', { class: 'chg-note' }, opened ? `${opened.name} holds ${plural(opened.mappings, 'mapping')}. Import ${opened.mappings === 1 ? 'it' : 'them'}? Nothing is loaded until you press Load.`
+        : 'Makes mappings from an R2RML file. Nothing is loaded until you press Load.'),
+      opened ? field('Data source the tables are in', src) : h('div', { class: 'row' }, field('R2RML file (.ttl)', file), field('Data source the tables are in', src)), out,
+      h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'), h('span', { class: 'dt-acts' }, go))]);
+  }
+
   // --- the loaded data as a file of its own, next to the model ---
-  async function showExport() {
+  async function showExport(mappingCount) {
     frame(h('p', { class: 'chg-note' }, 'Loading…'));
     let files;
     try { ({ files } = await api('/api/data/export')); } catch (err) { frame(h('p', { class: 'err' }, err.message)); return; }
     const out = h('div', { class: 'err', role: 'status' });
-    frame([h('h3', { class: 'dt-h' }, 'Export data file'),
-      h('p', { class: 'chg-note' }, 'Saves the loaded data as a separate file that links to the model. Export again after a refresh.'),
+    frame([h('h3', { class: 'dt-h' }, 'Export'),
+      h('div', { class: 'dt-h2' }, 'Data (Turtle)'),
+      h('p', { class: 'chg-note' }, 'The loaded instances as a separate file that links to the model. Export again after a refresh.'),
       files.length ? h('div', { class: 'dt-list' }, files.map(f => {
         const url = '/api/data/export/download?file=' + encodeURIComponent(f.file);
-        const write = f.folder ? h('button', { class: 'btn primary', type: 'button', title: 'Writes ' + f.folderLabel }, 'Save next to model') : null;
-        if (write) write.addEventListener('click', async () => {
-          if (!allowed()) return;
-          write.disabled = true; out.textContent = '';
-          try { const r = await send('/api/data/export', 'POST', { file: f.file }); out.className = 'dt-ok'; out.textContent = `Wrote ${r.path} with ${plural(r.instances, 'instance')}.`; }
-          catch (e) { out.className = 'err'; out.textContent = e.message; }
-          write.disabled = false;
-        });
         return h('div', { class: 'dt-row' },
           h('div', { class: 'dt-main' },
             h('div', { class: 'dt-name' }, h('strong', {}, f.name), h('span', { class: 'ftag' }, plural(f.instances, 'instance'))),
             h('div', { class: 'dt-sub' }, f.model ? ['Model: ', h('code', {}, f.model), f.ontology ? null : ' · not linked: the model has no ontology address'] : 'No model file found for these classes'),
-            h('div', { class: 'dt-sub' }, f.mappings.map(m => `${displayName(m.class)}: ${m.instances.toLocaleString()} from ${m.table.split(', ').map(t => t.replace(/^[^./]+\./, '')).join(', ')}`).join(' · ')),
-            f.folder ? h('div', { class: 'dt-sub' }, 'Saves to ', h('code', {}, f.folderLabel)) : null),
-          h('div', { class: 'dt-acts' }, write, h('a', { class: 'btn', href: url, download: f.name }, 'Download')));
+            h('div', { class: 'dt-sub' }, f.mappings.map(m => `${displayName(m.class)}: ${m.instances.toLocaleString()} from ${m.table.split(', ').map(t => t.replace(/^[^./]+\./, '')).join(', ')}`).join(' · ')),),
+          h('div', { class: 'dt-acts' }, h('a', { class: 'btn', href: url, download: f.name }, 'Download')));
       })) : h('p', { class: 'dt-empty' }, 'No data loaded yet.'),
-      out, h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'))]);
+      out,
+      h('div', { class: 'dt-h2' }, 'Mappings (R2RML)'),
+      h('p', { class: 'chg-note' }, 'How the tables become instances, in the standard format other tools read. It holds no data.'),
+      h('div', { class: 'dt-list' }, h('div', { class: 'dt-row' },
+        h('div', { class: 'dt-main' }, h('div', { class: 'dt-name' }, h('strong', {}, 'mappings.r2rml.ttl'), mappingCount ? h('span', { class: 'ftag' }, plural(mappingCount, 'mapping')) : null)),
+        h('div', { class: 'dt-acts' }, h('a', { class: 'btn', href: '/api/data/mappings/r2rml', download: 'mappings.r2rml.ttl' }, 'Download')))), h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'))]);
   }
 
   // --- data sources ---
-  const SOURCE_TYPES = [['file', 'CSV or Excel file'], ['postgres', 'PostgreSQL'], ['snowflake', 'Snowflake']];
+  const SOURCE_TYPES = [['file', 'CSV or Excel file'], ['postgres', 'PostgreSQL'], ['snowflake', 'Snowflake'], ['oracle', 'Oracle'], ['databricks', 'Databricks']];
   const typeName = t => (SOURCE_TYPES.find(x => x[0] === t) || [0, t])[1];
   const sourceLine = s => (s.type === 'file' ? s.file : s.type === 'postgres' ? `${s.user || ''}@${s.host || 'localhost'}:${s.port || 5432}/${s.database || ''}`
+    : s.type === 'oracle' ? `${s.user || ''}@${s.host || 'localhost'}:${s.port || 1521}/${s.service || ''}` + (s.schema ? ' · ' + s.schema : '')
+    : s.type === 'databricks' ? [s.host, s.catalog, s.schema].filter(Boolean).join(' · ')
     : [s.account, s.database, s.schema].filter(Boolean).join(' · '));
   async function showSources() {
     const { sources } = await api('/api/data/sources');
@@ -189,6 +226,18 @@ function start() {
         const f = { host: text(v('host') || 'localhost'), port: text(v('port') || 5432), database: text(v('database')), user: text(v('user')), password: secret('password') };
         fields.replaceChildren(h('div', { class: 'row' }, field('Host', f.host), field('Port', f.port)), field('Database', f.database),
           h('div', { class: 'row' }, field('User', f.user), field('Password', f.password)));
+        get = () => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+      } else if (type.value === 'oracle') {
+        const f = { host: text(v('host') || 'localhost'), port: text(v('port') || 1521), service: text(v('service'), { placeholder: 'e.g. ORCLPDB1' }),
+          schema: text(v('schema'), { placeholder: 'optional: only this schema' }), user: text(v('user')), password: secret('password') };
+        fields.replaceChildren(h('div', { class: 'row' }, field('Host', f.host), field('Port', f.port)), h('div', { class: 'row' }, field('Service name', f.service), field('Schema', f.schema)),
+          h('div', { class: 'row' }, field('User', f.user), field('Password', f.password)));
+        get = () => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+      } else if (type.value === 'databricks') {
+        const f = { host: text(v('host'), { placeholder: 'e.g. adb-1234567890.1.azuredatabricks.net' }), http_path: text(v('http_path'), { placeholder: '/sql/1.0/warehouses/…' }),
+          catalog: text(v('catalog')), schema: text(v('schema')), password: secret('password') };
+        fields.replaceChildren(field('Server hostname', f.host), field('HTTP path', f.http_path, 'Both are on the SQL warehouse’s Connection details tab.'),
+          h('div', { class: 'row' }, field('Catalog', f.catalog), field('Schema', f.schema)), field('Access token', f.password));
         get = () => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
       } else {
         const f = { account: text(v('account'), { placeholder: 'e.g. myorg-myaccount' }), user: text(v('user')), role: text(v('role')), warehouse: text(v('warehouse')),
@@ -766,6 +815,46 @@ function start() {
     if (rest.startsWith('more:')) showInstances(rest.slice(5)); else showInstance(rest);
   };
   R.hooks.view.push(() => { refreshSummary(); });
+
+  // ---------- Quality, Shapes part: the loaded instances checked against the shapes of the open files ----------
+  R.hooks.quality.push(async (qd, ui) => {
+    if (!qd.shapes) return;                        // whether anything is loaded is for the answer to say: the page may not know yet
+    const view = S, box = ui.loaded;
+    const head = n => h('div', { class: 'q-gh' }, h('span', {}, 'In loaded data'), h('span', { class: 'ct' }, n));
+    box.hidden = false; box.replaceChildren(head('…'), h('p', { class: 'q-empty' }, 'Checking…'));
+    try {
+      const r = await api('/api/data/shacl?files=' + S.fileIds.join(','));
+      if (S !== view || !box.isConnected) return;
+      if (!r.instances) { box.replaceChildren(head('–'), h('p', { class: 'q-empty' }, 'No data is loaded.')); return; }
+      box.replaceChildren(...[head(r.count ? r.count.toLocaleString() : '✓'),
+        h('p', { class: 'q-desc' }, `${plural(r.instances, 'loaded instance')} checked by ${r.by}.` + (r.count ? '' : ' None breaks a shape.')),
+        ...r.items.map(i => ui.row(i.severity, h('button', { class: 'chip dt-chip', type: 'button', title: i.iri, onclick: () => showInstance(i.iri) },
+          h('span', { class: 'sw dot data' }), h('span', { class: 't' }, decodeURIComponent(i.iri.replace(/^.*\//, '')))), i.message)),
+        r.count > r.items.length ? h('p', { class: 'q-desc q-more' }, `Showing the first ${r.items.length} of ${r.count.toLocaleString()}. Download has them all.`) : null].filter(Boolean));
+      ui.setLoaded(r.count, r.items.some(i => i.severity === 'error') ? 'error' : 'warning');
+    } catch (err) { if (box.isConnected) box.replaceChildren(head('!'), h('p', { class: 'q-empty dt-bad' }, err.message)); }
+  });
+
+  // ---------- an R2RML file was opened like any other file: offer to make mappings of it ----------
+  const RR = 'http://www.w3.org/ns/r2rml#';
+  // each version of a file is offered once, also across reloads; after that, Import R2RML… is the way
+  const OFFERED = 'ontodesk.r2rmlOffered';
+  const offered = { has: k => { try { return (JSON.parse(localStorage.getItem(OFFERED)) || []).includes(k); } catch (_) { return false; } },
+    add: k => { try { const all = JSON.parse(localStorage.getItem(OFFERED)) || []; localStorage.setItem(OFFERED, JSON.stringify([...all, k].slice(-200))); } catch (_) { /* no storage: it is offered again */ } } };
+  R.hooks.view.push(async view => {
+    if (!view || dlg.open) return;
+    const looksLikeMappings = [...view.nodes.values()].some(n => (n.types || []).includes(RR + 'TriplesMap')) || view.edges.some(e => e.pred === RR + 'logicalTable');
+    if (!looksLikeMappings) return;
+    for (const f of view.files) {
+      const key = f.id + ':' + (f.rev || '');
+      if (offered.has(key)) continue;
+      offered.add(key);
+      try {
+        const found = await api('/api/data/mappings/r2rml/check?file=' + encodeURIComponent(f.id));
+        if (found.mappings && S === view && !dlg.open) { tab = 'mappings'; dlg.showModal(); await importR2rml(found); return; }
+      } catch (_) { /* not readable as mappings: it stays an ordinary file */ }
+    }
+  });
 
   $('#dataBtn').addEventListener('click', () => open());
 }

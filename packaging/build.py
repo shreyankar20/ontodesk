@@ -1,7 +1,7 @@
 """Build the desktop app for the operating system this runs on.
 
     python packaging/fetch_fuseki.py
-    uv run --extra build --extra data --extra snowflake python packaging/build.py
+    uv run --extra build --extra data --extra snowflake --extra databricks python packaging/build.py
 
 The first step fetches Apache Jena Fuseki and makes the small Java runtime it needs; both go into the app, so
 the desktop app can do everything the Docker setup can.
@@ -32,6 +32,7 @@ def main() -> None:
         "--windowed",                                   # no console window behind the app
         "--paths", str(ROOT / "src"),
         "--add-data", f"{web}{os.pathsep}ontodesk/web",      # the page, its styles and scripts
+        "--add-data", f"{ROOT / 'src' / 'ontodesk' / 'data' / 'assets'}{os.pathsep}ontodesk/data/assets",
         "--collect-submodules", "ontodesk",
         "--collect-submodules", "uvicorn",
         "--collect-all", "rdflib",
@@ -41,6 +42,8 @@ def main() -> None:
         "--hidden-import", "psycopg", "--collect-all", "psycopg", "--collect-all", "psycopg_binary",
         "--hidden-import", "openpyxl", "--collect-all", "openpyxl",
         "--hidden-import", "snowflake.connector", "--collect-all", "snowflake",
+        "--hidden-import", "oracledb", "--collect-all", "oracledb",
+        "--hidden-import", "databricks.sql", "--collect-all", "databricks", "--collect-submodules", "thrift",
         "--collect-all", "certifi", "--collect-submodules", "cryptography",
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(ROOT / "build"),

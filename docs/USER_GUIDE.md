@@ -148,8 +148,18 @@ reach files on your computer, connect a folder (see [RUN.md](RUN.md)) or use **D
 
 ## 8. Check quality
 
-Open the **Quality** tab. Findings are grouped by check; click a term in a finding to select it.
-**Download** saves all findings of the open files as one CSV file, one row per finding, including those past the
+Open the **Quality** tab. It has three parts, each with a count, or a tick when it is clean: **Checks** (what
+is wrong in the files), **Shapes** (SHACL, on the files and on loaded data) and **Reasoner**. Click a term in a
+finding to select it.
+**Reasoner** checks that the ontology does not contradict itself and shows what follows
+from it. Choose **ELK** (fast, covers the simpler part of OWL) or **HermiT** (complete, slower) and press **Run
+reasoner**. A class that can never have a member is listed with the statements that cause it. Inferred
+statements are listed, each with **why?**, which shows the written statements it follows from, and, with **Show inferred links in the graph**, drawn as dashed purple links. Nothing is
+written to the files. The reasoner works on the open files, unsaved edits included, not on loaded data.
+
+With shapes open, **Shapes** lists what breaks a shape: terms **in the files**, and instances **in loaded data**.
+
+**Download** saves all findings, those of the open files and those of the loaded data, as one CSV file, one row per finding, including those past the
 first ones the tab lists.
 
 ![Quality report](images/09-quality.png)
@@ -168,7 +178,7 @@ engine, and the file keeps only the model.
 
 1. **Graph engine:** where the data is kept. With Docker this is the Fuseki server that is started for you; press
    **Test connection** to check. Without Fuseki, choose **Built into the app**.
-2. **Data sources:** add a CSV or Excel file, a PostgreSQL database or a Snowflake account. Sources are only read.
+2. **Data sources:** add a CSV or Excel file, or a PostgreSQL, Oracle, Snowflake or Databricks connection. Sources are only read.
    Passwords and keys stay on this computer and are not shown again.
 3. **Mappings:** press **+ New mapping**. All mappings, for every class, are listed and managed here.
    - Choose the source, the class the rows become, and the **Address of each instance**: where an instance lives;
@@ -190,12 +200,17 @@ engine, and the file keeps only the model.
      same key in two tables is one instance.
    - Only the different values of the ticked columns are pulled, not every row.
    - **Preview** shows the first rows as they would be loaded. **Save and load** loads everything.
+   - **Export…** offers both the loaded data as a Turtle file and all mappings as R2RML, the standard format
+     other tools read. **Import R2RML…** makes
+     mappings from such a file; choose the data source its tables are in, then press **Load**. Opening an R2RML
+     file with **Open file…** offers the same import. Parts of a file
+     this app cannot map, such as joins between tables, are listed and left out.
 4. **Refresh:** each mapping has **Refresh**; **Refresh all** reloads everything. A refresh replaces the earlier
    load completely.
 5. **Remove data:** **Remove loaded data** empties what a mapping loaded and keeps the mapping; it is left out of
    **Refresh all** until you press **Load** on it. **Delete** removes the mapping together with its data.
 
-To hand the data to an application, use **Export data file…** under **Data → Mappings**. It writes the loaded
+To hand the data to an application, use **Export…** under **Data → Mappings**. It downloads the loaded
 instances as `<model>-data.ttl`, a Turtle file that imports the model. The ontology file itself is not changed.
 The data file is a snapshot; export again after a refresh.
 

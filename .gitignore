@@ -241,3 +241,7 @@ data/state/*
 !data/state/.gitkeep
 data/fuseki/*
 !data/fuseki/.gitkeep
+# the dataset settings Fuseki starts with (they switch its SHACL service on) are part of the app
+!data/fuseki/configuration/
+data/fuseki/configuration/*
+!data/fuseki/configuration/ontodesk.ttl

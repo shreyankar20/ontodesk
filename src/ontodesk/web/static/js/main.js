@@ -41,7 +41,15 @@ function renderLegend() {
     if (!k[kind]) return null;
     const cb = h('input', { type: 'checkbox', id: 'k-' + kind, 'aria-label': 'Show ' + label });
     cb.checked = S.kinds[kind] !== false;
-    cb.addEventListener('change', () => { S.kinds[kind] = cb.checked; S.token++; S.selected = null; renderGraph(true); renderOverview(); clearSourceHighlight(); });
+    cb.addEventListener('change', () => {
+      S.kinds[kind] = cb.checked; S.token++;
+      // the selected term stays selected, unless its kind is the one that was just hidden
+      const sel = S.selected, keep = sel && sel.type === 'node' && S.nodes.has(sel.key) && S.kinds[S.nodes.get(sel.key).kind] !== false;
+      if (!keep) { S.selected = null; clearSourceHighlight(); }
+      renderGraph(true);
+      if (keep && nodesDS.get(sel.key)) highlightSelection(sel); else if (keep) S.selected = null;
+      renderOverview();
+    });
     return h('label', { class: 'lg-row click', for: 'k-' + kind }, cb, h('span', { class: 'sw ' + shape, style: `background:${color}` }), h('span', { class: 'nm' }, label), h('span', { class: 'ct' }, k[kind].toLocaleString()));
   };
   // members per type are only needed on click: compute then, not one full scan per type up front

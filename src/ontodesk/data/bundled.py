@@ -26,6 +26,7 @@ ARCHIVE = "fuseki-runtime.tar.gz"
 START_WAIT_S = 90
 
 _lock = threading.Lock()
+_unpack_lock = threading.Lock()
 _state = {"state": "absent", "error": "", "url": "", "home": None, "process": None}
 _ready = threading.Event()
 
@@ -37,6 +38,14 @@ def archive() -> Path | None:
         if p.is_file():
             return p
     return None
+
+
+def runtime() -> Path | None:
+    """The unpacked files that come with the desktop app (Java, Fuseki, the reasoner); None where there are none."""
+    if _state["home"] is None or archive() is None:
+        return None
+    with _unpack_lock:
+        return _unpack(Path(_state["home"]))
 
 
 def available() -> bool:
@@ -57,7 +66,9 @@ def _answers(url: str) -> bool:
 
 def _unpack(home: Path) -> Path:
     """The server's files, unpacked once per version."""
-    target = home / f"runtime-{VERSION}"
+    # named after the archive itself: a newer app brings a different archive (another Fuseki, the reasoner added)
+    # and must not go on using the files an older one unpacked
+    target = home / f"runtime-{VERSION}-{archive().stat().st_size}"
     if (target / ".complete").is_file():
         return target
     shutil.rmtree(target, ignore_errors=True)
@@ -82,17 +93,21 @@ def _run(home: Path) -> None:
                 return
         except (OSError, ValueError, KeyError):
             pass
-        runtime = _unpack(home)
+        with _unpack_lock:
+            runtime = _unpack(home)
         java = runtime / "jre" / "bin" / ("java.exe" if sys.platform == "win32" else "java")
         base = home / "base"
         (base / "db").mkdir(parents=True, exist_ok=True)
+        (base / "configuration").mkdir(exist_ok=True)   # the dataset, described once for Docker and for here
+        settings = (Path(__file__).parent / "assets" / "fuseki-dataset.ttl").read_text(encoding="utf-8")
+        (base / "configuration" / f"{DATASET}.ttl").write_text(settings.replace("@LOCATION@", (base / "db").as_posix()), encoding="utf-8")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
         log = open(home / "fuseki.log", "ab")    # noqa: SIM115  (stays open for as long as the server writes to it)
         process = subprocess.Popen(
-            [str(java), "-jar", str(runtime / "fuseki-server.jar"), "--localhost", f"--port={port}", "--tdb2", f"--loc={base / 'db'}", "--update", "/" + DATASET],
+            [str(java), "-jar", str(runtime / "fuseki-server.jar"), "--localhost", f"--port={port}"],
             cwd=str(runtime), env={**os.environ, "FUSEKI_HOME": str(runtime), "FUSEKI_BASE": str(base)}, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         _state["process"] = process

@@ -218,3 +218,137 @@ def test_all_quality_issues_download_as_one_csv(ws, client):
     assert rows[0] == ["Severity", "Check", "Term", "Address", "Message", "Related terms", "File"]
     assert len(rows) - 1 == sum(c["count"] for c in shown["checks"])
     assert any(row[2] == ":Book" and row[3] == LIB + "Book" and row[6] == "library.ttl" for row in rows[1:])
+
+
+class _FakeCursor:
+    """Stands in for a database: records what it is asked and answers from a script."""
+
+    def __init__(self, log, answers):
+        self.log, self.answers, self.description, self._rows = log, answers, [], []
+
+    def execute(self, sql, *args, **kwargs):
+        self.log.append(sql)
+        for needle, (cols, rows) in self.answers.items():
+            if needle in sql:
+                self.description, self._rows = [(c,) for c in cols], rows
+                return
+        raise RuntimeError("no such table")
+
+    def fetchall(self):
+        return self._rows
+
+    def fetchone(self):
+        return self._rows[0]
+
+
+def test_databricks_is_asked_in_its_own_words(monkeypatch):
+    from ontodesk.data import sources
+    log, seen = [], {}
+    answers = {"current_user()": (["u", "c", "s"], [("me@example.org", "main", "shop")]),
+               "SHOW TABLES IN `main`.`shop`": (["database", "tableName", "isTemporary"], [("shop", "orders", False), ("shop", "tmp", True)]),
+               "approx_count_distinct": (["n", "a"], [(500, 4)]),
+               "SELECT DISTINCT `order type`": (["order type"], [("WEB",), ("POS",)])}
+
+    class Conn:
+        def cursor(self):
+            return _FakeCursor(log, answers)
+
+        def close(self):
+            pass
+
+    class Module:
+        @staticmethod
+        def connect(**kw):
+            seen.update(kw)
+            return Conn()
+
+    monkeypatch.setattr(sources, "_need", lambda module, what: Module)
+    src = {"type": "databricks", "host": "https://adb-1.example.net/", "http_path": "/sql/1.0/warehouses/x", "password": "token", "catalog": "main", "schema": "shop"}
+    assert sources.test(src)["detail"] == "Signed in as me@example.org (main.shop). 1 table and views can be read."
+    assert seen["server_hostname"] == "adb-1.example.net" and seen["access_token"] == "token" and seen["catalog"] == "main"
+    assert sources.tables(src) == [{"name": "shop.orders", "rows": None}]                         # temporary views are left out
+    assert sources.read(src, "shop.orders", None, 5, ["order type"]) == (["order type"], [("WEB",), ("POS",)])
+    assert log[-1] == "SELECT DISTINCT `order type` FROM `shop`.`orders` LIMIT 5"
+    assert sources.profile(src, "shop.orders", None, ["order type"], 100) == {"rows": 500, "approx": True, "counts": {"order type": 4}, "sample": 100}
+    assert log[-1] == "SELECT COUNT(*), approx_count_distinct(`order type`) FROM (SELECT `order type` FROM `shop`.`orders` LIMIT 100) AS q"
+    with pytest.raises(sources.SourceError, match="Databricks could not run that: no such table"):
+        sources.read(src, "shop.gone", None, 5)
+    with pytest.raises(sources.SourceError, match="server hostname"):
+        sources.test({"type": "databricks"})
+
+
+def test_mappings_go_out_as_r2rml_and_come_back(ws, client):
+    upload(client, "library.ttl", MODEL)
+    books = add_file(client, "books.csv", BOOKS)
+    client.post("/api/data/mappings", json={"mapping": book_mapping(books)}, headers=H)
+    two = {"source": books, "class": LIB + "Author", "inputs": [{"table": "books", "key": "author_id", "columns": []}, {"query": "SELECT a FROM t", "key": "a", "columns": []}]}
+    client.post("/api/data/mappings", json={"mapping": two}, headers=H)
+    r = client.get("/api/data/mappings/r2rml")
+    text = r.text
+    assert r.status_code == 200 and "mappings.r2rml.ttl" in r.headers["content-disposition"]
+    assert 'rr:logicalTable [ rr:tableName "\\"books\\"" ]' in text and 'rr:sqlQuery "SELECT a FROM t"' in text
+    assert 'rr:subjectMap [ rr:template "https://example.org/library/Book/{\\"isbn\\"}" ; rr:class <https://example.org/library#Book> ]' in text
+    assert 'rr:objectMap [ rr:column "\\"pages\\"" ; rr:datatype <http://www.w3.org/2001/XMLSchema#integer> ]' in text
+    assert 'rr:objectMap [ rr:template "https://example.org/library/Author/{\\"author_id\\"}" ; rr:termType rr:IRI ]' in text
+
+    before = {m["id"]: m for m in client.get("/api/data/mappings").json()["mappings"]}
+    for mid in before:
+        client.delete(f"/api/data/mappings/{mid}", headers=H)
+    back = client.post("/api/data/mappings/r2rml", files={"file": ("m.ttl", text.encode(), "text/turtle")}, data={"source": books}, headers=H)
+    assert back.status_code == 201 and sorted(back.json()["created"]) == sorted(m["name"] for m in before.values()) and back.json()["notes"] == []
+    after = client.get("/api/data/mappings").json()["mappings"]
+    strip = lambda m: {k: m[k] for k in ("name", "class", "template", "inputs")}      # noqa: E731
+    assert sorted(map(strip, after), key=lambda m: m["name"]) == sorted(map(strip, before.values()), key=lambda m: m["name"])
+
+    # a file from another tool: what does not fit is said, the rest is taken
+    other = """@prefix rr: <http://www.w3.org/ns/r2rml#> . @prefix ex: <https://example.org/library#> .
+<#A> rr:logicalTable [ rr:tableName "SHOP.AUTHORS" ] ; rr:subjectMap [ rr:template "https://example.org/a/{ID}" ; rr:class ex:Author ] ;
+  rr:predicateObjectMap [ rr:predicate ex:title ; rr:objectMap [ rr:column "NAME" ; rr:language "en" ] ] ;
+  rr:predicateObjectMap [ rr:predicate ex:writtenBy ; rr:objectMap [ rr:parentTriplesMap <#B> ] ] .
+<#B> rr:logicalTable [ rr:tableName "T" ] ; rr:subjectMap [ rr:template "https://example.org/b/{X}-{Y}" ; rr:class ex:Book ] ."""
+    got = client.post("/api/data/mappings/r2rml", files={"file": ("o.ttl", other.encode(), "text/turtle")}, data={"source": books}, headers=H).json()
+    assert len(got["created"]) == 1 and any("joins another table" in n for n in got["notes"]) and any("not made from one column" in n for n in got["notes"])
+    made = [m for m in client.get("/api/data/mappings").json()["mappings"] if m["template"] == "https://example.org/a/{key}"][0]
+    assert made["inputs"] == [{"table": "SHOP.AUTHORS", "query": "", "key": "ID", "label": "", "columns": [{"column": "NAME", "property": LIB + "title", "kind": "value", "datatype": "", "lang": "en"}]}]
+    assert client.post("/api/data/mappings/r2rml", files={"file": ("x.ttl", b"@prefix : <urn:x:> . :a :b :c .", "text/turtle")}, data={"source": books}, headers=H).status_code == 422
+
+
+def test_an_opened_r2rml_file_is_recognised_and_imported(ws, client):
+    model = upload(client, "library.ttl", MODEL).json()["id"]
+    books = add_file(client, "books.csv", BOOKS)
+    client.post("/api/data/mappings", json={"mapping": book_mapping(books)}, headers=H)
+    text = client.get("/api/data/mappings/r2rml").text
+    opened = upload(client, "books-map.ttl", text).json()["id"]
+    assert client.get("/api/data/mappings/r2rml/check", params={"file": model}).json()["mappings"] == 0      # an ordinary ontology file
+    assert client.get("/api/data/mappings/r2rml/check", params={"file": opened}).json() == {"file": opened, "name": "books-map.ttl", "mappings": 1, "notes": []}
+    r = client.post("/api/data/mappings/r2rml/file", json={"file": opened, "source": books}, headers=H)
+    assert r.status_code == 201 and r.json()["created"] == ["books → Book"] and len(client.get("/api/data/mappings").json()["mappings"]) == 2
+
+
+SHAPES = ("@prefix : <https://example.org/library#> .\n@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\n"
+          ":BookShape a sh:NodeShape ; sh:targetClass :Book ; sh:property [ sh:path :pages ; sh:minCount 1 ; sh:datatype xsd:integer ; sh:message \"A book needs its number of pages.\" ] .\n")
+
+
+def test_loaded_instances_are_checked_against_the_shapes(ws, client):
+    model, shapes = upload(client, "library.ttl", MODEL).json()["id"], upload(client, "shapes.ttl", SHAPES).json()["id"]
+    assert client.get("/api/data/shacl", params={"files": f"{model},{shapes}"}).json()["instances"] == 0      # nothing loaded yet
+    books = add_file(client, "books.csv", BOOKS)
+    made = client.post("/api/data/mappings", json={"mapping": book_mapping(books)}, headers=H).json()
+    client.post(f"/api/data/mappings/{made['id']}/load", headers=H)
+    got = client.get("/api/data/shacl", params={"files": f"{model},{shapes}"}).json()
+    assert (got["shapes"], got["instances"], got["count"], got["by"]) == (1, 2, 1, "the app")                # book 222 has no pages
+    assert got["items"] == [{"iri": "https://example.org/library/Book/222", "message": ":pages: A book needs its number of pages.", "severity": "error"}]
+    assert client.get("/api/data/shacl", params={"files": model}).json()["shapes"] == 0                         # without the shapes file there is nothing to check against
+    rows = client.get("/api/quality/download", params={"files": f"{model},{shapes}"}).text.splitlines()
+    assert rows[-1] == 'error,SHACL on loaded data,222,https://example.org/library/Book/222,:pages: A book needs its number of pages.,,loaded data'
+
+
+def test_the_reasoner_says_when_it_is_not_installed_and_reads_explanations(ws, client, monkeypatch):
+    from ontodesk.core import reasoner
+    monkeypatch.setattr(reasoner, "find", lambda: None)
+    fid = upload(client, "library.ttl", MODEL).json()["id"]
+    assert client.get("/api/reason").json()["available"] is False
+    r = client.post("/api/reason", json={"files": [fid], "reasoner": "elk"})
+    assert r.status_code == 501 and "not part of this installation" in r.json()["detail"]
+    why = "## [Odd](urn:z#Odd) SubClassOf [Nothing](http://www.w3.org/2002/07/owl#Nothing) ##\n\n  - [Odd](urn:z#Odd) SubClassOf [Plant](urn:z#Plant)\n  - [Animal](urn:z#Animal) DisjointWith [Plant](urn:z#Plant)\n\n# Axiom Impact \n- [Odd](urn:z#Odd) SubClassOf [Plant](urn:z#Plant) [zoo]\n"
+    assert reasoner._explanations(why) == [{"iri": "urn:z#Odd", "because": ["Odd SubClassOf Plant", "Animal DisjointWith Plant"]}]
