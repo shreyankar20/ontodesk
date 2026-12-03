@@ -323,8 +323,9 @@ def run_quality_checks(m: Model) -> dict:
             "checks": checks, "shapes": shape_count, "note": shacl_note}
 
 
-def quality_csv(m: Model) -> str:
-    """Every issue of the quality report as CSV, one row per issue (not only the first ones the tab shows)."""
+def quality_csv(m: Model, more: list[list[str]] | None = None) -> str:
+    """Every issue of the quality report as CSV, one row per issue (not only the first ones the tab shows).
+    `more`: rows of findings from elsewhere (the loaded data), added after those of the files."""
     import csv
     import io
     names = {f["id"]: f["name"] for f in m.files}
@@ -338,4 +339,5 @@ def quality_csv(m: Model) -> str:
             key = it.get("iri") or it.get("node") or ""
             w.writerow([it.get("severity") or c["severity"], c["title"], it.get("display") or (m.display(key) if key else ""), "" if key.startswith("_:") else key,
                         it.get("message") or "", "; ".join(related), "; ".join(names.get(f, f) for f in m.defined_in.get(key, []))])
+    w.writerows(more or [])
     return out.getvalue()

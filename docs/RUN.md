@@ -5,12 +5,12 @@
 ```bash
 uv run --extra desktop ontodesk-desktop                     # start the app in its own window
 uv run python packaging/fetch_fuseki.py                     # fetch Fuseki and make its Java runtime (once)
-uv run --extra build --extra data --extra snowflake python packaging/build.py   # build the program (result in dist/)
+uv run --extra build --extra data --extra snowflake --extra databricks python packaging/build.py   # build the program (result in dist/)
 ```
 
 On Linux the window needs Qt: add `--with "pywebview[qt]"` to the first and the last command.
 
-The built program includes Apache Jena Fuseki and the drivers for PostgreSQL, Snowflake and Excel files, so it
+The built program includes Apache Jena Fuseki, the reasoner and the drivers for PostgreSQL, Oracle, Snowflake, Databricks and Excel files, so it
 does everything the Docker setup does. Fuseki starts with the app. Its data and the saved data sources are kept
 in the user's application-data folder.
 
@@ -44,7 +44,7 @@ Settings go in a `.env` file next to the compose file; `.env.example` lists them
 ```bash
 cp .env.example .env                                         # then edit: port, Fuseki password, folders
 docker compose up -d
-docker compose build --build-arg WITH_SNOWFLAKE=0            # a smaller image without the Snowflake driver
+docker compose build --build-arg WITH_SNOWFLAKE=0 --build-arg WITH_DATABRICKS=0   # a smaller image without those two drivers
 ```
 
 Everything the app keeps is in folders next to the compose file. It survives restarts, rebuilds and
@@ -58,6 +58,10 @@ Everything the app keeps is in folders next to the compose file. It survives res
 
 Data sources are added in the app under **Data → Data sources**; nothing about them is set here.
 
+`data/fuseki/configuration/ontodesk.ttl` describes the dataset Fuseki starts with and switches its SHACL service
+on. With another data folder (`ONTODESK_DATA_DIR`), copy that file to the same place there; without it the app
+validates loaded data itself.
+
 ## Without Docker
 
 ```bash
@@ -70,11 +74,14 @@ uv run ontodesk --state-dir ~/.local/state/ontodesk
 uv run ontodesk --no-local-files                             # upload only: no opening of files by their path
 ```
 
+The reasoner is a Java program (ROBOT). Docker and the desktop app include it. From source, give Java and the
+program: `ONTODESK_ROBOT_JAR=/path/to/robot.jar` (and `ONTODESK_JAVA=/path/to/java` if `java` is not on the PATH).
+
 Data sources need extra parts; add them to any `uv run` command:
 
 ```bash
-uv run --extra data ontodesk                                 # Excel files and PostgreSQL
-uv run --extra data --extra snowflake ontodesk               # and Snowflake
+uv run --extra data ontodesk                                 # Excel files, PostgreSQL and Oracle
+uv run --extra data --extra snowflake --extra databricks ontodesk   # and Snowflake and Databricks
 docker run -d --name fuseki -p 127.0.0.1:3030:3030 -e ADMIN_PASSWORD=choose-one -e FUSEKI_DATASET_1=ontodesk stain/jena-fuseki:5.1.0
 ```
 

@@ -132,6 +132,24 @@ class HttpEngine:
         n = self.select("SELECT (COUNT(*) AS ?n) WHERE { GRAPH ?g { ?s ?p ?o } }")["rows"][0][0]["value"]
         return {"ok": True, "detail": (f"Created the dataset {self.dataset}. " if made else "") + f"Connected: {int(n):,} statements in {self.dataset}."}
 
+    def shacl(self, shapes: bytes) -> bytes | None:
+        """Have the server validate everything it holds against the shapes (Turtle). The report comes back as
+        Turtle; None when the server does not offer its SHACL service for this dataset."""
+        req = urllib.request.Request(f"{self.base}/{self.dataset}/shacl?graph=union", data=shapes, method="POST",
+                                     headers={"Content-Type": "text/turtle; charset=utf-8", "Accept": "text/turtle"})
+        if self.user:
+            req.add_header("Authorization", "Basic " + base64.b64encode(f"{self.user}:{self.password}".encode()).decode())
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as res:
+                return res.read()
+        except urllib.error.HTTPError as err:
+            if err.code in (404, 405):               # the dataset was set up without the service
+                return None
+            text = err.read().decode("utf-8", "replace").strip().splitlines()
+            raise EngineError(f"The graph engine could not validate: {text[0][:300] if text else err.reason}") from err
+        except (urllib.error.URLError, OSError) as err:
+            raise EngineError(f"The graph engine at {self.base} could not be reached: {getattr(err, 'reason', err)}") from err
+
     def _graph(self, graph: str) -> str:
         return f"/{self.dataset}/data?graph=" + urllib.parse.quote(graph, safe="")
 

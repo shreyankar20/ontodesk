@@ -745,6 +745,7 @@ function start() {
   const nNs = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false' });
   const nName = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'e.g. Invoice (no spaces)', required: true });
   const nLabel = h('input', { type: 'text', autocomplete: 'off', placeholder: 'The name people read (optional)' });
+  const nDef = h('textarea', { spellcheck: 'true', rows: '2', placeholder: 'What it means, in a sentence or two (optional)' });
   const nParent = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false' });
   const nParentCap = h('span', {}, '');
   // for a property: the class it starts from, and what it points to (a class, or a kind of value)
@@ -782,6 +783,7 @@ function start() {
     h('div', { class: 'row' }, h('label', {}, 'Namespace', nNs), h('label', {}, 'Name', nName)),
     h('div', { class: 'new-iri-row' }, h('span', {}, 'Full IRI: '), nIri),
     h('label', {}, 'Label', nLabel),
+    h('label', {}, 'Definition', nDef),
     nEnds,
     h('label', {}, nParentCap, combo(nParent, () => namesOf(kindRow()[4]))),
     nFileRow, nErr,
@@ -799,7 +801,7 @@ function start() {
     const t = target();
     if (t && files.some(f => f.id === t.id)) nFile.value = t.id;
     nFileRow.hidden = files.length < 2;
-    nNs.value = usualNamespace(); nName.value = ''; nLabel.value = ''; nParent.value = '';
+    nNs.value = usualNamespace(); nName.value = ''; nLabel.value = ''; nDef.value = ''; nParent.value = '';
     nDomain.value = ''; nRange.value = ''; nRangeType.value = '';
     if (R.current && R.current.kind === 'class') nParent.value = R.current.display;
     nKind.value = opts.kind || 'class';
@@ -835,6 +837,7 @@ function start() {
       if (k[0] === 'dataprop' && nRangeType.value) statements.push({ p: P.range, o: { iri: nRangeType.value } });
     }
     if (nLabel.value.trim()) statements.push({ p: RDFS_LABEL, o: { lit: { v: nLabel.value.trim(), lang: 'en', dt: '' } } });
+    if (nDef.value.trim()) statements.push({ p: 'http://www.w3.org/2004/02/skos/core#definition', o: { lit: { v: nDef.value.trim(), lang: 'en', dt: '' } } });
     const file = openFiles().find(f => f.id === nFile.value);
     newDlg.close();
     const then = newThen; newThen = null;

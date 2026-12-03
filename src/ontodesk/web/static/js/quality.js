@@ -1,8 +1,10 @@
-// The Quality tab.
+// The Quality tab: three parts with one look. Checks (findings about the files), Shapes (SHACL, on the files
+// and on loaded data) and Reasoner. Each part has its own sub-tab with a count, or a tick when it is clean.
 'use strict';
 
 /* ---------- quality checks ---------- */
 const SEV_ORDER = { error: 0, warning: 1, info: 2 };
+const Q_TABS = [['checks', 'Checks'], ['shapes', 'Shapes'], ['reason', 'Reasoner']];
 async function loadQuality() {
   if (!S) return;
   const view = S;
@@ -17,6 +19,19 @@ async function loadQuality() {
     if (S === view) $('#qList').replaceChildren(h('div', { class: 'sq-err' }, err.message));
   } finally { if (S === view) S.qualityLoading = false; }
 }
+// one finding: a dot for how serious it is, the term(s) it is about, and what is wrong
+function qRow(sev, terms, message) {
+  return h('div', { class: 'q-item' }, h('span', { class: 'q-dot ' + sev, title: sev }), h('div', { class: 'q-what' }, h('div', { class: 'chips' }, terms), h('div', { class: 'msg' }, message)));
+}
+function qItemTerms(it) {
+  // nodesLabel: the item is about it.node, and it.nodes are related terms (e.g. "used by");
+  // otherwise it.nodes are the group the item is about (duplicate labels, cycles)
+  return [it.nodes && it.nodes.length && !it.nodesLabel ? capChips(it.nodes, 6, { keepTab: true })
+    : (it.node ? nodeChip(it.node, { keepTab: true }) : h('code', { title: it.iri }, it.display)),
+  it.nodesLabel && it.nodes && it.nodes.length ? [h('span', { class: 'hint' }, it.nodesLabel), capChips(it.nodes, 6, { keepTab: true })] : null,
+  it.example ? h('span', { class: 'hint' }, 'e.g. used by') : null,
+  it.example ? nodeChip(it.example, { keepTab: true }) : null];
+}
 function renderQuality() {
   const qd = S.quality, sm = qd.summary, badge = $('#qBadge');
   const serious = sm.error + sm.warning;
@@ -24,40 +39,63 @@ function renderQuality() {
   badge.textContent = serious ? serious.toLocaleString() : '✓';
   badge.className = 'qbadge' + (sm.error ? ' err' : serious ? '' : ' ok');
   badge.title = `${sm.error} errors, ${sm.warning} warnings, ${sm.info} info`;
-  $('#qSummary').replaceChildren(
-    h('span', { class: 'sev error' }, sm.error.toLocaleString(), ' error', sm.error === 1 ? '' : 's'),
-    h('span', { class: 'sev warning' }, sm.warning.toLocaleString(), ' warning', sm.warning === 1 ? '' : 's'),
-    h('span', { class: 'sev info' }, sm.info.toLocaleString(), ' info'));
   const dl = $('#qDownload');                      // every issue, also those past the first ones shown here
   dl.hidden = !(sm.error + sm.warning + sm.info);
   dl.href = '/api/quality/download?files=' + S.fileIds.join(',');
   dl.setAttribute('download', '');
-  const failing = qd.checks.filter(c => c.count).sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count);
-  const passed = qd.checks.filter(c => !c.count);
-  const blocks = failing.map((c, i) => {
-    const det = h('details', { class: 'q-check ' + c.severity },
-      h('summary', {}, h('span', { class: 'sev ' + c.severity }, c.severity), h('span', {}, c.title), h('span', { class: 'ct' }, c.count.toLocaleString())),
-      h('p', { class: 'q-desc' }, c.description),
-      c.items.map(it => h('div', { class: 'q-item' },
-        h('div', { class: 'chips' },
-          // nodesLabel: the item is about it.node, and it.nodes are related terms (e.g. "used by");
-          // otherwise it.nodes are the group the item is about (duplicate labels, cycles)
-          it.nodes && it.nodes.length && !it.nodesLabel ? capChips(it.nodes, 6, { keepTab: true })
-            : (it.node ? nodeChip(it.node, { keepTab: true }) : h('code', { title: it.iri }, it.display)),
-          it.nodesLabel && it.nodes && it.nodes.length ? [h('span', { class: 'hint' }, it.nodesLabel), capChips(it.nodes, 6, { keepTab: true })] : null,
-          it.example ? h('span', { class: 'hint' }, 'e.g. used by') : null,
-          it.example ? nodeChip(it.example, { keepTab: true }) : null,
-          it.severity && it.severity !== c.severity ? h('span', { class: 'sev ' + it.severity }, it.severity) : null),
-        h('div', { class: 'msg' }, it.message))),
-      c.count > c.items.length ? h('p', { class: 'q-desc', style: 'padding-top:8px' }, `Showing the first ${c.items.length} of ${c.count.toLocaleString()}.`) : null);
-    if (c.severity !== 'info' && i < 2) det.open = true;
-    return det;
-  });
-  $('#qList').replaceChildren(...[
-    qd.note ? h('div', { class: 'sq-err' }, qd.note) : null,
-    ...(blocks.length ? blocks : [h('p', { class: 'hint' }, 'No problems found.')]),
-    passed.length ? h('div', { class: 'q-passed' }, `Passed (${passed.length}):`, h('ul', {}, passed.map(c => h('li', {}, c.title)))) : null,
-    h('p', { class: 'hint', style: 'margin-top:12px' }, qd.shapes
-      ? `SHACL: validated against ${qd.shapes} shape${qd.shapes === 1 ? '' : 's'} found in the open files.`
-      : 'SHACL: no shapes in the open files. Open a shapes .ttl and view it together with your data to validate against it.')].filter(Boolean));
+
+  // the three parts, their sub-tabs and the count each shows
+  const panes = Object.fromEntries(Q_TABS.map(([k]) => [k, h('div', { class: 'q-pane', role: 'tabpanel' })]));
+  const marks = Object.fromEntries(Q_TABS.map(([k]) => [k, h('span', { class: 'q-mark' })]));
+  const tabs = Object.fromEntries(Q_TABS.map(([k, label]) => [k, h('button', { type: 'button', role: 'tab', onclick: () => show(k) }, label, marks[k])]));
+  const show = k => { S.qTab = k; for (const [t] of Q_TABS) { panes[t].hidden = t !== k; tabs[t].classList.toggle('on', t === k); tabs[t].setAttribute('aria-selected', String(t === k)); } };
+  // a count in the colour of the worst finding; a tick when there is none; nothing when the part has not been looked at
+  const mark = (k, n, sev) => { marks[k].textContent = n == null ? '' : n ? Number(n).toLocaleString() : '✓'; marks[k].className = 'q-mark ' + (n == null ? '' : n ? (sev || 'warning') : 'ok'); };
+
+  // --- Checks: what the app finds wrong in the files (SHACL has its own part) ---
+  const checks = qd.checks.filter(c => c.id !== 'shacl');
+  const failing = checks.filter(c => c.count).sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count);
+  const passed = checks.filter(c => !c.count);
+  const tally = { error: 0, warning: 0, info: 0 };
+  failing.forEach(c => { tally[c.severity] += c.count; });
+  panes.checks.append(
+    h('p', { class: 'q-line' }, ['error', 'warning', 'info'].map(k => h('span', { class: 'q-tally' }, h('span', { class: 'q-dot ' + k }), `${tally[k].toLocaleString()} ${k}${k !== 'info' && tally[k] !== 1 ? 's' : ''}`))),
+    ...(failing.length ? failing.map(c => {
+      const det = h('details', { class: 'q-check' },
+        h('summary', {}, h('span', { class: 'q-dot ' + c.severity, title: c.severity }), h('span', { class: 'q-title' }, c.title), h('span', { class: 'ct' }, c.count.toLocaleString())),
+        h('p', { class: 'q-desc' }, c.description),
+        c.items.map(it => qRow(it.severity || c.severity, qItemTerms(it), it.message)),
+        c.count > c.items.length ? h('p', { class: 'q-desc q-more' }, `Showing the first ${c.items.length} of ${c.count.toLocaleString()}. Download has them all.`) : null);
+      return det;
+    }) : [h('p', { class: 'q-empty' }, 'No problems found.')]),
+    passed.length ? h('details', { class: 'q-check q-passed' }, h('summary', {}, h('span', { class: 'q-dot ok' }), h('span', { class: 'q-title' }, `${passed.length} check${passed.length === 1 ? '' : 's'} passed`)),
+      h('ul', {}, passed.map(c => h('li', {}, c.title)))) : '');
+  mark('checks', tally.error + tally.warning, tally.error ? 'error' : 'warning');
+
+  // --- Shapes: SHACL on the files; add-ons add the loaded data below ---
+  const shacl = qd.checks.find(c => c.id === 'shacl');
+  const counts = { files: shacl ? shacl.count : 0, filesSev: shacl && shacl.items.some(i => (i.severity || shacl.severity) === 'error') ? 'error' : 'warning', loaded: 0, loadedSev: 'warning' };
+  const markShapes = () => mark('shapes', qd.shapes ? counts.files + counts.loaded : null, counts.files && counts.filesSev === 'error' || counts.loaded && counts.loadedSev === 'error' ? 'error' : 'warning');
+  const loaded = h('div', { class: 'q-group', hidden: true });
+  if (!qd.shapes) panes.shapes.append(h('p', { class: 'q-empty' }, 'No shapes in the open files. Open a shapes .ttl together with your files to validate against it.'));
+  else {
+    panes.shapes.append(h('p', { class: 'q-line' }, `${qd.shapes} shape${qd.shapes === 1 ? '' : 's'} in the open files.`),
+      h('div', { class: 'q-group' }, h('div', { class: 'q-gh' }, h('span', {}, 'In the files'), h('span', { class: 'ct' }, shacl && shacl.count ? shacl.count.toLocaleString() : '✓')),
+        qd.note ? h('div', { class: 'sq-err' }, qd.note) : null,
+        shacl && shacl.count ? [shacl.items.map(it => qRow(it.severity || shacl.severity, qItemTerms(it), it.message)),
+          shacl.count > shacl.items.length ? h('p', { class: 'q-desc q-more' }, `Showing the first ${shacl.items.length} of ${shacl.count.toLocaleString()}. Download has them all.`) : null]
+          : (qd.note ? null : h('p', { class: 'q-empty' }, 'No term in the files breaks a shape.'))),
+      loaded);
+  }
+  markShapes();
+
+  // --- Reasoner: filled by its add-on; without it, said plainly ---
+  panes.reason.append(h('p', { class: 'q-empty' }, 'The reasoner is not part of this installation.'));
+
+  $('#qSummary').replaceChildren(...Q_TABS.map(([k]) => tabs[k]));
+  $('#qList').replaceChildren(...Q_TABS.map(([k]) => panes[k]));
+  show(Q_TABS.some(([k]) => k === S.qTab) ? S.qTab : 'checks');
+  // add-ons fill their part: `loaded` is the place for findings on loaded data, setLoaded gives their count to the sub-tab
+  const ui = { panes, mark, loaded, row: qRow, setLoaded: (n, sev) => { counts.loaded = n; counts.loadedSev = sev || 'warning'; markShapes(); } };
+  OntoDesk.hooks.quality.forEach(fn => fn(qd, ui));
 }

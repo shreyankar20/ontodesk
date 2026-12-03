@@ -11,7 +11,7 @@ const q = c => { const i = c.indexOf(':'); return NS[c.slice(0, i)] + c.slice(i 
 const RDF_TYPE = q('rdf:type'), SUBCLASS = q('rdfs:subClassOf'), EQCLASS = q('owl:equivalentClass');
 const RDF_FIRST = q('rdf:first');
 // Bridge for add-on scripts (static/editor.js): shared helpers plus hook lists the page calls.
-const OntoDesk = window.OntoDesk = { hooks: { literal: [], details: [], relation: [], view: [], close: [] }, current: null };
+const OntoDesk = window.OntoDesk = { hooks: { literal: [], details: [], relation: [], view: [], close: [], quality: [] }, current: null };
 // one shared collator: localeCompare(…, options) builds a new collator per call, which made sorting
 // 50k names take seconds
 const COLL = new Intl.Collator(undefined, { numeric: true });
@@ -49,7 +49,7 @@ const ANNOT_NAMES = {
 const ANNOT_RES = new Set([q('rdfs:seeAlso'), DEFINED_BY, q('owl:imports'), q('dct:source'), q('dct:license')]);
 
 // one colour and one shape per kind of node, so a class, an individual and a property can be told apart at a glance
-const C = { class:'#E8B04A', individual:'#5B8FF9', prop:'#8793A6', ont:'#F0787F', blank:'#8E96A3', literal:'#7C8594', untyped:'#8A93A0' };
+const C = { class:'#E8B04A', individual:'#5B8FF9', prop:'#8793A6', ont:'#F0787F', blank:'#8E96A3', literal:'#7C8594', untyped:'#8A93A0', inferred:'#B07CFF' };
 // Optional: individuals coloured by the class they belong to (the legend has the switch). Remembered in this browser.
 let COLOR_BY_TYPE = false;
 try { COLOR_BY_TYPE = localStorage.getItem('ontodesk.colorByType') === '1'; } catch (_) { /* no storage */ }

@@ -426,3 +426,6 @@ dialog.ontodesk .row.three{grid-template-columns:1.2fr 1fr 1fr}
 .data-dlg .body.editing > h2, .data-dlg .body.editing > h2 + .chg-note, .data-dlg .body.editing > .foot{display:none}
 .data-dlg .body.editing{gap:9px; padding-bottom:0}
 .dt-foot{position:sticky; bottom:0; z-index:3; background:var(--surface); padding:10px 0 14px; border-top:1px solid var(--line); margin-top:4px}
+.dt-notes{font-size:12.5px}
+.dt-notes ul{margin:4px 0 0 18px; padding:0}
+.dt-bar a.btn{text-decoration:none}

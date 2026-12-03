@@ -24,6 +24,8 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 |---|---|
 | Quality report | Missing labels and definitions, duplicate labels, undeclared classes and properties, untyped resources, domain and range violations, hierarchy loops, redundant superclass links, orphan classes, deprecated terms still in use |
 | Quality download | All findings of the open files as one CSV file: severity, check, term, address, message, related terms, file |
+| Reasoner | ELK or HermiT on the open files: consistency, classes that can never have a member with the statements that cause it, inferred subclass, equivalence and membership; inferred links can be drawn in the graph; nothing is written to the files |
+| SHACL on loaded data | The instances in the graph engine are validated against the shapes of the open files, by Fuseki's SHACL service or, where an engine has none, by the app |
 | SHACL | Shapes found in the open files are validated and reported with the quality checks |
 | SPARQL | Read-only queries with example queries, a 30-second limit, up to 10,000 rows, and copy as CSV |
 
@@ -74,13 +76,14 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Feature | What it does |
 |---|---|
 | Graph engine | Instance data, such as master data, is kept in a graph engine and not in the `.ttl` files: Apache Jena Fuseki, or a store built into the app |
-| Data sources | Read-only connections to CSV and Excel files, PostgreSQL and Snowflake; browse tables and preview rows |
+| Data sources | Read-only connections to CSV and Excel files, PostgreSQL, Oracle, Snowflake and Databricks; browse tables and preview rows |
 | Mappings | Say which table fills which class: the key column, the name column, and for each column the property it becomes, as a value or as a link to another class. Columns whose names match a property are filled in |
 | Preview | The first rows as they would be loaded, with counts of rows without a key and repeated keys |
-| Data file | Write the loaded instances as a Turtle file of their own, `<model>-data.ttl`, which imports the model; next to the actual model file or as a download |
+| Data file | Download the loaded instances as a Turtle file of their own, `<model>-data.ttl`, which imports the model |
 | Several tables for one class | A mapping can read several tables, each with its own key column and columns; the same key is one instance |
 | Choosing columns | Tick the columns to load; search a long column list; only the different values of the ticked columns are read |
 | Different values per column | A count per column on request, marked as a short list, a row identifier or neither |
+| R2RML | Export all mappings as R2RML; import mappings from an R2RML file, with a report of what could not be taken over |
 | Remove loaded data | Empty what a mapping loaded and keep the mapping for later; deleting a mapping removes its data too |
 | Load and refresh | Each mapping fills its own graph in the engine; a refresh replaces it in one step. Every load records when it ran and how many rows it read |
 | Data on a class | A class lists the instances pulled for it; they are drawn around it in the graph and can be opened. Mappings are managed in one place, under Data |

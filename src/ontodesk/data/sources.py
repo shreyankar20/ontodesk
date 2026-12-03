@@ -1,4 +1,5 @@
-"""Data sources the instance data is read from: a CSV or Excel file, PostgreSQL, Snowflake. Always read-only.
+"""Data sources the instance data is read from: a CSV or Excel file, PostgreSQL, Snowflake, Oracle, Databricks.
+Always read-only.
 
 Every source answers the same three questions: is it reachable, which tables does it have, and what are the rows
 of one table (or of a query). The database drivers are optional parts of the app and are only loaded when used."""
@@ -12,7 +13,7 @@ import re
 from ontodesk.core import store
 from ontodesk.core.store import ApiError
 
-TYPES = ("file", "postgres", "snowflake")
+TYPES = ("file", "postgres", "snowflake", "oracle", "databricks")
 PREVIEW_ROWS = 50
 
 
@@ -282,6 +283,166 @@ def _sf_read(src: dict, table: str | None, query: str | None, limit: int | None,
         conn.close()
 
 
+# ---------------------------------------------------------------- Oracle and Databricks
+# Both speak the Python database interface, so reading and counting are written once. What differs is how to
+# connect, how a name is quoted, how the first rows are asked for, and where the list of tables comes from.
+
+def _first_line(err: Exception) -> str:
+    return (str(err).strip().splitlines() or [type(err).__name__])[0]
+
+
+class _Oracle:
+    name = "Oracle"
+
+    def connect(self, src: dict):
+        oracledb = _need("oracledb", "Connecting to Oracle")
+        oracledb.defaults.fetch_lobs = False         # long texts arrive as text, not as handles
+        try:
+            conn = oracledb.connect(user=src.get("user") or None, password=src.get("password") or None, host=src.get("host") or "localhost",
+                                    port=int(src.get("port") or 1521), service_name=src.get("service") or None, tcp_connect_timeout=15)
+            conn.call_timeout = 120_000
+            conn.cursor().execute("SET TRANSACTION READ ONLY")
+            return conn
+        except Exception as err:
+            raise SourceError(f"Could not connect to Oracle: {_first_line(err)}", 502) from err
+
+    def col(self, name: str) -> str:
+        return '"' + name.replace('"', '""') + '"'
+
+    def table(self, name: str) -> str:
+        return ".".join(self.col(part) for part in name.split(".", 1))
+
+    def sub(self, query: str) -> str:
+        return f"({query}) q"                        # Oracle takes no AS before the name of a subquery
+
+    def first(self, sql: str, n: int) -> str:
+        return f"{sql} FETCH FIRST {int(n)} ROWS ONLY"
+
+    def distinct(self, col: str) -> str:
+        return f"COUNT(DISTINCT {col})"
+
+    approx = False
+
+    def tables(self, cur, src: dict) -> list[dict]:
+        owner = (src.get("schema") or "").strip()
+        if owner:
+            cur.execute("SELECT owner, table_name, num_rows FROM all_tables WHERE owner = :o UNION ALL SELECT owner, view_name, NULL FROM all_views WHERE owner = :o ORDER BY 1, 2",
+                        o=owner if owner.startswith('"') else owner.upper())
+        else:                                        # every schema that is not Oracle's own
+            cur.execute("SELECT t.owner, t.table_name, t.num_rows FROM all_tables t JOIN all_users u ON u.username = t.owner WHERE u.oracle_maintained = 'N' "
+                        "UNION ALL SELECT v.owner, v.view_name, NULL FROM all_views v JOIN all_users u ON u.username = v.owner WHERE u.oracle_maintained = 'N' ORDER BY 1, 2")
+        return [{"name": f"{o}.{t}", "rows": n} for o, t, n in cur.fetchall()]
+
+    def who(self, cur, src: dict) -> str:
+        cur.execute("SELECT SYS_CONTEXT('USERENV', 'SESSION_USER'), SYS_CONTEXT('USERENV', 'SERVICE_NAME') FROM dual")
+        user, service = cur.fetchone()
+        return f"Signed in as {user} on {service}."
+
+
+class _Databricks:
+    name = "Databricks"
+
+    def connect(self, src: dict):
+        sql = _need("databricks.sql", "Connecting to Databricks")
+        host = (src.get("host") or "").strip().removeprefix("https://").strip("/")
+        if not host or not src.get("http_path"):
+            raise SourceError("Give the server hostname and the HTTP path of the SQL warehouse (both are on its Connection details tab).")
+        try:
+            return sql.connect(server_hostname=host, http_path=src["http_path"].strip(), access_token=src.get("password") or None,
+                               catalog=src.get("catalog") or None, schema=src.get("schema") or None, _socket_timeout=120)
+        except Exception as err:
+            raise SourceError(f"Could not connect to Databricks: {_first_line(err)}", 502) from err
+
+    def col(self, name: str) -> str:
+        return "`" + name.replace("`", "``") + "`"
+
+    def table(self, name: str) -> str:
+        return ".".join(self.col(part) for part in name.split(".", 1))
+
+    def sub(self, query: str) -> str:
+        return f"({query}) AS q"
+
+    def first(self, sql: str, n: int) -> str:
+        return f"{sql} LIMIT {int(n)}"
+
+    def distinct(self, col: str) -> str:
+        return f"approx_count_distinct({col})"
+
+    approx = True
+
+    def tables(self, cur, src: dict) -> list[dict]:
+        catalog, schema = (src.get("catalog") or "").strip(), (src.get("schema") or "").strip()
+        if schema:
+            cur.execute("SHOW TABLES IN " + ".".join(self.col(x) for x in (catalog, schema) if x))
+            at = {d[0].lower(): i for i, d in enumerate(cur.description)}
+            return sorted(({"name": f"{schema}.{r[at['tablename']]}", "rows": None} for r in cur.fetchall() if not r[at["istemporary"]]), key=lambda t: t["name"])
+        if not catalog:
+            raise SourceError("Give a catalog, or a catalog and a schema, so the tables can be listed.")
+        cur.execute(f"SELECT table_schema, table_name FROM {self.col(catalog)}.information_schema.tables WHERE table_schema <> 'information_schema' ORDER BY 1, 2")
+        return [{"name": f"{s_}.{t}", "rows": None} for s_, t in cur.fetchall()]
+
+    def who(self, cur, src: dict) -> str:
+        cur.execute("SELECT current_user(), current_catalog(), current_schema()")
+        user, catalog, schema = cur.fetchone()
+        return f"Signed in as {user} ({catalog}.{schema})."
+
+
+_DIALECTS = {"oracle": _Oracle(), "databricks": _Databricks()}
+
+
+def _d_from(d, table: str | None, query: str | None) -> str:
+    return d.sub(_one_statement(query)) if query else d.table(table)
+
+
+def _d_run(d, src: dict, work):
+    """Connect, do `work(cursor)`, and say in plain words what went wrong if it does."""
+    conn = d.connect(src)
+    try:
+        return work(conn.cursor())
+    except SourceError:
+        raise
+    except Exception as err:
+        raise SourceError(f"{d.name} could not run that: {_first_line(err)}") from err
+    finally:
+        try:
+            conn.close()
+        except Exception:                            # noqa: S110  (closing a connection that already broke)
+            pass
+
+
+def _d_read(d, src: dict, table: str | None, query: str | None, limit: int | None, columns: list[str] | None):
+    def work(cur):
+        what = "DISTINCT " + ", ".join(d.col(c) for c in columns) if columns else "*"
+        sql = f"SELECT {what} FROM {_d_from(d, table, query)}"
+        cur.execute(d.first(sql, limit) if limit else sql)
+        return [c[0] for c in cur.description], [tuple(r) for r in cur.fetchall()]
+    return _d_run(d, src, work)
+
+
+def _d_profile(d, src: dict, table: str | None, query: str | None, columns: list[str], sample: int | None) -> dict:
+    def work(cur):
+        source = _d_from(d, table, query)
+        if sample:
+            source = d.sub(d.first(f"SELECT {', '.join(d.col(c) for c in columns)} FROM {source}", sample))
+        cur.execute("SELECT COUNT(*), " + ", ".join(d.distinct(d.col(c)) for c in columns) + f" FROM {source}")
+        row = tuple(cur.fetchone())
+        return {"rows": row[0], "approx": d.approx, "counts": dict(zip(columns, row[1:]))}
+    return _d_run(d, src, work)
+
+
+def _d_test(d, src: dict) -> dict:
+    def work(cur):
+        said = d.who(cur, src)
+        try:
+            found = d.tables(cur, src)
+        except SourceError:
+            raise
+        except Exception as err:
+            raise SourceError(f"{said} But the tables could not be listed: {_first_line(err)}") from err
+        return {"ok": True, "detail": f"{said} {len(found)} table{'' if len(found) == 1 else 's'} and views can be read."}
+    return _d_run(d, src, work)
+
+
 # ---------------------------------------------------------------- the same three questions for every source
 
 _READ_ONLY_RE = re.compile(r"^\s*(?:--[^\n]*\n\s*)*(SELECT|WITH)\b", re.I)
@@ -303,6 +464,8 @@ def tables(src: dict) -> list[dict]:
         return _pg_tables(src)
     if kind == "snowflake":
         return _sf_tables(src)
+    if kind in _DIALECTS:
+        return _d_run(_DIALECTS[kind], src, lambda cur: _DIALECTS[kind].tables(cur, src))
     raise SourceError("Unknown kind of data source.")
 
 
@@ -333,6 +496,8 @@ def read(src: dict, table: str | None = None, query: str | None = None, limit: i
         return _pg_read(src, table, query, limit, columns)
     if kind == "snowflake":
         return _sf_read(src, table, query, limit, columns)
+    if kind in _DIALECTS:
+        return _d_read(_DIALECTS[kind], src, table, query, limit, columns)
     raise SourceError("Unknown kind of data source.")
 
 
@@ -360,11 +525,15 @@ def _profile(src: dict, table: str | None, query: str | None, columns: list[str]
         return _pg_profile(src, table, query, columns, sample)
     if kind == "snowflake":
         return _sf_profile(src, table, query, columns, sample)
+    if kind in _DIALECTS:
+        return _d_profile(_DIALECTS[kind], src, table, query, columns, sample)
     raise SourceError("Unknown kind of data source.")
 
 
 def test(src: dict) -> dict:
     if src.get("type") == "snowflake":
         return _sf_test(src)
+    if src.get("type") in _DIALECTS:
+        return _d_test(_DIALECTS[src["type"]], src)
     found = tables(src)
     return {"ok": True, "detail": f"Connected: {len(found)} table{'' if len(found) == 1 else 's'} can be read."}

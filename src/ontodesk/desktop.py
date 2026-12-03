@@ -83,7 +83,7 @@ def self_check(report: str) -> int:
     from ontodesk.data.engine import HttpEngine
 
     found: dict = {}
-    for name, module in (("postgres", "psycopg"), ("snowflake", "snowflake.connector"), ("excel", "openpyxl"), ("snowflake keys", "cryptography.hazmat.primitives.serialization")):
+    for name, module in (("postgres", "psycopg"), ("snowflake", "snowflake.connector"), ("excel", "openpyxl"), ("oracle", "oracledb"), ("databricks", "databricks.sql"), ("snowflake keys", "cryptography.hazmat.primitives.serialization")):
         try:
             __import__(module, fromlist=["x"])
             found[name] = "ok"
@@ -102,8 +102,28 @@ def self_check(report: str) -> int:
                 engine.put_graph("urn:ontodesk:check", b"<urn:a> <urn:b> <urn:c> .\n")
                 n = engine.select("SELECT (COUNT(*) AS ?n) WHERE { GRAPH <urn:ontodesk:check> { ?s ?p ?o } }")["rows"][0][0]["value"]
                 found["fuseki"] = "ok" if n == "1" else f"FAILED: read back {n} statements instead of 1"
+                shape = b"@prefix sh: <http://www.w3.org/ns/shacl#> . <urn:s> a sh:NodeShape ; sh:targetClass <urn:none> ."
+                found["fuseki shacl"] = "ok" if engine.shacl(shape) else "FAILED: the SHACL service is not there"
             except Exception as err:
                 found["fuseki"] = f"FAILED: {err}"
+            try:                                     # the reasoner, on an ontology with one thing to infer
+                from rdflib import Graph
+
+                from ontodesk.core import reasoner
+
+                class Tiny:
+                    graph = Graph().parse(format="turtle", data="@prefix : <urn:t:> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . "
+                                          ":A a owl:Class . :p a owl:ObjectProperty . :C a owl:Class ; owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( :A [ a owl:Restriction ; owl:onProperty :p ; owl:someValuesFrom :A ] ) ] . "
+                                          ":D a owl:Class ; rdfs:subClassOf :A , [ a owl:Restriction ; owl:onProperty :p ; owl:someValuesFrom :A ] .")
+
+                    @staticmethod
+                    def display(iri):
+                        return iri
+
+                got = reasoner.run(Tiny, "hermit")
+                found["reasoner"] = "ok" if ["urn:t:D", "urn:t:C"] in got["subclasses"] else f"FAILED: inferred {got['subclasses']}"
+            except Exception as err:
+                found["reasoner"] = f"FAILED: {getattr(err, 'detail', err)}"
             finally:
                 bundled.stop()
     Path(report).write_text(json.dumps(found, indent=1), encoding="utf-8")
