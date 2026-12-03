@@ -235,3 +235,9 @@ export/*
 # desktop builds
 /build/
 /dist/
+
+# OntoDesk: saved data sources (with passwords and keys) and loaded instance data stay on this computer.
+data/state/*
+!data/state/.gitkeep
+data/fuseki/*
+!data/fuseki/.gitkeep

@@ -149,6 +149,36 @@ function orderGroups(groups, words) {
     return b[1].length - a[1].length;
   });
 }
+// For a class: each property that starts from it (with what it points to), then each that points to it (with
+// where it starts). One row per property: [this] → property → target, or source → property → [this].
+function classRelationships(d) {
+  const ends = (prop, pred) => S.edges.filter(e => e.from === prop && e.pred === pred).map(e => e.to);
+  const here = () => h('span', { class: 'ship-here', title: d.display }, 'this class');
+  const from = [...new Set(d.in.filter(x => x.p === DOMAIN).map(x => x.s))];
+  const to = [...new Set(d.in.filter(x => x.p === RANGE).map(x => x.s))].filter(p => !from.includes(p));
+  const byName = (a, b) => info(a).local.localeCompare(info(b).local);
+  // a property holding a value points to a kind of value, which is not a term in the graph
+  const holdsValue = p => ((S.nodes.get(p) || {}).types || []).some(t => t.endsWith('#DatatypeProperty'));
+  const chips = (keys, p) => (keys.length ? keys.map(k => nodeChip(k)) : [h('span', { class: 'hint' }, p && holdsValue(p) ? 'a value' : 'not stated')]);
+  // The property on a line of its own; under it one line for where it starts and one for what it points to.
+  // Nothing depends on where the text wraps, so it reads the same in a narrow panel and with several classes.
+  const row = (p, start, end) => h('div', { class: 'ship' },
+    h('div', { class: 'ship-p' }, nodeChip(p)),
+    h('div', { class: 'ship-ends' },
+      h('span', { class: 'ship-k' }, 'from'), h('span', { class: 'ship-v' }, start),
+      h('span', { class: 'ship-k' }, 'to'), h('span', { class: 'ship-v' }, end)));
+  return [
+    ...from.sort(byName).map(p => row(p, here(), chips(ends(p, RANGE), p))),
+    ...to.sort(byName).map(p => row(p, chips(ends(p, DOMAIN)), here()))];
+}
+// a long list of rows: the first few, then a link that shows the rest
+function capRows(rows, shown) {
+  if (rows.length <= shown) return rows;
+  const rest = h('div', { class: 'ship-rest', hidden: true }, rows.slice(shown));
+  const more = h('button', { class: 'more', type: 'button' }, `show all ${rows.length}`);
+  more.addEventListener('click', () => { rest.hidden = false; more.remove(); });
+  return [...rows.slice(0, shown), rest, more];
+}
 function relHead(p, count, words) {
   const pi = info(p), known = pi.kind !== 'meta';
   const tech = h('span', { class: 'p' + (known ? ' link' : ''), title: [pi.display, pi.label, pi.definition].filter(Boolean).join('\n'),
@@ -220,7 +250,13 @@ function renderDetails(d) {
                  : [`${n === xs.length ? 'Also' : n + ' also'} written from the other side as `, h('code', {}, displayName(ap)), ' (owl:inverseOf), shown once here'])));
   });
   const classFacts = d.kind === 'class' && d.out.some(x => !REL_WORDS[x.p] && isFactPredicate(x.p));
-  if (!blank || relRows.length) el.append(sectionBox('Relations', d.out.length || null,
+  // A class's relationships with other classes are written on the properties (their domain and range), not on
+  // the class. They are shown here all the same, because this is where one looks for them.
+  const ships = d.kind === 'class' ? classRelationships(d) : [];
+  if (ships.length) relRows.push(h('div', { class: 'rel' },
+    h('div', { class: 'rel-p' }, h('span', { class: 'w' }, 'Relationships with other classes'), h('span', { class: 'n' }, ships.length)),
+    capRows(ships, LIST_SHOWN)));
+  if (!blank || relRows.length) el.append(sectionBox('Relations', (d.out.length + ships.length) || null,
     relRows.length ? [classFacts ? classLevelNote(d) : null, relRows] : [h('p', { class: 'hint' }, 'No relations to other terms yet.')],
     { key: 'relations', empty: !relRows.length }));
 
@@ -236,7 +272,8 @@ function renderDetails(d) {
   if (d.memberOf && d.memberOf.length) usedRows.push(h('div', { class: 'rel' },
     h('div', { class: 'rel-p' }, h('span', { class: 'w' }, 'Listed in'), h('span', { class: 'n' }, d.memberOf.length)), capChips(d.memberOf, LIST_SHOWN)));
   // list membership is shown as "Listed in"; an incoming statement that only mirrors an outgoing one is shown once, above
-  const incoming = d.in.filter(x => x.p !== RDF_FIRST && !x.mirror);
+  // (for a class, the properties that start from it or point to it are in Relations, above)
+  const incoming = d.in.filter(x => x.p !== RDF_FIRST && !x.mirror && !(ships.length && (x.p === DOMAIN || x.p === RANGE)));
   for (const [p, xs] of orderGroups(groupBy(incoming, 'p'), USED_WORDS)) {
     const keys = xs.map(x => x.s);
     const head = USED_WORDS[p]

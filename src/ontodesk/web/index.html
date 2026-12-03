@@ -32,6 +32,7 @@
         </div>
       </div>
     </div>
+    <button id="dataBtn" class="btn" type="button" title="Instance data kept outside the files: the graph engine, data sources, and mappings from a table to a class">Data</button>
     <div class="search">
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2"/></svg>
       <input id="search" type="search" placeholder="Search nodes  ( / )" autocomplete="off" disabled>
@@ -110,6 +111,7 @@
         <div class="details pane" id="sparqlPane" role="tabpanel" aria-label="SPARQL" hidden>
           <div class="sq-head">
             <select id="sqExamples" aria-label="Example queries"></select>
+            <select id="sqTarget" aria-label="What the query runs on" title="Open files: the files you have open. Data store: the model together with the instance data in the graph engine."><option value="files">Open files</option><option value="data">Data store</option></select>
             <label class="sq-lim">Max rows <input type="number" id="sqLimit" min="1" max="10000" value="1000"></label>
             <button class="btn primary" type="button" id="sqRun">Run</button>
           </div>
@@ -118,7 +120,7 @@
           <div id="sqResults"></div>
         </div>
         <div class="details pane" id="qualityPane" role="tabpanel" aria-label="Quality checks" hidden>
-          <div class="q-head"><div id="qSummary" class="q-summary"></div><button class="btn" type="button" id="qRun">Re-run</button></div>
+          <div class="q-head"><div id="qSummary" class="q-summary"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun">Re-run</button></span></div>
           <div id="qList"><p class="hint">Open a file to check it.</p></div>
         </div>
       </section>
@@ -151,5 +153,6 @@
 <script src="/static/js/main.js?v={{assets}}"></script>
 <script src="/static/js/editor.js?v={{assets}}" defer></script>
 <script src="/static/js/versions.js?v={{assets}}" defer></script>
+<script src="/static/js/data.js?v={{assets}}" defer></script>
 </body>
 </html>

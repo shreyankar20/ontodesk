@@ -120,11 +120,21 @@ function nodeStyle(id, level, glow = true) {
   }
   return { id, label: b.label, color: b.color, borderWidth: b.borderWidth, size: b.size, shadow: { enabled: false }, font: { ...b.font } };
 }
+// A highlighted edge keeps the colour of what it connects, so the kinds stay apart around a selected node:
+// instances (type) in the colour of individuals, properties (domain, range) in the colour of properties,
+// the class hierarchy in the colour of classes, and every other relation in the highlight colour.
+function edgeKindColor(pred) {
+  if (pred === RDF_TYPE) return C.individual;
+  if (pred === DOMAIN || pred === RANGE || pred === SUBPROP || pred === INVERSE) return C.prop;
+  if (pred === SUBCLASS || pred === EQCLASS) return C.class;
+  return T.glow;
+}
 function edgeStyle(id, level) {
   const b = edgeBase.get(id);
   if (!b) return null;
-  if (level === 1) {       // an edge of the selected node: the highlight colour, its name shown
-    return { id, color: { color: T.glow, highlight: T.glow, hover: T.glow, inherit: false }, width: 2, label: b.fullLabel,
+  if (level === 1) {       // an edge of the selected node: brought out in the colour of its kind, its name shown
+    const c = edgeKindColor(b.pred);
+    return { id, color: { color: c, highlight: c, hover: c, inherit: false }, width: 2, label: b.fullLabel,
       font: { ...b.font, size: 10.5, color: T.ink, background: rgba(T.canvas, 0.92) }, shadow: { enabled: false } };
   }
   if (level === 0.5) {

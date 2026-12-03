@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.0
+
+- Instance data outside the files: load tables from CSV and Excel files, PostgreSQL and Snowflake into a graph engine (Apache Jena Fuseki, or a store built into the app) and keep the `.ttl` files to the model
+- The loaded data can be exported as a Turtle file of its own that imports the model
+- Mappings from a table to a class, with a preview, load and refresh; a class shows its instances; SPARQL runs on model and data together
+- One class can be filled from several tables, each with its own key column and columns; the same key is one instance
+- Only the ticked columns are read, and each different combination of their values once, so a column of a very large table arrives as its list of values
+- Each column of a table shows how many different values it has and whether it is a short list, a row identifier or neither; the columns are ordered by how well they suit master data
+- The Quality tab can download all issues of the open files as one CSV file
+
+## 1.0.2
+
+- Versions are in one place: Changes → History. The Inspector no longer has a Versions section
+- Inspector: one **+ Add** menu in plain words replaces the row of buttons; a class lists its relationships with other classes
+- New term: a property can be given the class it starts from and what it points to; names are easier to pick from long lists
+- Changes: a single term can be exported to the actual file by itself, or reverted to what the actual file says
+- Changes: each file's line shows how many terms are waiting to be saved and to be exported
+
 ## 1.0.1
 
 - Fixed: selecting a term without labels or other values made the app stop responding

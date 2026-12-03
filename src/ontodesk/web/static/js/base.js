@@ -48,7 +48,11 @@ const ANNOT_NAMES = {
 };
 const ANNOT_RES = new Set([q('rdfs:seeAlso'), DEFINED_BY, q('owl:imports'), q('dct:source'), q('dct:license')]);
 
-const C = { class:'#E8B04A', prop:'#8793A6', ont:'#F0787F', blank:'#8E96A3', literal:'#7C8594', untyped:'#8A93A0' };
+// one colour and one shape per kind of node, so a class, an individual and a property can be told apart at a glance
+const C = { class:'#E8B04A', individual:'#5B8FF9', prop:'#8793A6', ont:'#F0787F', blank:'#8E96A3', literal:'#7C8594', untyped:'#8A93A0' };
+// Optional: individuals coloured by the class they belong to (the legend has the switch). Remembered in this browser.
+let COLOR_BY_TYPE = false;
+try { COLOR_BY_TYPE = localStorage.getItem('ontodesk.colorByType') === '1'; } catch (_) { /* no storage */ }
 const PALETTE = ['#5B8FF9', '#F6903D', '#3CC9A7', '#B37FEB', '#5AD8E6', '#7C8CF8', '#9BD35B', '#F28CB1', '#2FB8A8', '#C99A6B', '#6FA8FF', '#EF6F6C'];
 const KIND_LABEL = { class:'Class', individual:'Individual', property:'Property', ontology:'Ontology', blank:'Blank node', meta:'Vocabulary term' };
 
@@ -146,7 +150,7 @@ function colorOf(n) {
     case 'property': return C.prop;
     case 'ontology': return C.ont;
     case 'blank': return C.blank;
-    case 'individual': return S.typeColor.get(n.primaryType) || C.untyped;
+    case 'individual': return COLOR_BY_TYPE ? (S.typeColor.get(n.primaryType) || C.untyped) : C.individual;
     default: return C.untyped;
   }
 }

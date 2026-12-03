@@ -61,4 +61,15 @@ def sparql(req: SparqlRequest) -> dict:
 
 @router.get("/api/quality")
 def quality(files: str = Query(..., description="Comma-separated file ids")) -> dict:
-    return get_model(parse_file_ids(files)).quality()
+    q = get_model(parse_file_ids(files)).quality()
+    return {**q, "checks": [{k: v for k, v in c.items() if not k.startswith("_")} for c in q["checks"]]}
+
+
+@router.get("/api/quality/download")
+def quality_download(files: str = Query(..., description="Comma-separated file ids")) -> Response:
+    """All issues of the quality report in one CSV file."""
+    from ontodesk.core.quality import quality_csv
+    model = get_model(parse_file_ids(files))
+    stem = model.files[0]["name"].rsplit(".", 1)[0] if len(model.files) == 1 else "ontologies"
+    # with a byte order mark, so that Excel reads the accents and arrows right
+    return Response("\ufeff" + quality_csv(model), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{stem}-quality.csv"'})
