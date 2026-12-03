@@ -4,10 +4,15 @@
 
 ```bash
 uv run --extra desktop ontodesk-desktop                     # start the app in its own window
-uv run --extra build python packaging/build.py         # build the program for this operating system (result in dist/)
+uv run python packaging/fetch_fuseki.py                     # fetch Fuseki and make its Java runtime (once)
+uv run --extra build --extra data --extra snowflake python packaging/build.py   # build the program (result in dist/)
 ```
 
-On Linux the window needs Qt: add `--with "pywebview[qt]"` to either command.
+On Linux the window needs Qt: add `--with "pywebview[qt]"` to the first and the last command.
+
+The built program includes Apache Jena Fuseki and the drivers for PostgreSQL, Snowflake and Excel files, so it
+does everything the Docker setup does. Fuseki starts with the app. Its data and the saved data sources are kept
+in the user's application-data folder.
 
 ## With Docker
 

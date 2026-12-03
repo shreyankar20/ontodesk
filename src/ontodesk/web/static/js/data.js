@@ -50,7 +50,7 @@ function start() {
       h('h2', {}, 'Data'),
       h('p', { class: 'chg-note' }, 'Data from your tables is kept outside the .ttl files. A mapping links a table to a class.'),
       h('div', { class: 'dt-tabs', role: 'tablist' }, TABS.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: k === tab ? 'on' : null, onclick: () => open(k) }, label))),
-      ...[].concat(content),
+      ...[].concat(content).filter(Boolean),
       h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close')));
   }
   async function open(which) {
@@ -244,7 +244,7 @@ function start() {
 
   // --- graph engine ---
   async function showEngine() {
-    const { settings: s, kinds } = await api('/api/data/engine');
+    const { settings: s, kinds, note: engineNote } = await api('/api/data/engine');
     const kind = select(kinds, s.kind || 'builtin');
     const f = { url: text(s.url, { placeholder: 'http://localhost:3030' }), dataset: text(s.dataset || 'ontodesk'), user: text(s.user || 'admin'),
       password: h('input', { type: 'password', autocomplete: 'new-password', placeholder: s.has_password ? 'unchanged' : '' }) };
@@ -252,8 +252,9 @@ function start() {
     const note = h('p', { class: 'chg-note' });
     const paint = () => {
       server.hidden = kind.value !== 'fuseki';
-      note.textContent = kind.value === 'fuseki' ? 'A Fuseki server, for example the one started by the compose file. The dataset is created if the server allows it.'
-        : 'A store inside the app, kept in its private folder. Nothing to install or start.';
+      note.textContent = kind.value === 'fuseki' ? 'A Fuseki server you run yourself. The dataset is created if the server allows it.'
+        : kind.value === 'bundled' ? 'Comes with the app and starts with it. Nothing to install.'
+        : 'A store inside the app. Nothing to install or start.';
     };
     kind.addEventListener('change', paint); paint();
     const settings = () => ({ kind: kind.value, url: f.url.value.trim(), dataset: f.dataset.value.trim(), user: f.user.value.trim(), password: f.password.value });
@@ -278,7 +279,7 @@ function start() {
       catch (e) { out.className = 'err'; out.textContent = e.message; }
       sync.disabled = false;
     });
-    frame([field('Where the instance data is kept', kind), note, server, out, h('div', { class: 'dt-bar' }, sync, h('span', { class: 'dt-acts' }, test, save))]);
+    frame([field('Where the instance data is kept', kind), note, engineNote ? h('p', { class: 'err' }, engineNote) : null, server, out, h('div', { class: 'dt-bar' }, sync, h('span', { class: 'dt-acts' }, test, save))]);
   }
 
   // ---------- one mapping: one or more tables to a class ----------

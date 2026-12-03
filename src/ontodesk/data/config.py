@@ -63,9 +63,12 @@ def merge(old: dict, new: dict) -> dict:
 
 def engine_settings() -> dict:
     """The saved engine settings; before anything is saved, a Fuseki server named by the environment (as the
-    compose file does), otherwise the built-in store."""
+    compose file does), the one that comes with the desktop app, or else the built-in store."""
     saved = load()["engine"]
-    if saved or not os.environ.get("ONTODESK_FUSEKI_URL"):
+    if not saved and not os.environ.get("ONTODESK_FUSEKI_URL"):
+        from ontodesk.data import bundled
+        return {"kind": "bundled"} if bundled.available() else saved     # the desktop app brings its own Fuseki
+    if saved:
         return saved
     return {"kind": "fuseki", "url": os.environ["ONTODESK_FUSEKI_URL"], "dataset": os.environ.get("ONTODESK_FUSEKI_DATASET", "ontodesk"),
             "user": os.environ.get("ONTODESK_FUSEKI_USER", "admin"), "password": os.environ.get("ONTODESK_FUSEKI_PASSWORD", "")}
