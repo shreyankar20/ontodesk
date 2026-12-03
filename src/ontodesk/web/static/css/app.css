@@ -376,3 +376,11 @@ div.vis-tooltip{font-family:var(--font-ui)!important; font-size:12px!important; 
 .rel-p .w{color:var(--ink); font-style:italic}
 .rel-p .w + .p{font-size:11px; color:var(--muted)}
 .rchip{display:inline-flex; align-items:center; position:relative; max-width:100%}
+/* a class's relationships with other classes, in the Relations section */
+.ship{display:flex; flex-direction:column; gap:4px; margin-bottom:10px}
+.ship-ends{display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:4px 10px; align-items:start; padding-left:14px; border-left:2px solid var(--line); margin-left:6px}
+.ship-v{display:flex; flex-wrap:wrap; gap:4px 6px; min-width:0}
+.ship-ends .ship-k{padding-top:5px}
+.ship-k{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em}
+.ship-here{font-size:12px; color:var(--muted); border:1px dashed var(--line); border-radius:999px; padding:1px 8px}
+.ship-rest[hidden]{display:none}

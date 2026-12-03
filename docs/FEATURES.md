@@ -13,7 +13,7 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Legend | Counts per kind; tick a kind to hide or show it; click a type to highlight its individuals |
 | Search | Find a term by name or label (`/` jumps to the search box) |
 | Browser | Trees of classes, object properties and data properties, and a list of individuals, each with a filter |
-| Inspector | Everything about the selected term: definition, types, labels and other values, relations, versions |
+| Inspector | Everything about the selected term: definition, types, labels and other values, relations |
 | Source pane | The Turtle text with the selected term's lines marked, and jumps to the previous / next block |
 | Several files at once | Tick up to 10 files to view them as one merged graph |
 | Display options | `rdf:type` edges, edge labels, literal values as satellite nodes, node text as local name or label |
@@ -34,7 +34,9 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Edit relations | Add, replace and remove a term's relations: types, superclasses, equivalent and disjoint classes, domain, range, inverse, super-properties, any other relation |
 | Create a term | Add a new class, property or individual with its name, label and parent |
 | Rename a term | Give a term a new IRI; the name is changed in every workspace file that uses it, and files that cannot be edited are listed |
+| Class relationships | A class shows the properties that start from it or point to it, with the class on the other end |
 | Add a relation | Link a term to another. Targets are narrowed to the members of the class the relation points to; a relation that does not exist yet can be created on the spot |
+| Export or revert one term | In Changes, write a single term to the actual file and leave the others waiting, or put a term in the workspace back to what the actual file says |
 | Save or discard one term | In Changes, save or discard the unsaved edits of a single term and leave the others as they are |
 | Delete a term | Remove a term from its file, after showing which other terms still point to it |
 | Small saves | A save changes only the lines of the statements you edited, so Git diffs and merges stay small |
@@ -54,7 +56,7 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Workspace | Every opened file becomes a working copy in the workspace folder; nothing outside it changes until you export |
 | Choose where to export | A file that arrived as a copy (dropped, or opened where the app cannot see your folders) can be given a place to export to; the choice is remembered |
 | File versions | The current content and the 5 versions before it are kept; you can go back to any of them |
-| Term versions | Each term has its own versions, with what was added and removed in each; one term can be put back without touching the rest of the file |
+| Terms per version | Each file version lists the terms it changed, with what was added and removed |
 | Side-by-side comparison | Unsaved changes, versions and the ontology file are compared term by term: red lines go away, green lines come in |
 | Changes | One place for unsaved changes, Save, Discard, Update, Export and History, per file |
 | Update | Brings the content of the actual ontology file into the workspace; the app tells you when that file has changed |

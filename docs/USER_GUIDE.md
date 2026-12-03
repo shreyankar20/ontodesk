@@ -124,6 +124,10 @@ not exported, the blocks are numbered: save first, then export.
 When several terms have unsaved edits, each term has its own **Save this term** and **Discard**; **Save all** and
 **Discard all** act on the whole file. Edits that build on each other, such as a rename, go together.
 
+In the **Saved, not exported yet** block each term has **Export this term only**, which writes just that term to
+the actual file, and **Revert to actual file**, which puts the term in the workspace back to what the actual
+file says. A revert arrives as an unsaved edit, so you can look at it and undo it before saving.
+
 A block only appears when it applies. If both the workspace and the actual file changed, one block shows
 the differences and offers both buttons.
 
@@ -139,8 +143,8 @@ reach files on your computer, connect a folder (see [RUN.md](RUN.md)) or use **D
 ## 7. Go back to an earlier version
 
 - **A whole file:** Changes → **History** → pick a version → **Switch to this version**.
-- **One term:** select the term, open **Versions** in the Inspector, look at a version, then **Use this
-  version**. Only that term changes, as an unsaved edit you can still undo.
+- **One term:** each version in History lists the terms it changed; pick one to compare it side by side. To put a
+  term back to what the actual file says, use **Revert to actual file** in Changes.
 
 ## 8. Check quality
 

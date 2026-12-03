@@ -120,7 +120,7 @@ function start() {
       h('p', { class: 'sub' }, data.name),
       h('p', { class: 'chg-note' }, `New content (an upload with the same file name, or saved changes) becomes a new version. `
         + `Switching to another version does not make a new one: it only changes which version is the current one. `
-        + `The current version and ${data.keep} others are kept. To see what changed for one term, open the file and select the term: its history is in the Inspector.`),
+        + `The current version and ${data.keep} others are kept. Each version below lists the terms it changed; pick one to compare it.`),
       h('div', { class: 'chg-list' }, rows),
       h('div', { class: 'foot' }, earlier ? clearBtn : null, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close')));
   }
@@ -326,125 +326,6 @@ function start() {
   }
   R.openExchange = openExchange;
 
-  // ---------- history of one term (Inspector) ----------
-  const showValue = v => (v.blank ? [h('span', { class: 'ver-blank' }, 'a nested expression')]
-    : v.iri ? [h('code', { title: v.iri }, v.display)]
-    : [h('span', {}, '“' + v.v + '”'), v.lang ? h('span', { class: 'tag' }, '@' + v.lang) : null, v.dt ? h('span', { class: 'tag' }, v.dt) : null]);
-  const line = (sign, s) => h('div', { class: 'ver-line ' + (sign === '+' ? 'add' : 'rem') }, h('span', { class: 'sg' }, sign),
-    s.dir === 'in' ? [showValue(s.value), ' ', h('code', {}, s.pDisplay), ' this term'] : [h('code', {}, s.pDisplay), ' ', showValue(s.value)]);
-  // ---------- one version of a term: look at it, then (after a warning) use it ----------
-  const tBody = h('div', { class: 'body' });
-  const tDlg = h('dialog', { class: 'ontodesk wide' }, tBody);
-  document.body.append(tDlg);
-  const plainLine = st => h('div', { class: 'ver-line' }, h('span', { class: 'sg' }, ''), h('code', {}, st.pDisplay), ' ', showValue(st.value));
-
-  // the term as the file has it now (left) against the chosen version (right)
-  function diffView(p) {
-    const key = st => ttlLine(st);
-    const added = new Set(p.toAdd.map(key));
-    const now = [...p.content.filter(st => !added.has(key(st))), ...p.toRemove];
-    const d = diffGrid(p.display, now, p.content, 'In the file now', `Version ${p.version}`);
-    const n = p.toRemove.length, m = p.toAdd.length;
-    const summary = n || m
-      ? h('p', { class: 'chg-note' }, diffBadges(n, m), `  Using version ${p.version} removes the red ${n === 1 ? 'line' : 'lines'} from the file and adds the green ${m === 1 ? 'one' : 'ones'}.`)
-      : h('p', { class: 'chg-note' }, 'No difference: the file says the same about this term now.');
-    return [d.grid, summary];
-  }
-
-  async function useTermVersion(file, iri, p, btn) {
-    if (busy || !allowed()) return;
-    busy = true; btn.disabled = true;
-    try {
-      const r = await post('/api/restore', { file: file.id, version: p.version, iri });
-      if (!r.restored) { toast(`${p.display} already says the same as in its version ${p.version}.`); tDlg.close(); return; }
-      if (p.otherUnsaved) {
-        toast(`${p.display} now says what it said in its version ${p.version}. It is added to the file's other unsaved changes; press Save when you are ready.`);
-      } else {
-        const st = await post('/api/save', { file: file.id, force: false });
-        toast(`${p.display} is back at its version ${p.version}, and ${file.name} is saved (${plural(st.saved, 'change', 'changes')}).`);
-      }
-      tDlg.close();
-      await R.refreshFiles();
-      await R.reloadView({ reselect: iri });
-    } catch (err) { toast(err.message, true); btn.disabled = false; }
-    finally { busy = false; }
-  }
-
-  async function openTermVersion(file, d, v, confirmNow) {
-    tBody.replaceChildren(h('h2', {}, 'Version ' + v.n), h('p', { class: 'chg-note' }, 'Loading…'));
-    if (!tDlg.open) tDlg.showModal();
-    let p;
-    try { p = await post('/api/restore', { file: file.id, version: v.n, iri: d.id, preview: true }); }
-    catch (err) { tBody.replaceChildren(h('h2', {}, 'Version ' + v.n), h('p', { class: 'chg-note' }, err.message), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => tDlg.close() }, 'Close'))); return; }
-    const differs = p.toAdd.length || p.toRemove.length;
-    const usable = differs && p.writable && !p.problem;
-    const meta = [p.reason, when(p.saved), p.fileVersion ? 'from file version ' + p.fileVersion : ''].filter(Boolean).join(' · ');
-    const warn = [];
-    if (p.skipped) warn.push(`${plural(p.skipped, 'statement with a nested expression differs', 'statements with nested expressions differ')} and cannot be brought back for a single term; `
-      + `${p.skipped === 1 ? 'it stays' : 'they stay'} as in the file now.`);
-    if (p.missing.length) warn.push(`This version refers to ${p.missing.map(m => m.display).join(', ')}, which the file no longer describes. `
-      + 'The reference is written anyway and points to nothing until that term is brought back too.');
-    if (!p.present) warn.push('The term is not in the file now. Using this version puts it back.');
-    if (p.otherUnsaved) warn.push(`The file has ${plural(p.otherUnsaved, 'other unsaved change', 'other unsaved changes')}. This change is added to them and nothing is saved yet; press Save when you are ready.`);
-    if (p.problem) warn.push('This version cannot be written: ' + p.problem);
-    const imp = p.impact || { breaks: [], followUps: [], notes: [] };
-    for (const b of imp.breaks) if (b.kind !== 'missing') warn.push(b.text);      // missing references are named above
-    for (const f of imp.followUps) warn.push('Usually changed together with it, and not part of this version: ' + f.text);
-    for (const n of imp.notes) warn.push(n.text);
-    const confirmBox = h('div', { class: 'ver-confirm', hidden: !confirmNow });
-    const useBtn = h('button', { class: 'btn primary', type: 'button' }, p.otherUnsaved ? 'Yes, use this version' : 'Yes, use this version and save');
-    useBtn.addEventListener('click', () => useTermVersion(file, d.id, p, useBtn));
-    const askBtn = h('button', { class: 'btn primary', type: 'button', hidden: !!confirmNow }, 'Use this version');
-    askBtn.addEventListener('click', () => { confirmBox.hidden = false; askBtn.hidden = true; confirmBox.scrollIntoView({ block: 'nearest' }); });
-    confirmBox.append(
-      h('strong', {}, 'This changes the ontology file.'),
-      h('p', {}, p.otherUnsaved
-        ? `Only ${p.display} changes: ${plural(p.toRemove.length, 'statement is', 'statements are')} removed and ${p.toAdd.length} added, as an unsaved change in ${p.fileName}.`
-        : `Only ${p.display} changes: ${plural(p.toRemove.length, 'statement is', 'statements are')} removed and ${p.toAdd.length} added, and ${p.fileName} is saved straight away. `
-          + `The file becomes version ${p.fileVersionNow + 1}; the term is back at its version ${p.version}. The rest of the file is not touched.`),
-      h('p', {}, 'To undo it later, use another version of this term, or switch the whole file back in Changes → History.'),
-      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => { confirmBox.hidden = true; askBtn.hidden = false; } }, 'Not now'), useBtn));
-    tBody.replaceChildren(...[
-      h('h2', {}, `${p.display} · version ${p.version}`),
-      h('p', { class: 'sub' }, meta || 'the first version kept'),
-      ...diffView(p),
-      warn.length ? h('ul', { class: 'ver-warn' }, warn.map(w => h('li', {}, w))) : null,
-      usable ? confirmBox : null,
-      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => tDlg.close() }, 'Close'), usable ? askBtn : null)
-    ].filter(Boolean));
-    if (usable && confirmNow) confirmBox.scrollIntoView({ block: 'nearest' });
-  }
-
-  // The term's own versions: a new one only when the term itself changed, whatever happened to the rest of the file.
-  function renderHistory(box, file, d, data) {
-    const only = data.versions.length === 1 && data.versions[0].status !== 'oldest kept';
-    const notes = [];
-    if (data.removed) notes.push(h('p', { class: 'hint' }, `This term is not in the file now. It was last there before the file was ${data.removed.reason}`
-      + (data.removed.file_version ? ` (file version ${data.removed.file_version})` : '') + '. Its versions are kept below.'));
-    if (data.unsavedChanges) notes.push(h('p', { class: 'hint' }, 'This term has unsaved changes. They become its next version when you save.'));
-    if (only && data.present) notes.push(h('p', { class: 'hint' }, 'This term is at version 1: it has not changed since the first kept version of the file.'));
-    if (only && !data.present && !data.removed) notes.push(h('p', { class: 'hint' }, 'This term has no statements of its own in the file, so it has no versions. Other terms only refer to it.'));
-    const rows = only ? [] : data.versions.slice().reverse().map(v => {
-      const meta = [v.reason, when(v.saved), v.fileVersion ? 'file version ' + v.fileVersion : ''].filter(Boolean).join(' · ');
-      const head = h('div', { class: 'ver-h' }, h('strong', {}, 'Version ' + v.n), v.current ? h('span', { class: 'ver-chip on' }, 'current') : null,
-        h('span', { class: 'ver-when' }, meta));
-      const lines = v.added.length || v.removed.length
-        ? h('div', { class: 'ver-lines' }, v.removed.map(s => line('−', s)), v.added.map(s => line('+', s)))
-        : h('div', { class: 'ver-why' }, `${v.statements} statement${v.statements === 1 ? '' : 's'}; the oldest version kept, so there is nothing earlier to compare it with.`);
-      const canBack = (!v.current || data.unsavedChanges) && file.writable;
-      const view = h('button', { class: 'btn', type: 'button', title: 'Look at what this term said in its version ' + v.n + '. Nothing is changed.' }, 'View');
-      view.addEventListener('click', () => openTermVersion(file, d, v, false));
-      const btn = canBack ? h('button', { class: 'btn', type: 'button', title: 'Make this term say what it said in its version ' + v.n + '. You are shown what changes and asked to confirm first.' }, 'Use this version') : null;
-      if (btn) btn.addEventListener('click', () => openTermVersion(file, d, v, true));
-      return h('div', { class: 'ver' + (v.current ? ' cur' : '') }, head, lines,
-        v.blank ? h('div', { class: 'ver-why' }, `${v.blank} of its statements ${v.blank === 1 ? 'is a nested expression' : 'are nested expressions'}, which cannot be brought back for a single term.`) : null,
-        h('div', { class: 'ver-act' }, view, btn));
-    });
-    box.replaceChildren(...[...notes, rows.length ? h('div', { class: 'ver-list' }, rows) : null,
-      h('p', { class: 'hint ver-foot' }, `A term gets a new version only when its own properties or relations change. The current version and ${data.keep} others are kept per term, `
-        + 'also after the file versions they came from are gone. To switch the whole file, use Changes → History.')].filter(Boolean));
-  }
-
   // ---------- marks on the graph: new / changed in the current version, and unsaved ----------
   let marked = { added: [], changed: [], unsaved: [] };
   let markSeq = 0;
@@ -482,29 +363,6 @@ function start() {
   R.hooks.view.push(() => { loadMarks(); });
   R.hooks.close.push(() => { marked = { added: [], changed: [], unsaved: [] }; markSeq++; });
 
-  R.hooks.details.push((d, el) => {
-    if (!d || d.kind === 'meta' || !d.id || d.id.startsWith('_:')) return;
-    // the files list (refreshed after every upload, save and restore) knows how many versions each file has
-    const listed = id => R.files().find(f => f.id === id);
-    // the file the term is written in: with several files open, the one (of those open) that defines it
-    const open = openFiles().map(f => listed(f.id)).filter(f => f && f.source === 'workspace');
-    const defining = (d.definedIn || []).map(listed).filter(f => f && f.source === 'workspace');
-    const pool = defining.length ? defining : (open.length === 1 ? open : []);
-    const file = pool.find(f => f.versions) || null;
-    if (!file) return;                       // no file of this term has earlier versions yet
-    const box = h('div', { class: 'ver-box' }, h('p', { class: 'hint' }, 'Loading…'));
-    el.append(R.section('Versions', null, box));
-    api(`/api/history?file=${encodeURIComponent(file.id)}&iri=${encodeURIComponent(d.id)}`).then(data => {
-      if (!box.isConnected) return;          // another term was selected meanwhile
-      const kept = data.versions.filter(v => v.status !== 'only version' && v.status !== 'not in the file').length;
-      const where = openFiles().length > 1 ? ' in ' + file.name : '';
-      const headline = data.current == null
-        ? (kept ? `Not in the file now${where}; ${kept} earlier version${kept === 1 ? '' : 's'} kept.` : null)
-        : `This term is at version ${data.current}${where}` + (kept > 1 ? ` (${kept} versions kept).` : '.');
-      renderHistory(box, file, d, data);
-      if (headline) box.prepend(h('p', { class: 'ver-now' }, headline));
-    }).catch(err => { if (box.isConnected) box.replaceChildren(h('p', { class: 'hint' }, err.message)); });
-  });
 }
 
 if (window.OntoDesk && window.OntoDesk.ready) start(); else document.addEventListener('ontodesk-ready', start, { once: true });

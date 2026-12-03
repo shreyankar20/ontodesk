@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- Versions are in one place: Changes → History. The Inspector no longer has a Versions section
+- Inspector: one **+ Add** menu in plain words replaces the row of buttons; a class lists its relationships with other classes
+- New term: a property can be given the class it starts from and what it points to; names are easier to pick from long lists
+- Changes: a single term can be exported to the actual file by itself, or reverted to what the actual file says
+- Changes: each file's line shows how many terms are waiting to be saved and to be exported
+
 ## 1.0.1
 
 - Fixed: selecting a term without labels or other values made the app stop responding
