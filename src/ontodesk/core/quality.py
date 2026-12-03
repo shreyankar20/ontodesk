@@ -40,7 +40,7 @@ def run_quality_checks(m: Model) -> dict:
 
     def add(cid: str, severity: str, title: str, description: str, items: list[dict]) -> None:
         checks.append({"id": cid, "severity": severity, "title": title, "description": description,
-                       "count": len(items), "items": items[:ITEM_CAP]})
+                       "count": len(items), "items": items[:ITEM_CAP], "_all": items})     # _all: every item, for the download
 
     def node_item(key: str, message: str, **extra) -> dict:
         return {"node": key if key in R else None, "iri": key, "display": m.display(key), "message": message, **extra}
@@ -321,3 +321,21 @@ def run_quality_checks(m: Model) -> dict:
             summary[c["severity"]] += c["count"]
     return {"summary": {"error": summary["error"], "warning": summary["warning"], "info": summary["info"]},
             "checks": checks, "shapes": shape_count, "note": shacl_note}
+
+
+def quality_csv(m: Model) -> str:
+    """Every issue of the quality report as CSV, one row per issue (not only the first ones the tab shows)."""
+    import csv
+    import io
+    names = {f["id"]: f["name"] for f in m.files}
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\r\n")
+    w.writerow(["Severity", "Check", "Term", "Address", "Message", "Related terms", "File"])
+    order = {"error": 0, "warning": 1, "info": 2}
+    for c in sorted(m.quality()["checks"], key=lambda c: (order.get(c["severity"], 3), c["title"])):
+        for it in c["_all"]:
+            related = [m.display(k) for k in it.get("nodes") or []] + ([m.display(it["example"])] if it.get("example") else [])
+            key = it.get("iri") or it.get("node") or ""
+            w.writerow([it.get("severity") or c["severity"], c["title"], it.get("display") or (m.display(key) if key else ""), "" if key.startswith("_:") else key,
+                        it.get("message") or "", "; ".join(related), "; ".join(names.get(f, f) for f in m.defined_in.get(key, []))])
+    return out.getvalue()

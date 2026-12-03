@@ -116,13 +116,17 @@ def _pg_tables(src: dict) -> list[dict]:
     return [{"name": f"{s}.{t}", "rows": n if n is not None and n >= 0 else None} for s, t, n in rows]
 
 
-def _pg_read(src: dict, table: str | None, query: str | None, limit: int | None):
+def _pg_from(psycopg, table: str | None, query: str | None):
+    if query:
+        return psycopg.sql.SQL("({}) AS q").format(psycopg.sql.SQL(_one_statement(query)))
+    return psycopg.sql.Identifier(*table.split(".", 1))
+
+
+def _pg_read(src: dict, table: str | None, query: str | None, limit: int | None, columns: list[str] | None = None):
     psycopg = _need("psycopg", "Connecting to PostgreSQL")
     with _pg(src) as conn:
-        if query:
-            sql = psycopg.sql.SQL("SELECT * FROM ({}) AS q").format(psycopg.sql.SQL(_one_statement(query)))
-        else:
-            sql = psycopg.sql.SQL("SELECT * FROM {}").format(psycopg.sql.Identifier(*table.split(".", 1)))
+        what = psycopg.sql.SQL("DISTINCT ") + psycopg.sql.SQL(", ").join(psycopg.sql.Identifier(c) for c in columns) if columns else psycopg.sql.SQL("*")
+        sql = psycopg.sql.SQL("SELECT {} FROM {}").format(what, _pg_from(psycopg, table, query))
         if limit:
             sql += psycopg.sql.SQL(" LIMIT {}").format(psycopg.sql.Literal(int(limit)))
         try:
@@ -130,6 +134,21 @@ def _pg_read(src: dict, table: str | None, query: str | None, limit: int | None)
             return [d.name for d in cur.description], cur.fetchall()
         except Exception as err:
             raise SourceError(f"PostgreSQL could not run that: {str(err).strip().splitlines()[0]}") from err
+
+
+def _pg_profile(src: dict, table: str | None, query: str | None, columns: list[str], sample: int | None = None) -> dict:
+    psycopg = _need("psycopg", "Connecting to PostgreSQL")
+    with _pg(src) as conn:
+        sql = psycopg.sql
+        counts = sql.SQL(", ").join(sql.SQL("COUNT(DISTINCT {})").format(sql.Identifier(c)) for c in columns)
+        source = _pg_from(psycopg, table, query)
+        if sample:                                   # only the first rows: quick on any table, and enough to tell a short list from an identifier
+            source = sql.SQL("(SELECT {} FROM {} LIMIT {}) AS s").format(sql.SQL(", ").join(sql.Identifier(c) for c in columns), source, sql.Literal(int(sample)))
+        try:
+            row = conn.execute(sql.SQL("SELECT COUNT(*), {} FROM {}").format(counts, source)).fetchone()
+        except Exception as err:
+            raise SourceError(f"PostgreSQL could not run that: {str(err).strip().splitlines()[0]}") from err
+    return {"rows": row[0], "approx": False, "counts": dict(zip(columns, row[1:]))}
 
 
 # ---------------------------------------------------------------- Snowflake
@@ -156,23 +175,101 @@ def _sf_name(name: str) -> str:
     return ".".join('"' + part.replace('"', '""') + '"' for part in name.split("."))
 
 
+def _sf_ident(name: str) -> str:
+    """A database or schema name as typed by the user: plain names as they are, anything else in quotes."""
+    name = name.strip()
+    return name if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_$]*|"[^"]+"', name) else '"' + name.replace('"', '""') + '"'
+
+
+def _sf_list(cur, src: dict) -> list[dict]:
+    """Tables and views by name. SHOW reads Snowflake's catalogue only: it needs no warehouse and answers in
+    seconds where a query on information_schema of a large database can run for minutes."""
+    db, schema = (src.get("database") or "").strip(), (src.get("schema") or "").strip()
+    if schema:
+        scope = "SCHEMA " + ".".join(_sf_ident(x) for x in (db, schema) if x)
+    elif db:
+        scope = "DATABASE " + _sf_ident(db)
+    else:
+        scope = "ACCOUNT"
+    cur.execute(f"SHOW OBJECTS IN {scope}")
+    at = {d[0].lower(): i for i, d in enumerate(cur.description)}
+    out = []
+    for r in cur.fetchall():
+        if r[at["schema_name"]] == "INFORMATION_SCHEMA":
+            continue
+        rows = r[at["rows"]] if "rows" in at else None
+        out.append({"name": f"{r[at['schema_name']]}.{r[at['name']]}", "rows": rows if isinstance(rows, int) and r[at["kind"]] == "TABLE" else None})
+    return sorted(out, key=lambda t: t["name"])
+
+
 def _sf_tables(src: dict) -> list[dict]:
     conn = _sf(src)
     try:
-        cur = conn.cursor()
-        cur.execute("SELECT table_schema, table_name, row_count FROM information_schema.tables WHERE table_schema <> 'INFORMATION_SCHEMA' ORDER BY 1, 2")
-        return [{"name": f"{s}.{t}", "rows": n} for s, t, n in cur.fetchall()]
+        return _sf_list(conn.cursor(), src)
     except Exception as err:
         raise SourceError(f"Snowflake could not list the tables: {str(err).strip().splitlines()[0]}") from err
     finally:
         conn.close()
 
 
-def _sf_read(src: dict, table: str | None, query: str | None, limit: int | None):
+def _sf_test(src: dict) -> dict:
+    """Sign in and say what the session may use. Reads no table."""
     conn = _sf(src)
     try:
         cur = conn.cursor()
-        sql = f"SELECT * FROM ({_one_statement(query)}) AS q" if query else f"SELECT * FROM {_sf_name(table)}"
+        cur.execute("SELECT CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_DATABASE(), CURRENT_SCHEMA()")
+        role, wh, db, schema = cur.fetchone()
+        said = f"Signed in as role {role}."
+        for what, want, got in (("warehouse", src.get("warehouse"), wh), ("database", src.get("database"), db), ("schema", src.get("schema"), schema)):
+            if want and not got:
+                raise SourceError(f"{said} But the {what} {want} cannot be used: it does not exist or this role may not use it.")
+        try:
+            found = _sf_list(cur, src)
+        except Exception as err:
+            raise SourceError(f"{said} But the tables could not be listed: {str(err).strip().splitlines()[0]}") from err
+        place = ".".join(x for x in (db, schema if src.get("schema") else None) if x) or "the account"
+        return {"ok": True, "detail": f"{said} {len(found)} table{'' if len(found) == 1 else 's'} and views can be read in {place}." + ("" if wh else " No warehouse is set: reading rows will fail without one.")}
+    except SourceError:
+        raise
+    except Exception as err:
+        raise SourceError(f"Snowflake answered: {str(err).strip().splitlines()[0]}") from err
+    finally:
+        conn.close()
+
+
+def _sf_col(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _sf_from(table: str | None, query: str | None) -> str:
+    return f"({_one_statement(query)}) AS q" if query else _sf_name(table)
+
+
+def _sf_profile(src: dict, table: str | None, query: str | None, columns: list[str], sample: int | None = None) -> dict:
+    """Row count and the number of different values per column, in one pass. Approximate, which is far cheaper on large tables."""
+    conn = _sf(src)
+    try:
+        cur = conn.cursor()
+        source = _sf_from(table, query)
+        if sample:                                   # only the first rows: quick on any table, and enough to tell a short list from an identifier
+            source = f"(SELECT {', '.join(_sf_col(c) for c in columns)} FROM {source} LIMIT {int(sample)}) AS s"
+        cur.execute("SELECT COUNT(*), " + ", ".join(f"APPROX_COUNT_DISTINCT({_sf_col(c)})" for c in columns) + f" FROM {source}")
+        row = cur.fetchone()
+        return {"rows": row[0], "approx": True, "counts": dict(zip(columns, row[1:]))}
+    except SourceError:
+        raise
+    except Exception as err:
+        raise SourceError(f"Snowflake could not run that: {str(err).strip().splitlines()[0]}") from err
+    finally:
+        conn.close()
+
+
+def _sf_read(src: dict, table: str | None, query: str | None, limit: int | None, columns: list[str] | None = None):
+    conn = _sf(src)
+    try:
+        cur = conn.cursor()
+        what = "DISTINCT " + ", ".join(_sf_col(c) for c in columns) if columns else "*"
+        sql = f"SELECT {what} FROM {_sf_from(table, query)}"
         if limit:
             sql += f" LIMIT {int(limit)}"
         cur.execute(sql)
@@ -209,20 +306,65 @@ def tables(src: dict) -> list[dict]:
     raise SourceError("Unknown kind of data source.")
 
 
-def read(src: dict, table: str | None = None, query: str | None = None, limit: int | None = None) -> tuple[list[str], list[tuple]]:
-    """(column names, rows) of a table, or of a query where the source understands SQL."""
+def _project(cols: list[str], rows: list[tuple], columns: list[str], limit: int | None):
+    """Only some columns of rows already read, each different combination once."""
+    gone = [c for c in columns if c not in cols]
+    if gone:
+        raise SourceError(f"The source has no column {', '.join(gone)} (any more). Its columns are: {', '.join(cols)}.")
+    at = [cols.index(c) for c in columns]
+    out = list(dict.fromkeys(tuple(r[i] for i in at) for r in rows))
+    return columns, out[:limit] if limit else out
+
+
+def read(src: dict, table: str | None = None, query: str | None = None, limit: int | None = None,
+         columns: list[str] | None = None) -> tuple[list[str], list[tuple]]:
+    """(column names, rows) of a table, or of a query where the source understands SQL.
+
+    With `columns`, only those are read and each different combination of their values comes once: a list of
+    values is a few hundred rows even where the table has millions."""
     kind = src.get("type")
     if not table and not query:
         raise SourceError("Choose a table.")
+    columns = list(dict.fromkeys(columns)) if columns else None
     if kind == "file":
-        return _file_read(src, table, limit)
+        cols, rows = _file_read(src, table, None if columns else limit)
+        return _project(cols, rows, columns, limit) if columns else (cols, rows)
     if kind == "postgres":
-        return _pg_read(src, table, query, limit)
+        return _pg_read(src, table, query, limit, columns)
     if kind == "snowflake":
-        return _sf_read(src, table, query, limit)
+        return _sf_read(src, table, query, limit, columns)
+    raise SourceError("Unknown kind of data source.")
+
+
+def profile(src: dict, table: str | None, query: str | None, columns: list[str], sample: int | None = None) -> dict:
+    """How many rows there are and how many different values each of the columns has.
+    With `sample`, only that many rows are looked at (the first the source delivers); the answer says so."""
+    out = _profile(src, table, query, columns, sample)
+    out["sample"] = sample if sample and out["rows"] >= sample else None      # a smaller table was counted whole
+    return out
+
+
+def _profile(src: dict, table: str | None, query: str | None, columns: list[str], sample: int | None) -> dict:
+    kind = src.get("type")
+    columns = list(dict.fromkeys(columns))
+    if not columns or (not table and not query):
+        raise SourceError("Choose a table and the columns to count.")
+    if kind == "file":
+        cols, rows = _file_read(src, table, None)
+        gone = [c for c in columns if c not in cols]
+        if gone:
+            raise SourceError(f"The source has no column {', '.join(gone)}.")
+        return {"rows": len(rows), "approx": False,
+                "counts": {c: len({r[cols.index(c)] for r in rows if r[cols.index(c)] not in (None, "")}) for c in columns}}
+    if kind == "postgres":
+        return _pg_profile(src, table, query, columns, sample)
+    if kind == "snowflake":
+        return _sf_profile(src, table, query, columns, sample)
     raise SourceError("Unknown kind of data source.")
 
 
 def test(src: dict) -> dict:
+    if src.get("type") == "snowflake":
+        return _sf_test(src)
     found = tables(src)
     return {"ok": True, "detail": f"Connected: {len(found)} table{'' if len(found) == 1 else 's'} can be read."}

@@ -342,8 +342,8 @@ dialog.ontodesk.data-dlg{width:min(1040px, calc(100vw - 32px))}
 .dt-check{flex-direction:row !important; align-items:center; gap:6px; font-weight:400 !important; color:var(--ink) !important; font-size:13px !important}
 .dt-check[hidden], dialog.ontodesk label[hidden], dialog.ontodesk .btn[hidden]{display:none}
 dialog.ontodesk .dt-check input{width:16px; height:16px; padding:0; border:0; accent-color:var(--accent)}
-.dt-cols{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; overflow:visible; max-height:none}
-.dt-colhead, .dt-col{display:grid; grid-template-columns:minmax(110px, 1fr) minmax(90px, 1fr) minmax(190px, 1.5fr) minmax(190px, 1.5fr); gap:8px; align-items:center; padding:6px 10px}
+.dt-cols{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; overflow:auto; max-height:380px}
+.dt-colhead, .dt-col{display:grid; grid-template-columns:34px minmax(120px, 1.1fr) minmax(90px, 1fr) minmax(128px, .9fr) minmax(170px, 1.4fr) minmax(150px, 1.1fr); gap:8px; align-items:center; padding:6px 10px}
 .dt-colhead{font:700 11px var(--font-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); background:var(--surface-2); border-radius:8px 8px 0 0}
 .dt-col{border-top:1px solid var(--line)}
 .dt-col.sug{background:color-mix(in srgb, var(--accent) 6%, transparent)}
@@ -363,3 +363,66 @@ dialog.ontodesk .dt-check input{width:16px; height:16px; padding:0; border:0; ac
 .dt-facts .more{text-align:left; word-break:break-all}
 .dt-count{margin:0; font-size:13px}
 #sqTarget{font:12.5px var(--font-ui); padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--surface-2); color:var(--ink)}
+.dt-query{display:flex; flex-direction:column; gap:6px}
+.dt-query[hidden], .dt-stale[hidden]{display:none}
+.dt-query textarea{min-height:76px; font:13px var(--font-mono)}
+.dt-query .dt-bar{justify-content:flex-end}
+.dt-stale{margin-right:auto; font-size:12.5px; color:var(--warn)}
+.dt-cols.stale{opacity:.45}
+.dt-map{display:flex; flex-direction:column; gap:6px; margin-top:8px}
+.dt-map .hint{margin:0}
+.dt-badge{align-self:flex-start; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:#5B8FF9; border:1.5px dashed #5B8FF9; border-radius:999px; padding:1px 9px; background:color-mix(in srgb, #5B8FF9 10%, transparent)}
+.dt-iname{margin:-6px 0 0; font-size:14px}
+.dt-from{display:flex; flex-direction:column; gap:4px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2)}
+.dt-origin{margin:0; font-size:13px}
+.dt-origin code{font-family:var(--font-mono); font-size:12.5px}
+.dt-fk .w{font-style:italic; color:var(--ink)}
+.dt-addr{margin:0; font:12px var(--font-mono); color:var(--muted); word-break:break-all}
+.dt-chips{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.dt-chip{max-width:100%}
+.dt-chip-name{margin-left:6px; color:var(--muted); font-family:var(--font-ui); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px}
+
+/* a mapping reads one or more tables: one card each */
+.dt-inputs{display:flex; flex-direction:column; gap:12px}
+.dt-input{display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--surface)}
+.dt-inhead{display:flex; align-items:center; gap:10px; font-size:13px}
+.dt-inhead strong{font-family:var(--font-mono); font-size:13px}
+.dt-inhead .dt-acts{margin-left:auto}
+.dt-colbar{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.dt-colbar .dt-acts{margin-left:auto; display:flex; align-items:center; gap:10px}
+dialog.ontodesk input.dt-filter{width:220px; padding:5px 8px; font-size:13px}
+.dt-colhead{position:sticky; top:0; z-index:1}
+.dt-col{opacity:.78}
+.dt-col.used, .dt-col.role, .dt-col:focus-within{opacity:1}
+.dt-col.used{background:color-mix(in srgb, var(--accent) 7%, transparent)}
+.dt-use{display:flex; justify-content:center}
+dialog.ontodesk .dt-use input{width:16px; height:16px; padding:0 !important; border:0; accent-color:var(--accent)}
+.dt-cn{display:flex; align-items:center; gap:6px; min-width:0}
+.dt-role{flex:none; font:700 10px var(--font-ui); letter-spacing:.05em; text-transform:uppercase; color:var(--accent); border:1px solid currentColor; border-radius:999px; padding:0 6px}
+.dt-card{display:flex; align-items:center; gap:6px; font-size:12.5px; min-width:0; flex-wrap:wrap}
+.dt-card .n{font-variant-numeric:tabular-nums; color:var(--ink)}
+.dt-cardtag{font-size:11px; border-radius:999px; padding:0 7px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; cursor:help}
+.dt-cardtag.list{color:var(--good); border-color:currentColor; font-weight:600}
+.dt-cardtag.id{color:var(--accent); border-color:currentColor}
+.dt-cardtag.many{color:var(--warn); border-color:currentColor}
+/* the data dialog is tall: it keeps scrolling while a list of suggestions is open, and the column grid makes room for that list */
+dialog.ontodesk.data-dlg:has(.combo-list:not([hidden])){overflow:auto}
+.dt-cols:has(.combo-list:not([hidden])){padding-bottom:228px}
+dialog.ontodesk .row.three{grid-template-columns:1.2fr 1fr 1fr}
+@media (max-width:700px){ dialog.ontodesk .row.three{grid-template-columns:1fr} }
+.dt-keybox{display:flex; flex-direction:column; gap:6px}
+.dt-keybox .dt-bar{justify-content:flex-start; gap:10px}
+.dt-keybox textarea{min-height:90px; font:12px var(--font-mono)}
+/* a table of a mapping, kept short: the column list opens when asked for */
+.dt-input{gap:6px; padding:8px 12px}
+.dt-useq{flex:none; width:auto}
+.dt-inhead .dt-acts{display:flex; align-items:center; gap:12px}
+.dt-colpanel{display:flex; flex-direction:column; gap:8px}
+.dt-colpanel[hidden]{display:none}
+.dt-input > .dt-bar{justify-content:flex-start}
+.dt-colsbtn{font-size:12.5px}
+.dt-cols{max-height:300px}
+.dt-check{align-self:flex-start}
+.data-dlg .body.editing > h2, .data-dlg .body.editing > h2 + .chg-note, .data-dlg .body.editing > .foot{display:none}
+.data-dlg .body.editing{gap:9px; padding-bottom:0}
+.dt-foot{position:sticky; bottom:0; z-index:3; background:var(--surface); padding:10px 0 14px; border-top:1px solid var(--line); margin-top:4px}

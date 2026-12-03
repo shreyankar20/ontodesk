@@ -6,14 +6,14 @@ from pathlib import Path
 import re
 import time
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 
 from ontodesk.core import store
 from ontodesk.core.sparql import _UPDATE_RE, SPARQL_MAX_ROWS
 from ontodesk.core.store import ApiError, clean_name, lock, write_guard
 from ontodesk.core.vocabulary import NS
-from ontodesk.data import config, mappings, sources
+from ontodesk.data import config, export, mappings, sources
 from ontodesk.data import engine as engines
 from ontodesk.versions.workspace import atomic_write
 
@@ -28,6 +28,17 @@ class Settings(BaseModel):
 
 class MappingBody(BaseModel):
     mapping: dict
+
+
+class ProfileBody(BaseModel):
+    table: str | None = None
+    query: str | None = None
+    columns: list[str]
+    sample: int | None = None
+
+
+class FileBody(BaseModel):
+    file: str = ""
 
 
 class SparqlBody(BaseModel):
@@ -155,10 +166,18 @@ def source_preview(sid: str, table: str | None = Query(None), query: str | None 
     return {"columns": cols, "rows": [[None if v is None else str(v) for v in r] for r in rows]}
 
 
+@router.post("/api/data/sources/{sid}/profile")
+def source_profile(sid: str, body: ProfileBody, request: Request) -> dict:
+    """How many rows a table has and how many different values each of the given columns has: in the first
+    `sample` rows (quick, done when a table is chosen) or in the whole table (when asked for)."""
+    write_guard(request)
+    return sources.profile(config.source(sid), body.table or None, body.query or None, body.columns, max(1, min(body.sample, 1_000_000)) if body.sample else None)
+
+
 # ---------------------------------------------------------------- mappings and loading
 
 def _mapping_public(mid: str, m: dict, names: dict) -> dict:
-    return {**m, "id": mid, "sourceName": names.get(m.get("source"), "(source removed)"), "graph": mappings.DATA_GRAPH + mid}
+    return {**m, "id": mid, "inputs": mappings.inputs_of(m), "where": mappings.where(m), "sourceName": names.get(m.get("source"), "(source removed)"), "graph": mappings.DATA_GRAPH + mid}
 
 
 @router.get("/api/data/mappings")
@@ -200,25 +219,56 @@ def mapping_load(mid: str, request: Request) -> dict:
     return mappings.load(mid, engine)
 
 
+@router.post("/api/data/mappings/{mid}/unload")
+def mapping_unload(mid: str, request: Request) -> dict:
+    """Remove the instances a mapping loaded; the mapping itself stays."""
+    write_guard(request)
+    return mappings.unload(mid)
+
+
 @router.post("/api/data/refresh")
 def refresh_all(request: Request) -> dict:
     """Load every mapping again. One that fails is reported and does not stop the others."""
     write_guard(request)
     engine = engines.current()
     model = mappings.sync_model(engine)
-    done, failed = [], []
+    done, failed, skipped = [], [], []
     for mid, m in mappings.all_mappings().items():
+        if m.get("paused"):                         # its data was removed on purpose: only loading it by itself brings it back
+            skipped.append({"id": mid, "name": m["name"]})
+            continue
         try:
             done.append({"id": mid, "name": m["name"], **mappings.load(mid, engine)["lastLoad"]})
         except ApiError as err:
             failed.append({"id": mid, "name": m["name"], "error": err.detail})
-    return {"model": model, "loaded": done, "failed": failed}
+    return {"model": model, "loaded": done, "failed": failed, "skipped": skipped}
 
 
 @router.post("/api/data/model/sync")
 def model_sync(request: Request) -> dict:
     write_guard(request)
     return mappings.sync_model()
+
+
+# ---------------------------------------------------------------- the data as a file next to the model
+
+@router.get("/api/data/export")
+def export_plan() -> dict:
+    """The data files that can be written: one per ontology file with loaded data for its classes."""
+    return {"files": [{k: v for k, v in f.items() if not k.startswith("_")} for f in export.plan()]}
+
+
+@router.post("/api/data/export")
+def export_write(body: FileBody, request: Request) -> dict:
+    """Write one data file next to the actual model file."""
+    write_guard(request)
+    return export.write(body.file)
+
+
+@router.get("/api/data/export/download")
+def export_download(file: str = Query("")) -> Response:
+    made = export.build(file)
+    return Response(made["text"], media_type="text/turtle; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{made["name"]}"'})
 
 
 # ---------------------------------------------------------------- reading the data back

@@ -66,7 +66,9 @@ def test_a_file_is_mapped_loaded_and_read_back(ws, client):
     assert client.get("/api/data/summary").json()["counts"] == {LIB + "Book": 2, LIB + "Author": 2}
     got = client.get("/api/data/instances", params={"class": LIB + "Author", "q": "sky"}).json()
     assert got == {"total": 1, "items": [{"iri": "https://example.org/library/Author/a2", "label": 'Sam "Sky" Reader'}]}
-    one = client.get("/api/data/instance", params={"iri": "https://example.org/library/Book/111"}).json()["statements"]
+    whole = client.get("/api/data/instance", params={"iri": "https://example.org/library/Book/111"}).json()
+    assert [(o["source"], o["table"], o["key"]) for o in whole["origin"]] == [("books.csv", "books", "isbn")] and whole["origin"][0]["loaded"]
+    one = whole["statements"]
     assert {"p": LIB + "writtenBy", "o": {"type": "uri", "value": "https://example.org/library/Author/a1"}} in one
     # model and data together: the book's author through the relation the ontology file declares
     q = "SELECT ?name WHERE { ?p a owl:ObjectProperty ; rdfs:range ?c . ?b ?p ?a . ?a a ?c ; rdfs:label ?name } ORDER BY ?name"
@@ -84,6 +86,15 @@ def test_a_file_is_mapped_loaded_and_read_back(ws, client):
     last = client.post(f"/api/data/mappings/{mb['id']}/load", headers=H).json()["lastLoad"]
     assert last["ok"] and last["written"] == 1
     assert [i["label"] for i in client.get("/api/data/instances", params={"class": LIB + "Book"}).json()["items"]] == ["New Book"]
+
+    # the data of a mapping can be removed while the mapping stays; "refresh all" then leaves it alone
+    gone = client.post(f"/api/data/mappings/{ma['id']}/unload", headers=H).json()
+    assert gone["paused"] is True and gone["lastLoad"]["removed"] is True and gone["key"] == "id"
+    assert client.get("/api/data/summary").json()["counts"] == {LIB + "Book": 1}
+    again = client.post("/api/data/refresh", headers=H).json()
+    assert [m["name"] for m in again["skipped"]] == ["authors → Author"] and [m["name"] for m in again["loaded"]] == ["books → Book"]
+    assert client.post(f"/api/data/mappings/{ma['id']}/load", headers=H).json()["lastLoad"]["written"] == 2      # loading it by itself brings it back
+    assert client.post("/api/data/refresh", headers=H).json()["skipped"] == []
 
     assert client.delete(f"/api/data/sources/{books}", headers=H).status_code == 409                # still used by a mapping
     assert client.delete(f"/api/data/mappings/{mb['id']}", headers=H).status_code == 204
@@ -115,7 +126,7 @@ def test_what_a_mapping_must_have(ws, client):
     assert bad(key="").status_code == 422 and bad(**{"class": ""}).status_code == 422 and bad(template="https://example.org/Book/").status_code == 422
     assert bad(columns=[{"column": "author_id", "property": LIB + "writtenBy", "kind": "link"}]).status_code == 422   # a link needs to know where its targets live
     r = client.post("/api/data/mappings/preview", json={"mapping": {**book_mapping(src), "key": "nope"}}, headers=H)
-    assert r.status_code == 422 and "isbn" in r.json()["detail"]
+    assert r.status_code == 400 and "isbn" in r.json()["detail"]
     assert client.post("/api/data/sources/file", files={"file": ("notes.pdf", b"x", "application/pdf")}, headers=H).status_code == 415
 
 
@@ -135,3 +146,75 @@ def test_an_excel_file_has_one_table_per_sheet(ws, client, tmp_path):
     assert pre["columns"] == ["id", "name", "since"] and pre["rows"] == [["V1", "Acme Paper", "2019-04-01"], ["V2", "Blue Ink", None]]   # the empty row is skipped
     m = client.post("/api/data/mappings", json={"mapping": {"source": sid, "table": "Vendors", "class": LIB + "Author", "key": "id", "label": "name", "columns": []}}, headers=H).json()
     assert client.post(f"/api/data/mappings/{m['id']}/load", headers=H).json()["lastLoad"]["written"] == 2
+
+
+def test_the_loaded_data_becomes_a_file_that_imports_the_model(ws, client, tmp_path):
+    import pyoxigraph as ox
+    model = MODEL.replace(":Author a owl:Class .", "<https://example.org/library> a owl:Ontology .\n:Author a owl:Class .")
+    fid = upload(client, "library.ttl", model).json()["id"]
+    books, authors = add_file(client, "books.csv", BOOKS), add_file(client, "authors.csv", AUTHORS)
+    client.post("/api/data/mappings", json={"mapping": book_mapping(books)}, headers=H)
+    client.post("/api/data/mappings", json={"mapping": {"source": authors, "table": "authors", "class": LIB + "Author", "key": "id", "label": "name", "columns": []}}, headers=H)
+    assert client.get("/api/data/export").json()["files"] == []                                       # nothing is loaded yet
+    client.post("/api/data/refresh", headers=H)
+    plan = client.get("/api/data/export").json()["files"]
+    assert [(f["name"], f["model"], f["instances"], f["ontology"], f["folder"]) for f in plan] == [("library-data.ttl", "library.ttl", 4, "https://example.org/library", None)]
+
+    r = client.get("/api/data/export/download", params={"file": fid})
+    assert r.status_code == 200 and 'filename="library-data.ttl"' in r.headers["content-disposition"]
+    text = r.text
+    assert text.startswith("# Generated by OntoDesk") and "owl:imports <https://example.org/library>" in text
+    assert "book:111 rdf:type :Book ;" in text and ":writtenBy author:a1" in text and ':pages "320"^^xsd:integer' in text
+    triples = list(ox.parse(text.encode(), format=ox.RdfFormat.TURTLE))                                # it is valid Turtle
+    typed = {t.subject.value for t in triples if t.predicate.value.endswith("#type") and t.object.value in (LIB + "Book", LIB + "Author")}
+    assert typed == {"https://example.org/library/Book/111", "https://example.org/library/Book/222", "https://example.org/library/Author/a1", "https://example.org/library/Author/a2"}
+    assert any(t.object.value == 'Sam "Sky" Reader' for t in triples)
+    assert "Long River" not in (ws / "library.ttl").read_text()                                        # the model file is not touched
+    # without knowing where the actual model file is, there is no place to write to: only the download
+    assert client.post("/api/data/export", json={"file": fid}, headers=H).status_code == 400
+
+    # with the actual file known, the data file is written next to it, and never over a file that is not ours
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "library.ttl").write_text(model)
+    from ontodesk.versions.sync import set_origin
+    set_origin(fid, repo / "library.ttl")
+    done = client.post("/api/data/export", json={"file": fid}, headers=H)
+    assert done.status_code == 200 and done.json()["instances"] == 4 and (repo / "library-data.ttl").read_text().startswith("# Generated by OntoDesk")
+    assert client.post("/api/data/export", json={"file": fid}, headers=H).status_code == 200            # our own file is replaced
+    (repo / "library-data.ttl").write_text("# someone's own notes\n")
+    assert client.post("/api/data/export", json={"file": fid}, headers=H).status_code == 409
+
+
+def test_one_class_from_several_tables_and_the_count_of_different_values(ws, client):
+    """A list of values is spread over the tables that use it: each table names its own column, the same value is one instance."""
+    upload(client, "library.ttl", MODEL)
+    loans = add_file(client, "loans.csv", "loan,branch,branch_name\n1,N1,North\n2,N1,North\n3,S1,South\n4,,\n")
+    prof = client.post(f"/api/data/sources/{loans}/profile", json={"table": "loans", "columns": ["loan", "branch"]}, headers=H).json()
+    assert prof == {"rows": 4, "approx": False, "counts": {"loan": 4, "branch": 2}, "sample": None}
+    both = {"source": loans, "class": LIB + "Author", "inputs": [
+        {"table": "loans", "key": "branch", "label": "branch_name", "columns": [{"column": "branch", "property": LIB + "title"}]},
+        {"table": "loans", "key": "loan", "columns": []}]}
+    show = client.post("/api/data/mappings/preview", json={"mapping": both}, headers=H).json()
+    assert show["tables"] == [{"table": "loans", "rows": 3, "new": 2}, {"table": "loans", "rows": 4, "new": 4}]   # only the columns in use, each value once
+    assert show["stats"]["written"] == 6 and show["stats"]["noKey"] == 1
+    made = client.post("/api/data/mappings", json={"mapping": both}, headers=H).json()
+    assert made["name"] == "loans +1 → Author" and len(made["inputs"]) == 2 and made["key"] == "branch"
+    done = client.post(f"/api/data/mappings/{made['id']}/load", headers=H).json()["lastLoad"]
+    assert done["written"] == 6 and [t["new"] for t in done["tables"]] == [2, 4]
+    one = client.get("/api/data/instance", params={"iri": "https://example.org/library/Author/N1"}).json()
+    assert {"p": LIB + "title", "o": {"type": "literal", "value": "N1"}} in one["statements"]      # the key column can also be a property
+
+
+def test_all_quality_issues_download_as_one_csv(ws, client):
+    import csv
+    import io
+    fid = upload(client, "library.ttl", MODEL).json()["id"]
+    shown = client.get("/api/quality", params={"files": fid}).json()
+    assert all("_all" not in c for c in shown["checks"])
+    r = client.get("/api/quality/download", params={"files": fid})
+    assert r.status_code == 200 and 'filename="library-quality.csv"' in r.headers["content-disposition"]
+    rows = list(csv.reader(io.StringIO(r.text.lstrip("﻿"))))
+    assert rows[0] == ["Severity", "Check", "Term", "Address", "Message", "Related terms", "File"]
+    assert len(rows) - 1 == sum(c["count"] for c in shown["checks"])
+    assert any(row[2] == ":Book" and row[3] == LIB + "Book" and row[6] == "library.ttl" for row in rows[1:])

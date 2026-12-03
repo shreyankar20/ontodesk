@@ -213,6 +213,8 @@ function renderGraph(keepPositions) {
   network.on('click', p => {
     if (p.nodes.length) {
       const id = String(p.nodes[0]);
+      // an instance from the graph engine, drawn around its class: open it (it is not part of the file's graph)
+      if (id.startsWith('lit:data:')) { if (OntoDesk.openDataNode) OntoDesk.openDataNode(id); return; }
       if (id.startsWith('lit:')) return;
       if (id.startsWith('more:')) { const rest = id.slice(5), i = rest.indexOf(GSEP); revealGroup(rest.slice(0, i), rest.slice(i + 1)); return; }
       selectNode(p.nodes[0]);

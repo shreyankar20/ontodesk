@@ -149,6 +149,8 @@ reach files on your computer, connect a folder (see [RUN.md](RUN.md)) or use **D
 ## 8. Check quality
 
 Open the **Quality** tab. Findings are grouped by check; click a term in a finding to select it.
+**Download** saves all findings of the open files as one CSV file, one row per finding, including those past the
+first ones the tab lists.
 
 ![Quality report](images/09-quality.png)
 
@@ -168,17 +170,37 @@ engine, and the file keeps only the model.
    **Test connection** to check. Without Fuseki, choose **Built into the app**.
 2. **Data sources:** add a CSV or Excel file, a PostgreSQL database or a Snowflake account. Sources are only read.
    Passwords and keys stay on this computer and are not shown again.
-3. **Mappings:** press **+ New mapping**, or select a class and use **Map a table…** in its **Data** section.
-   - Choose the source and the table, or tick **Use a query instead**.
-   - **Key column** identifies a row. **Name column** gives each instance its name.
-   - **Address of each instance** is where an instance lives; `{key}` is replaced by the key. Keep it stable.
-   - Under **Columns**, each column becomes a property. A column that links to another class is set to
-     **a link to another term**, with the address where those terms live.
-   - **Preview** shows the first rows as they would be loaded. **Save and load** loads the whole table.
+3. **Mappings:** press **+ New mapping**. All mappings, for every class, are listed and managed here.
+   - Choose the source, the class the rows become, and the **Address of each instance**: where an instance lives;
+     `{key}` is replaced by the key. Keep it stable.
+   - Each table has its own box. Choose the table (or tick **Use a query instead**), its **Key column**, which
+     identifies an instance, and optionally its **Name column**.
+   - Tick the columns to load under **Use** and say which property each becomes. A column that is not ticked is
+     not read. A column that links to another class is set to **a link to another term**, with the address where
+     those terms live. The key column can be ticked too, to keep the key as a property.
+   - **Search columns** narrows a long list; **Only used** shows the ticked ones.
+   - Each column shows how many different values it has, counted in the first 100,000 rows as soon as the table
+     is chosen. **few values** marks a short list such as a code, type or status, which is what is worth loading
+     to filter by. **one per row** marks a column that identifies a row: right as the key of a master table, not
+     as a list. The columns are ordered by how well they suit master data: short lists first, the fewest values
+     first. **Count in the whole table** gives the numbers for all rows; search first to count only some columns.
+     On Snowflake the counts are estimates.
+   - Choose a table by typing part of its name in the **Table** field.
+   - **+ Add another table** fills the same class from one more table, with its own key column and columns. The
+     same key in two tables is one instance.
+   - Only the different values of the ticked columns are pulled, not every row.
+   - **Preview** shows the first rows as they would be loaded. **Save and load** loads everything.
 4. **Refresh:** each mapping has **Refresh**; **Refresh all** reloads everything. A refresh replaces the earlier
    load completely.
+5. **Remove data:** **Remove loaded data** empties what a mapping loaded and keeps the mapping; it is left out of
+   **Refresh all** until you press **Load** on it. **Delete** removes the mapping together with its data.
 
-A class with data shows the number of instances in its **Data** section; **show** lists them. In the SPARQL tab,
+To hand the data to an application, use **Export data file…** under **Data → Mappings**. It writes the loaded
+instances as `<model>-data.ttl`, a Turtle file that imports the model. The ontology file itself is not changed.
+The data file is a snapshot; export again after a refresh.
+
+A class with data lists its pulled instances in the Inspector, under **Instances from data**. Everything else
+about the data is under **Data** in the top bar. In the SPARQL tab,
 choose **Data store** to query the model and the data together.
 
 ## 11. Keep things safe

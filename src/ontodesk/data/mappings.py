@@ -66,22 +66,9 @@ def default_template(class_iri: str) -> str:
     return f"{class_iri[:cut].rstrip('#/')}/{class_iri[cut + 1:]}/{{key}}"
 
 
-def check(m: dict) -> dict:
-    """A mapping as sent by the page, made complete; refuses what could not be loaded."""
-    out = {k: m.get(k) for k in ("name", "source", "table", "query", "class", "key", "template", "label", "columns", "lastLoad")}
-    if not out["class"] or _BAD_IRI.search(out["class"]):
-        raise ApiError(422, "bad_mapping", "Choose the class the rows belong to.")
-    if not out["source"]:
-        raise ApiError(422, "bad_mapping", "Choose the data source.")
-    if not out["table"] and not out["query"]:
-        raise ApiError(422, "bad_mapping", "Choose a table.")
-    if not out["key"]:
-        raise ApiError(422, "bad_mapping", "Choose the column that identifies a row (its key).")
-    out["template"] = (out["template"] or default_template(out["class"])).strip()
-    if "{key}" not in out["template"] or _BAD_IRI.search(out["template"].replace("{key}", "")):
-        raise ApiError(422, "bad_mapping", "The address of a row must be a web address that contains {key}, for example https://example.org/Vendor/{key}.")
+def _columns(raw) -> list[dict]:
     cols = []
-    for c in out["columns"] or []:
+    for c in raw or []:
         if not c.get("column") or not c.get("property"):
             continue
         if _BAD_IRI.search(c["property"]):
@@ -96,8 +83,46 @@ def check(m: dict) -> dict:
             col["datatype"] = c.get("datatype") or ""
             col["lang"] = c.get("lang") or ""
         cols.append(col)
-    out["columns"] = cols
-    out["name"] = (out["name"] or "").strip() or f"{out['table'] or 'query'} → {out['class'].rsplit('#', 1)[-1].rsplit('/', 1)[-1]}"
+    return cols
+
+
+def inputs_of(m: dict) -> list[dict]:
+    """The tables a mapping reads. A mapping written before there could be several has the one table in itself."""
+    return m.get("inputs") or [{k: m.get(k) for k in ("table", "query", "key", "label", "columns")}]
+
+
+def where(m: dict) -> str:
+    """The tables of a mapping, as said to a person."""
+    return ", ".join(dict.fromkeys(i.get("table") or "a query" for i in inputs_of(m)))
+
+
+def check(m: dict) -> dict:
+    """A mapping as sent by the page, made complete; refuses what could not be loaded.
+
+    A mapping fills one class from one or more tables of a source. Each table says for itself which column is
+    the key and which columns become which property; rows with the same key are the same instance, whichever
+    table they come from."""
+    out = {k: m.get(k) for k in ("name", "source", "class", "template", "lastLoad")}
+    if not out["class"] or _BAD_IRI.search(out["class"]):
+        raise ApiError(422, "bad_mapping", "Choose the class the rows belong to.")
+    if not out["source"]:
+        raise ApiError(422, "bad_mapping", "Choose the data source.")
+    inputs = []
+    for raw in inputs_of(m):
+        inp = {"table": raw.get("table") or "", "query": raw.get("query") or "", "key": raw.get("key") or "", "label": raw.get("label") or ""}
+        if not inp["table"] and not inp["query"]:
+            raise ApiError(422, "bad_mapping", "Choose a table.")
+        if not inp["key"]:
+            raise ApiError(422, "bad_mapping", f"Choose the column of {inp['table'] or 'the query'} that identifies a row (its key).")
+        inp["columns"] = _columns(raw.get("columns"))
+        inputs.append(inp)
+    out["template"] = (out["template"] or default_template(out["class"])).strip()
+    if "{key}" not in out["template"] or _BAD_IRI.search(out["template"].replace("{key}", "")):
+        raise ApiError(422, "bad_mapping", "The address of a row must be a web address that contains {key}, for example https://example.org/Vendor/{key}.")
+    out["inputs"] = inputs
+    out.update(inputs[0])                            # the first table also at the top, where older readers look
+    first = inputs[0]["table"] or "query"
+    out["name"] = (out["name"] or "").strip() or f"{first}{f' +{len(inputs) - 1}' if len(inputs) > 1 else ''} → {out['class'].rsplit('#', 1)[-1].rsplit('/', 1)[-1]}"
     return out
 
 
@@ -105,8 +130,8 @@ def put(mid: str | None, m: dict) -> dict:
     with lock:
         data = all_mappings()
         mid = mid or uuid.uuid4().hex[:10]
-        kept = (data.get(mid) or {}).get("lastLoad")
-        data[mid] = {**check(m), "lastLoad": kept}
+        old = data.get(mid) or {}
+        data[mid] = {**check(m), "lastLoad": old.get("lastLoad"), "paused": bool(old.get("paused"))}
         _save(data)
         return {**data[mid], "id": mid}
 
@@ -155,17 +180,19 @@ def _value(v, datatype: str, lang: str) -> str | None:
     return _lit(text) + (f"^^<{kind}>" if kind and kind != XSD + "string" else "")
 
 
-def statements(m: dict, columns: list[str], rows: list[tuple]) -> tuple[list[str], dict]:
-    """The rows of a source as N-Triples lines, with a count of what was read, written and left out."""
-    if m["key"] not in columns:
-        raise ApiError(422, "bad_mapping", f"The key column {m['key']} is not in the source (any more). Its columns are: {', '.join(columns)}.")
+def statements(m: dict, columns: list[str], rows: list[tuple], inp: dict | None = None, seen: set | None = None) -> tuple[list[str], dict]:
+    """The rows of one table as N-Triples lines, with a count of what was read, written and left out.
+    `seen` holds the instances other tables of the same mapping wrote already."""
+    inp = inp or inputs_of(m)[0]
+    if inp["key"] not in columns:
+        raise ApiError(422, "bad_mapping", f"The key column {inp['key']} is not in the source (any more). Its columns are: {', '.join(columns)}.")
     at = {c: i for i, c in enumerate(columns)}
-    missing = [c["column"] for c in m["columns"] if c["column"] not in at] + ([m["label"]] if m.get("label") and m["label"] not in at else [])
-    lines, seen = [], set()
+    missing = [c["column"] for c in inp["columns"] if c["column"] not in at] + ([inp["label"]] if inp.get("label") and inp["label"] not in at else [])
+    lines, seen = [], set() if seen is None else seen
     stats = {"rows": 0, "written": 0, "noKey": 0, "duplicates": 0, "missingColumns": missing}
     for row in rows:
         stats["rows"] += 1
-        key = row[at[m["key"]]]
+        key = row[at[inp["key"]]]
         if key is None or str(key).strip() == "":
             stats["noKey"] += 1
             continue
@@ -176,11 +203,11 @@ def statements(m: dict, columns: list[str], rows: list[tuple]) -> tuple[list[str
             seen.add(s)
             stats["written"] += 1
             lines.append(f"{s} <{RDF_TYPE}> <{m['class']}> .")
-        if m.get("label") and m["label"] in at:
-            lab = _value(row[at[m["label"]]], XSD + "string", "")
+        if inp.get("label") and inp["label"] in at:
+            lab = _value(row[at[inp["label"]]], XSD + "string", "")
             if lab:
                 lines.append(f"{s} <{RDFS_LABEL}> {lab} .")
-        for c in m["columns"]:
+        for c in inp["columns"]:
             if c["column"] not in at:
                 continue
             v = row[at[c["column"]]]
@@ -196,12 +223,37 @@ def statements(m: dict, columns: list[str], rows: list[tuple]) -> tuple[list[str
     return lines, stats
 
 
+def _used(inp: dict) -> list[str]:
+    """The columns of a table that the mapping needs. Only these are read."""
+    return list(dict.fromkeys([inp["key"]] + ([inp["label"]] if inp.get("label") else []) + [c["column"] for c in inp["columns"]]))
+
+
+def _read_all(m: dict, limit: int | None = None) -> tuple[list[str], dict, list[dict]]:
+    """Every table of a mapping, read and turned into statements. Only the columns in use are asked for, and each
+    different combination of their values once, so a column of a very large table arrives as its list of values."""
+    src = config.source(m["source"])
+    lines, seen, per = [], set(), []
+    total = {"rows": 0, "written": 0, "noKey": 0, "duplicates": 0, "missingColumns": []}
+    for inp in inputs_of(m):
+        cols, rows = sources.read(src, inp.get("table") or None, inp.get("query") or None, limit, _used(inp))
+        got, stats = statements(m, cols, rows, inp, seen)
+        lines += got
+        for k in ("rows", "written", "noKey", "duplicates"):
+            total[k] += stats[k]
+        total["missingColumns"] += stats["missingColumns"]
+        per.append({"table": inp.get("table") or "a query", "rows": stats["rows"], "new": stats["written"], "columns": cols,
+                    "sample": [[None if v is None else str(v) for v in r] for r in rows[:PREVIEW_ROWS]]})
+    lines = list(dict.fromkeys(lines))
+    total["statements"] = len(lines)
+    return lines, total, per
+
+
 def preview(m: dict) -> dict:
     """The first rows of a mapping as they would be loaded. Nothing is written."""
     m = check(m)
-    cols, rows = sources.read(config.source(m["source"]), m.get("table"), m.get("query"), PREVIEW_ROWS)
-    lines, stats = statements(m, cols, rows)
-    return {"columns": cols, "rows": [[None if v is None else str(v) for v in r] for r in rows[:PREVIEW_ROWS]], "statements": lines[:200], "stats": stats}
+    lines, stats, per = _read_all(m, PREVIEW_ROWS)
+    return {"columns": per[0]["columns"], "rows": per[0]["sample"], "statements": lines[:200], "stats": stats,
+            "tables": [{k: p[k] for k in ("table", "rows", "new")} for p in per]}
 
 
 def load(mid: str, engine=None) -> dict:
@@ -210,20 +262,38 @@ def load(mid: str, engine=None) -> dict:
     engine = engine or engines.current()
     started = time.monotonic()
     try:
-        cols, rows = sources.read(config.source(m["source"]), m.get("table"), m.get("query"))
-        lines, stats = statements(m, cols, rows)
+        lines, stats, per = _read_all(m)
         engine.put_graph(DATA_GRAPH + mid, ("\n".join(lines) + "\n").encode("utf-8") if lines else b"")
         result = {"when": now_iso(), "ok": True, "seconds": round(time.monotonic() - started, 1), **stats}
+        if len(per) > 1:
+            result["tables"] = [{k: p[k] for k in ("table", "rows", "new")} for p in per]
     except ApiError as err:
         result = {"when": now_iso(), "ok": False, "error": err.detail}
     with lock:
         data = all_mappings()
         if mid in data:
             data[mid]["lastLoad"] = result
+            if result["ok"]:
+                data[mid]["paused"] = False        # loading it again switches it back on
             _save(data)
     if not result["ok"]:
         raise ApiError(502, "load_failed", result["error"])
     return {**m, "lastLoad": result}
+
+
+def unload(mid: str, engine=None) -> dict:
+    """Remove what a mapping loaded and keep the mapping. It stays switched off (left out of "refresh all")
+    until it is loaded again by itself."""
+    m = get(mid)
+    (engine or engines.current()).drop_graph(DATA_GRAPH + mid)
+    with lock:
+        data = all_mappings()
+        if mid in data:
+            data[mid]["lastLoad"] = {"when": now_iso(), "ok": True, "removed": True}
+            data[mid]["paused"] = True
+            _save(data)
+            m = {**data[mid], "id": mid}
+    return m
 
 
 # ---------------------------------------------------------------- the model, and reading the data back
@@ -268,8 +338,24 @@ def instances(class_iri: str, limit: int = 50, offset: int = 0, search: str = ""
 
 
 def instance(iri: str, engine=None) -> dict:
+    """Everything the engine holds about one loaded instance, and where it was loaded from."""
     if _BAD_IRI.search(iri):
         raise ApiError(400, "bad_request", "Not a valid address.")
     res = (engine or engines.current()).select(
-        f'SELECT DISTINCT ?p ?o WHERE {{ GRAPH ?g {{ <{iri}> ?p ?o }} FILTER(STRSTARTS(STR(?g), "{DATA_GRAPH}")) }} ORDER BY ?p')
-    return {"iri": iri, "statements": [{"p": r[0]["value"], "o": r[1]} for r in res["rows"]]}
+        f'SELECT DISTINCT ?g ?p ?o WHERE {{ GRAPH ?g {{ <{iri}> ?p ?o }} FILTER(STRSTARTS(STR(?g), "{DATA_GRAPH}")) }} ORDER BY ?p')
+    seen, statements, graphs = set(), [], []
+    for g, p_, o in res["rows"]:
+        if g["value"] not in graphs:
+            graphs.append(g["value"])
+        key = (p_["value"], json.dumps(o, sort_keys=True))
+        if key not in seen:                          # the same fact loaded by two mappings is shown once
+            seen.add(key)
+            statements.append({"p": p_["value"], "o": o})
+    maps, names = all_mappings(), {k: v.get("name") or k for k, v in config.sources().items()}
+    origin = []
+    for g in graphs:
+        m = maps.get(g[len(DATA_GRAPH):])
+        if m:
+            origin.append({"mapping": m["name"], "source": names.get(m.get("source"), "a source that was removed"), "table": where(m),
+                           "key": inputs_of(m)[0].get("key"), "loaded": (m.get("lastLoad") or {}).get("when")})
+    return {"iri": iri, "statements": statements, "origin": origin}
