@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.0 (in work)
+
+OntoDesk becomes a pipeline of stages: Vocabulary, Taxonomy, Ontology, Rules, Mapping, Data, Check, Publish.
+
+- **New layout**: the stages down the left, one working area per stage, and **Home**, which shows where each stage stands and what to do next. No stage is required.
+- The graph, browser, inspector and source are the **Ontology** stage. Mappings and data sources are the **Mapping** stage. What is loaded and the graph engine are the **Data** stage, with a list of loaded classes. Checks, shapes and the reasoner are the **Check** stage. Files, Git and search stay in the top bar.
+- **Vocabulary**: the words your organisation uses, each with a definition, other names, a source and a status (draft, reviewed, approved). Kept as SKOS in `vocabulary.ttl` in the workspace, so Git carries it. Import from a spreadsheet (CSV, Excel), a SKOS file, or glossary text; find the same term under two names and merge; mark many terms at once.
+- **Assistant** (off until switched on): a language model on your own computer, or at an address you give, that reads a file and proposes terms with draft definitions. For a sheet it sees the column names and a few values, never the rows; for a document, the phrases that look like terms with a sentence each. Each proposal is compared with the vocabulary (new, already there under another name, same name with another meaning) and waits in a list for you to accept, change or reject. Accepted terms are drafts marked as suggested. The app reads the computer's memory and says which size of model fits; it ships no model. A note about your organisation is given to the model with every question.
+- **Documents**: Import reads PDF, Word and PowerPoint files. Without the assistant it lists glossary lines and phrases that look like terms (abbreviations with their long form, capitalised phrases, phrases that come back).
+- Docker: an optional model service (`docker compose --profile assistant up -d`).
+- Taxonomy, the rule editor and Publish say what they will do; they are built next.
+- **New look**: Home draws the pipeline as one line of numbered steps, with what is waiting and what happened lately. Each family of stages has its colour (words, model, data, deliver). The stage list has three states: shown, icons only, hidden. The Ontology toolbar is one row, with the graph options behind **View**. New type, colours and surfaces in both themes.
+
 ## 1.3.0
 
 - **Suggest master data**: the app looks the tables of a source over and suggests the columns that hold lists of values: few values that repeat, the same values in several tables (one list fed from all of them), and identifiers. SQL files you give mark the columns used in filters and joins. Tick suggestions, pick or add the class, and the mappings are created; nothing is loaded. The list downloads as CSV.

@@ -11,7 +11,7 @@ const q = c => { const i = c.indexOf(':'); return NS[c.slice(0, i)] + c.slice(i 
 const RDF_TYPE = q('rdf:type'), SUBCLASS = q('rdfs:subClassOf'), EQCLASS = q('owl:equivalentClass');
 const RDF_FIRST = q('rdf:first');
 // Bridge for add-on scripts (static/editor.js): shared helpers plus hook lists the page calls.
-const OntoDesk = window.OntoDesk = { hooks: { literal: [], details: [], relation: [], view: [], close: [], quality: [] }, current: null };
+const OntoDesk = window.OntoDesk = { hooks: { literal: [], details: [], relation: [], view: [], close: [], quality: [], stage: [] }, current: null };
 // one shared collator: localeCompare(…, options) builds a new collator per call, which made sorting
 // 50k names take seconds
 const COLL = new Intl.Collator(undefined, { numeric: true });

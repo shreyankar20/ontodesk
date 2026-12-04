@@ -1,0 +1,107 @@
+"""Endpoints for the vocabulary: terms with a definition, other names, a source and a status."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, File, Request, UploadFile
+from pydantic import BaseModel
+
+from ontodesk.core import vocab
+from ontodesk.core.store import ApiError, write_guard
+
+router = APIRouter()
+MAX_IMPORT = 20 * 1024 * 1024
+
+
+class TermBody(BaseModel):
+    iri: str | None = None
+    label: str | None = None
+    definition: str | None = None
+    alt: list[str] | None = None
+    source: str | None = None
+    status: str | None = None
+    namespace: str | None = None
+
+
+class ManyBody(BaseModel):
+    iris: list[str]
+    status: str | None = None
+
+
+class MergeBody(BaseModel):
+    keep: str
+    drop: list[str]
+
+
+class ImportBody(BaseModel):
+    terms: list[dict]
+    namespace: str | None = None
+    source: str = ""
+
+
+class TextBody(BaseModel):
+    text: str
+
+
+@router.get("/api/vocab")
+def vocab_list() -> dict:
+    return vocab.listing()
+
+
+@router.post("/api/vocab/terms", status_code=201)
+def vocab_add(body: TermBody, request: Request) -> dict:
+    write_guard(request)
+    return vocab.add(body.model_dump(exclude={"iri", "namespace"}), body.namespace)
+
+
+@router.put("/api/vocab/terms")
+def vocab_update(body: TermBody, request: Request) -> dict:
+    write_guard(request)
+    if not body.iri:
+        raise ApiError(422, "bad_request", "Say which term.")
+    return vocab.update(body.iri, body.model_dump(exclude={"iri", "namespace"}))
+
+
+@router.post("/api/vocab/remove")
+def vocab_remove(body: ManyBody, request: Request) -> dict:
+    write_guard(request)
+    return vocab.remove(body.iris)
+
+
+@router.post("/api/vocab/status")
+def vocab_status(body: ManyBody, request: Request) -> dict:
+    write_guard(request)
+    return vocab.set_status(body.iris, body.status or "")
+
+
+@router.get("/api/vocab/duplicates")
+def vocab_duplicates() -> dict:
+    return vocab.duplicates()
+
+
+@router.post("/api/vocab/merge")
+def vocab_merge(body: MergeBody, request: Request) -> dict:
+    write_guard(request)
+    return vocab.merge(body.keep, body.drop)
+
+
+@router.post("/api/vocab/import/read")
+async def vocab_import_read(request: Request, file: UploadFile = File(...)) -> dict:
+    """What a spreadsheet, a SKOS file or a text file would bring in. Nothing is added yet."""
+    write_guard(request)
+    data = await file.read(MAX_IMPORT + 1)
+    if len(data) > MAX_IMPORT:
+        raise ApiError(413, "too_large", "That file is larger than 20 MB.")
+    return vocab.read_import(file.filename or "terms.txt", data)
+
+
+@router.post("/api/vocab/import/text")
+def vocab_import_text(body: TextBody, request: Request) -> dict:
+    """Glossary lines from pasted text."""
+    write_guard(request)
+    return vocab.read_import("pasted.txt", body.text.encode("utf-8"))
+
+
+@router.post("/api/vocab/import", status_code=201)
+def vocab_import(body: ImportBody, request: Request) -> dict:
+    write_guard(request)
+    return vocab.bring_in(body.terms, body.namespace, body.source)

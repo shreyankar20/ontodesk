@@ -7,18 +7,27 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 3l5 9 5-9' stroke='%2364748b' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='3' cy='3' r='2' fill='%23D4A017'/%3E%3Ccircle cx='13' cy='3' r='2' fill='%232F6FDB'/%3E%3Ccircle cx='8' cy='12.5' r='2' fill='%2316A085'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/static/css/app.css?v={{assets}}">
 <link rel="stylesheet" href="/static/css/editor.css?v={{assets}}">
 </head>
 <body>
 <div id="app">
-  <header class="topbar">
+  <header class="topbar main-bar">
+    <div class="tb-l">
+    <button id="railBtn" class="icon-btn" type="button" aria-controls="rail" title="Stages: shown, icons only, hidden" aria-label="Stages"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
     <div class="brand">
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2.6" fill="#D99A0B"/><circle cx="19" cy="7" r="2.6" fill="#4C8DF6"/><circle cx="12" cy="18" r="2.6" fill="#2BAE8E"/><path d="M7.4 6.4 16.5 7M6.3 8.2l4.4 7.6M17.6 9.3l-4.2 6.6" stroke="currentColor" stroke-width="1.3" fill="none" opacity=".55"/></svg>
       OntoDesk
     </div>
-    <button id="browserBtn" class="btn" type="button" aria-pressed="false" aria-controls="browser" title="Show or hide the class / property / individual browser">Browser</button>
+    <span class="tb-stage" id="railNow" hidden></span>
+    </div>
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2"/></svg>
+      <input id="search" type="search" placeholder="Search terms, classes, properties  ( / )" autocomplete="off" disabled>
+      <div id="searchResults" class="results" hidden></div>
+    </div>
+    <div class="tb-r">
     <input type="file" id="file" accept=".ttl,.turtle,.n3,.nt,text/turtle" multiple hidden>
     <div class="files-wrap">
       <button id="filesBtn" class="btn" type="button" aria-expanded="false" aria-controls="filesPanel">Files <span class="ws-name" id="filesWs" hidden></span><span class="count" id="filesCount">0</span></button>
@@ -32,111 +41,159 @@
         </div>
       </div>
     </div>
-    <button id="dataBtn" class="btn" type="button" title="Instance data kept outside the files: the graph engine, data sources, and mappings from a table to a class">Data</button>
+    <button id="dataBtn" class="btn" type="button" hidden>Data</button>
     <button id="gitBtn" class="btn" type="button" title="Work together through a Git repository">Git</button>
-    <div class="search">
-      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2"/></svg>
-      <input id="search" type="search" placeholder="Search nodes  ( / )" autocomplete="off" disabled>
-      <div id="searchResults" class="results" hidden></div>
-    </div>
-    <div class="toggles">
-      <label title="Draw rdf:type edges from individuals to their classes"><input type="checkbox" id="optType"> rdf:type edges</label>
-      <label title="Show predicate names on edges"><input type="checkbox" id="optLabels" checked> Edge labels</label>
-      <label title="Show the selected node's literal values as small satellite nodes"><input type="checkbox" id="optLits"> Literal values</label>
-      <label>Node text
-        <select id="optLabelMode">
-          <option value="local">Local name</option>
-          <option value="label">rdfs:label / skos:prefLabel</option>
-        </select>
-      </label>
-      <label title="How many neighbours to reveal per relation each time you expand a node">Expand
-        <input type="number" id="optLimit" class="num" min="1" max="500" value="10"> per relation</label>
-    </div>
-    <!-- always its own row, so the editing controls (added here by static/editor.js) do not jump between rows
-         when their width changes: editing on the left, view buttons on the right -->
-    <div class="actions" id="actions">
-      <span class="spacer"></span>
-      <button id="resetBtn" class="btn" type="button" title="Back to the schema-only starting view" disabled>Reset view</button>
-      <button id="modeBtn" class="btn" type="button" disabled>Show everything</button>
-      <button id="fitBtn" class="btn" type="button" disabled>Fit</button>
+    <button id="assistBtn" class="btn assist-btn" type="button" title="The assistant"><span class="adot" aria-hidden="true"></span>Assistant</button>
     </div>
   </header>
 
-  <div class="statsbar" id="stats"><span>No file open</span></div>
-
-  <main class="workspace" id="workspace">
-    <aside class="browser" id="browser" aria-label="Ontology browser">
-      <div class="br-tabs" role="tablist">
-        <button type="button" role="tab" data-tab="classes" class="active" aria-selected="true">Classes</button>
-        <button type="button" role="tab" data-tab="objprops" aria-selected="false">Object props</button>
-        <button type="button" role="tab" data-tab="dataprops" aria-selected="false">Data props</button>
-        <button type="button" role="tab" data-tab="individuals" aria-selected="false">Individuals</button>
-      </div>
-      <div class="br-tools">
-        <input id="brFilter" type="search" placeholder="Filter" autocomplete="off" aria-label="Filter the list">
-        <select id="brClassFilter" aria-label="Only individuals of this class" hidden></select>
-      </div>
-      <div class="br-body" id="brBody" role="tree"><div class="br-empty">Open a file to browse its classes, properties and individuals.</div></div>
-      <div class="br-foot" id="brFoot"></div>
-    </aside>
-    <div class="vsplit" id="bsplit" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
-    <section class="graph-pane" aria-label="Graph">
-      <div id="graph"></div>
-      <div id="empty" class="empty">
-        <div class="drop-card">
-          <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2.6" fill="#D99A0B"/><circle cx="19" cy="7" r="2.6" fill="#4C8DF6"/><circle cx="12" cy="18" r="2.6" fill="#2BAE8E"/><path d="M7.4 6.4 16.5 7M6.3 8.2l4.4 7.6M17.6 9.3l-4.2 6.6" stroke="currentColor" stroke-width="1.2" fill="none" opacity=".5"/></svg>
-          <h2>Open a Turtle file</h2>
-          <p>Or drop one here. It is checked for valid Turtle and drawn with classes, individuals and properties as separate kinds of nodes. Click any node to see its SKOS description and its block in the source.</p>
-          <div class="row">
-            <button class="btn primary" type="button" id="openFileStart">Open a file…</button>
-
+  <div class="shell" id="shell">
+    <nav class="rail" id="rail" role="tablist" aria-label="Stages" aria-orientation="vertical">
+      <button type="button" role="tab" data-stage="home" class="" aria-selected="false" title="Home"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span class="lbl">Home</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-home"></span></button>
+      <div class="grp" aria-hidden="true">Words</div>
+      <button type="button" role="tab" data-stage="vocab" class="words" aria-selected="false" title="Vocabulary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h10a4 4 0 0 1 4 4v10H9a4 4 0 0 1-4-4zM9 10h6M9 14h4"/></svg><span class="lbl">Vocabulary</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-vocab"></span></button>
+      <button type="button" role="tab" data-stage="tax" class="words" aria-selected="false" title="Taxonomy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v5M12 9H6v4M12 9h6v4M6 13v3M18 13v3"/><circle cx="12" cy="4" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg><span class="lbl">Taxonomy</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-tax"></span></button>
+      <div class="grp" aria-hidden="true">Model</div>
+      <button type="button" role="tab" data-stage="onto" class="model" aria-selected="false" title="Ontology"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l5 9 5-8"/><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/></svg><span class="lbl">Ontology</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-onto"></span></button>
+      <button type="button" role="tab" data-stage="rules" class="model" aria-selected="false" title="Rules"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="lbl">Rules</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-rules"></span></button>
+      <div class="grp" aria-hidden="true">Data</div>
+      <button type="button" role="tab" data-stage="map" class="data" aria-selected="false" title="Mapping"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="6" height="14" rx="1"/><path d="M9 9h5l3 3-3 3H9M17 12h4"/></svg><span class="lbl">Mapping</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-map"></span></button>
+      <button type="button" role="tab" data-stage="data" class="data" aria-selected="false" title="Data"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg><span class="lbl">Data</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-data"></span></button>
+      <div class="grp" aria-hidden="true">Deliver</div>
+      <button type="button" role="tab" data-stage="check" class="out" aria-selected="false" title="Check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><span class="lbl">Check</span><span class="dot" aria-hidden="true"></span><span class="qbadge" id="qBadge" hidden></span></button>
+      <button type="button" role="tab" data-stage="pub" class="out" aria-selected="false" title="Publish"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg><span class="lbl">Publish</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-pub"></span></button>
+    </nav>
+    <div class="stages" id="stages">
+      <section class="stage" id="stage-home" data-stage="home" aria-label="Home" hidden>
+        <div class="stage-page" id="homePage"></div>
+      </section>
+      <section class="stage" id="stage-vocab" data-stage="vocab" aria-label="Vocabulary" hidden>
+        <div class="stage-page" id="vocabPage"></div>
+      </section>
+      <section class="stage" id="stage-tax" data-stage="tax" aria-label="Taxonomy" hidden>
+        <div class="stage-page" id="taxPage"></div>
+      </section>
+      <section class="stage stage-onto" id="stage-onto" data-stage="onto" aria-label="Ontology" hidden>
+        <header class="topbar onto-bar">
+        <button id="browserBtn" class="btn" type="button" aria-pressed="false" aria-controls="browser" title="Show or hide the class / property / individual browser">Browser</button>
+        <!-- one row: editing (added by static/editor.js) on the left, the view on the right -->
+        <div class="actions" id="actions">
+          <span class="spacer"></span>
+          <div class="view-wrap">
+            <button id="viewBtn" class="btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="viewPop" title="What the graph shows">View ▾</button>
+            <div class="toggles view-pop" id="viewPop" hidden>
+          <label title="Draw rdf:type edges from individuals to their classes"><input type="checkbox" id="optType"> rdf:type edges</label>
+          <label title="Show predicate names on edges"><input type="checkbox" id="optLabels" checked> Edge labels</label>
+          <label title="Show the selected node's literal values as small satellite nodes"><input type="checkbox" id="optLits"> Literal values</label>
+          <label>Node text
+            <select id="optLabelMode">
+              <option value="local">Local name</option>
+              <option value="label">rdfs:label / skos:prefLabel</option>
+            </select>
+          </label>
+          <label title="How many neighbours to reveal per relation each time you expand a node">Expand
+            <input type="number" id="optLimit" class="num" min="1" max="500" value="10"> per relation</label>
+            </div>
           </div>
-          <div id="recent" class="recent" hidden></div>
+          <button id="resetBtn" class="btn" type="button" title="Back to the schema-only starting view" disabled>Reset view</button>
+          <button id="modeBtn" class="btn" type="button" disabled>Show everything</button>
+          <button id="fitBtn" class="btn" type="button" disabled>Fit</button>
         </div>
-      </div>
-      <div id="progress" class="progress" hidden>Laying out graph&hellip; <span id="progressPct">0%</span></div>
-      <div id="legend" class="legend" hidden></div>
-      <div id="ctxMenu" class="ctx" role="menu" hidden></div>
-    </section>
-    <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
-    <aside class="side" id="side">
-      <section class="rpanel" aria-label="Inspector, SPARQL and quality checks">
-        <div class="rp-tabs" role="tablist">
-          <button type="button" role="tab" data-rtab="inspector" class="active" aria-selected="true">Inspector</button>
-          <button type="button" role="tab" data-rtab="sparql" aria-selected="false">SPARQL</button>
-          <button type="button" role="tab" data-rtab="quality" aria-selected="false">Quality <span class="qbadge" id="qBadge" hidden></span></button>
-        </div>
-        <div class="details" id="details" role="tabpanel" aria-label="Inspector">
-          <p class="hint">Open a Turtle file to begin.</p>
-        </div>
-        <div class="details pane" id="sparqlPane" role="tabpanel" aria-label="SPARQL" hidden>
-          <div class="sq-head">
-            <select id="sqExamples" aria-label="Example queries"></select>
-            <select id="sqTarget" aria-label="What the query runs on" title="Open files: the files you have open. Data store: the model together with the instance data in the graph engine."><option value="files">Open files</option><option value="data">Data store</option></select>
-            <label class="sq-lim">Max rows <input type="number" id="sqLimit" min="1" max="10000" value="1000"></label>
-            <button class="btn primary" type="button" id="sqRun">Run</button>
-          </div>
-          <textarea id="sqText" spellcheck="false" aria-label="SPARQL query"></textarea>
-          <div class="sq-meta" id="sqMeta">Read-only queries: SELECT, ASK, CONSTRUCT, DESCRIBE. The open file's prefixes are already declared. Ctrl+Enter runs.</div>
-          <div id="sqResults"></div>
-        </div>
-        <div class="details pane" id="qualityPane" role="tabpanel" aria-label="Quality checks" hidden>
-          <div class="q-head"><div id="qSummary" class="q-tabs" role="tablist" aria-label="Parts of the quality report"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun">Re-run</button></span></div>
-          <div id="qList"><p class="hint">Open a file to check it.</p></div>
+        </header>
+          <div class="statsbar" id="stats"><span>No file open</span></div>
+
+        <main class="workspace" id="workspace">
+            <aside class="browser" id="browser" aria-label="Ontology browser">
+              <div class="br-tabs" role="tablist">
+                <button type="button" role="tab" data-tab="classes" class="active" aria-selected="true">Classes</button>
+                <button type="button" role="tab" data-tab="objprops" aria-selected="false">Object props</button>
+                <button type="button" role="tab" data-tab="dataprops" aria-selected="false">Data props</button>
+                <button type="button" role="tab" data-tab="individuals" aria-selected="false">Individuals</button>
+              </div>
+              <div class="br-tools">
+                <input id="brFilter" type="search" placeholder="Filter" autocomplete="off" aria-label="Filter the list">
+                <select id="brClassFilter" aria-label="Only individuals of this class" hidden></select>
+              </div>
+              <div class="br-body" id="brBody" role="tree"><div class="br-empty">Open a file to browse its classes, properties and individuals.</div></div>
+              <div class="br-foot" id="brFoot"></div>
+            </aside>
+            <div class="vsplit" id="bsplit" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
+            <section class="graph-pane" aria-label="Graph">
+              <div id="graph"></div>
+              <div id="empty" class="empty">
+                <div class="drop-card">
+                  <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2.6" fill="#D99A0B"/><circle cx="19" cy="7" r="2.6" fill="#4C8DF6"/><circle cx="12" cy="18" r="2.6" fill="#2BAE8E"/><path d="M7.4 6.4 16.5 7M6.3 8.2l4.4 7.6M17.6 9.3l-4.2 6.6" stroke="currentColor" stroke-width="1.2" fill="none" opacity=".5"/></svg>
+                  <h2>Open a Turtle file</h2>
+                  <p>Or drop one here. It is checked for valid Turtle and drawn with classes, individuals and properties as separate kinds of nodes. Click any node to see its SKOS description and its block in the source.</p>
+                  <div class="row">
+                    <button class="btn primary" type="button" id="openFileStart">Open a file…</button>
+
+                  </div>
+                  <div id="recent" class="recent" hidden></div>
+                </div>
+              </div>
+              <div id="progress" class="progress" hidden>Laying out graph&hellip; <span id="progressPct">0%</span></div>
+              <div id="legend" class="legend" hidden></div>
+              <div id="ctxMenu" class="ctx" role="menu" hidden></div>
+            </section>
+            <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
+            <aside class="side" id="side">
+              <section class="rpanel" aria-label="Inspector and SPARQL">
+                <div class="rp-tabs" role="tablist">
+                  <button type="button" role="tab" data-rtab="inspector" class="active" aria-selected="true">Inspector</button>
+                  <button type="button" role="tab" data-rtab="sparql" aria-selected="false">SPARQL</button>
+                </div>
+                <div class="details" id="details" role="tabpanel" aria-label="Inspector">
+                  <p class="hint">Open a Turtle file to begin.</p>
+                </div>
+                <div class="details pane" id="sparqlPane" role="tabpanel" aria-label="SPARQL" hidden>
+                  <div class="sq-head">
+                    <select id="sqExamples" aria-label="Example queries"></select>
+                    <select id="sqTarget" aria-label="What the query runs on" title="Open files: the files you have open. Data store: the model together with the instance data in the graph engine."><option value="files">Open files</option><option value="data">Data store</option></select>
+                    <label class="sq-lim">Max rows <input type="number" id="sqLimit" min="1" max="10000" value="1000"></label>
+                    <button class="btn primary" type="button" id="sqRun">Run</button>
+                  </div>
+                  <textarea id="sqText" spellcheck="false" aria-label="SPARQL query"></textarea>
+                  <div class="sq-meta" id="sqMeta">Read-only queries: SELECT, ASK, CONSTRUCT, DESCRIBE. The open file's prefixes are already declared. Ctrl+Enter runs.</div>
+                  <div id="sqResults"></div>
+                </div>
+              </section>
+              <div class="hsplit" id="hsplit" role="separator" aria-orientation="horizontal" title="Drag to resize"></div>
+              <section class="source" aria-label="Turtle source">
+                <div class="source-head">
+                  <select id="srcFile" aria-label="Source file" disabled><option>Turtle source</option></select>
+                  <button class="icon-btn" id="srcPrev" type="button" title="Previous highlighted block" disabled>&uarr;</button>
+                  <button class="icon-btn" id="srcNext" type="button" title="Next highlighted block" disabled>&darr;</button>
+                  <span class="info" id="srcInfo"></span>
+                </div>
+                <div class="source-body" id="source"><div class="src-empty">The file's Turtle appears here. Selecting a node highlights the block that defines it; clicking a block selects its node.</div></div>
+              </section>
+            </aside>
+          </main>
+      </section>
+      <section class="stage" id="stage-rules" data-stage="rules" aria-label="Rules" hidden>
+        <div class="stage-page" id="rulesPage"></div>
+      </section>
+      <section class="stage" id="stage-map" data-stage="map" aria-label="Mapping" hidden>
+        <div class="stage-host" id="mapHost"></div>
+      </section>
+      <section class="stage" id="stage-data" data-stage="data" aria-label="Data" hidden>
+        <div class="stage-host" id="dataHost"></div>
+      </section>
+      <section class="stage" id="stage-check" data-stage="check" aria-label="Check" hidden>
+        <div class="stage-page check-page">
+          <div class="home-head"><h1>Check</h1><p>What the app finds in the open files: checks of the model, shapes, and the reasoner. Click a term to see it in the ontology.</p></div>
+            <div class="details pane" id="qualityPane" aria-label="Checks">
+              <div class="q-head"><div id="qSummary" class="q-tabs" role="tablist" aria-label="Parts of the quality report"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun">Re-run</button></span></div>
+              <div id="qList"><p class="hint">Open a file to check it.</p></div>
+            </div>
         </div>
       </section>
-      <div class="hsplit" id="hsplit" role="separator" aria-orientation="horizontal" title="Drag to resize"></div>
-      <section class="source" aria-label="Turtle source">
-        <div class="source-head">
-          <select id="srcFile" aria-label="Source file" disabled><option>Turtle source</option></select>
-          <button class="icon-btn" id="srcPrev" type="button" title="Previous highlighted block" disabled>&uarr;</button>
-          <button class="icon-btn" id="srcNext" type="button" title="Next highlighted block" disabled>&darr;</button>
-          <span class="info" id="srcInfo"></span>
-        </div>
-        <div class="source-body" id="source"><div class="src-empty">The file's Turtle appears here. Selecting a node highlights the block that defines it; clicking a block selects its node.</div></div>
+      <section class="stage" id="stage-pub" data-stage="pub" aria-label="Publish" hidden>
+        <div class="stage-page" id="pubPage"></div>
       </section>
-    </aside>
-  </main>
+    </div>
+  </div>
 </div>
 <div class="dragveil">Drop to open</div>
 <div id="toast" class="toast" hidden></div>
@@ -157,5 +214,8 @@
 <script src="/static/js/data.js?v={{assets}}" defer></script>
 <script src="/static/js/reason.js?v={{assets}}" defer></script>
 <script src="/static/js/git.js?v={{assets}}" defer></script>
+<script src="/static/js/assistant.js?v={{assets}}" defer></script>
+<script src="/static/js/vocab.js?v={{assets}}" defer></script>
+<script src="/static/js/shell.js?v={{assets}}" defer></script>
 </body>
 </html>

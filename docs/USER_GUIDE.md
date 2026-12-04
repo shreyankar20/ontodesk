@@ -279,6 +279,42 @@ by themselves. Files that are not Turtle are taken from one side as a whole, and
 for a Turtle file. A rebase asks at each of your commits that clashes. **Abort** puts everything back as it was before
 you started. Until you finish or abort, the other Git actions wait.
 
+## Vocabulary
+
+The **Vocabulary** stage holds the words your organisation uses, before anyone models them. Each term has a name, a
+definition, other names, a source and a status: draft, reviewed or approved. The terms are kept as SKOS in
+`vocabulary.ttl` in the workspace, an ordinary Turtle file that Git carries like the others. The address for terms is
+set with the first term and stays as it is.
+
+- **+ Term** adds one term. Pick a term in the list to change it on the right.
+- **Import…** reads a spreadsheet (CSV or Excel, one term per row; you say which column holds what), a SKOS file, or
+  text with one term per line such as "Overdue fee: a charge for returning an item late". You see what would come in
+  first. A term that is already there is skipped. Imported terms are drafts.
+- **Find duplicates** lists terms that look like one term: the same name, a name that is another term's other name,
+  or names that differ by a letter or two. Choose the one to keep; the others become its other names.
+- Tick several terms to mark them reviewed or approved, or to delete them.
+
+## Assistant
+
+The **Assistant** button in the top bar switches on a language model that helps where reading is needed. It is off
+until you switch it on, and the app works fully without it. It only suggests: nothing is added until you accept it.
+
+- **On this computer** uses a model service on your own computer (the usual one is Ollama; install it, or in Docker
+  start the optional service with `docker compose --profile assistant up -d`). Nothing leaves the computer. The app
+  shows how much memory the computer has and which size of model fits, lists the models the service has, and can have
+  it download another. Without a graphics card, expect about a minute for a sheet and a few minutes for a document.
+- **Other address** uses a service you name that speaks the OpenAI chat format, for example one your organisation
+  runs. What the app sends then goes to that service.
+- **About your organisation** is a short note (a few sentences and your abbreviations) that is given to the model
+  with every question. It is what keeps the model from guessing.
+
+In **Vocabulary → Import…**, **Read with the assistant** reads a file for terms. Of a sheet the model sees the column
+names and a few values of each, never the rows. Of a document the app first finds the phrases that look like terms,
+and the model defines them from the sentence they stand in. The result is a list: **New**, **Already there under
+another name** (add the name to the existing term, or keep them apart), and **Same name, another meaning**. Change
+what is wrong, untick what you do not want, and press **Add**. Added terms are drafts marked **suggested** until you
+review them.
+
 ## 12. Keep things safe
 
 - Turn **Read-only** on in the toolbar when you only want to look. Any attempt to change something then

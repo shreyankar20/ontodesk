@@ -41,23 +41,39 @@ function start() {
   // ---------- the Data dialog: mappings, sources, graph engine ----------
   const body = h('div', { class: 'body' });
   const dlg = h('dialog', { class: 'ontodesk wide data-dlg' }, body);
-  document.body.append(dlg);
+  ($('#mapHost') || document.body).append(dlg);
   let tab = 'mappings';
-  const TABS = [['mappings', 'Mappings'], ['sources', 'Data sources'], ['engine', 'Graph engine']];
+  // The window lives inside two stages of the app: Mapping (mappings, data sources) and Data (what is loaded, the
+  // graph engine). It is one element that sits in the stage that is showing.
+  const STAGE_TABS = { map: [['mappings', 'Mappings'], ['sources', 'Data sources']], data: [['loaded', 'Loaded data'], ['engine', 'Graph engine']] };
+  const STAGE_OF = { mappings: 'map', sources: 'map', loaded: 'data', engine: 'data' };
+  const HEAD = { map: ['Mapping', 'A mapping says which table fills which class. Nothing is loaded until you press Load.'],
+    data: ['Data', 'What the graph engine holds. The data is kept outside the .ttl files.'] };
+  const inline = !!$('#mapHost');
+  const visible = () => (inline ? ['map', 'data'].includes(R.stageNow && R.stageNow()) : dlg.open);
+  function reveal() {
+    if (!inline) { if (!dlg.open) dlg.showModal(); return; }
+    const stage = STAGE_OF[tab] || 'map';
+    $(stage === 'map' ? '#mapHost' : '#dataHost').append(dlg);
+    if (!dlg.open) dlg.show();
+    if (R.stage && R.stageNow() !== stage) R.stage(stage, { quiet: true });
+  }
   function frame(content) {
     body.classList.remove('editing');
-    body.replaceChildren(
-      h('h2', {}, 'Data'),
-      h('p', { class: 'chg-note' }, 'Data from your tables is kept outside the .ttl files. A mapping links a table to a class.'),
-      h('div', { class: 'dt-tabs', role: 'tablist' }, TABS.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: k === tab ? 'on' : null, onclick: () => open(k) }, label))),
+    const stage = STAGE_OF[tab] || 'map';
+    const tabs = inline ? STAGE_TABS[stage] : [...STAGE_TABS.map, STAGE_TABS.data[1]];
+    body.replaceChildren(...[
+      h('h2', {}, inline ? HEAD[stage][0] : 'Data'),
+      h('p', { class: 'chg-note' }, inline ? HEAD[stage][1] : 'Data from your tables is kept outside the .ttl files. A mapping links a table to a class.'),
+      h('div', { class: 'dt-tabs', role: 'tablist' }, tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', class: k === tab ? 'on' : null, onclick: () => open(k) }, label))),
       ...[].concat(content).filter(Boolean),
-      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close')));
+      inline ? null : h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'))].filter(Boolean));
   }
   async function open(which) {
     tab = which || tab;
     frame(h('p', { class: 'chg-note' }, 'Loading…'));
-    if (!dlg.open) dlg.showModal();
-    try { await ({ mappings: showMappings, sources: showSources, engine: showEngine })[tab](); }
+    reveal();
+    try { await ({ mappings: showMappings, sources: showSources, engine: showEngine, loaded: showLoaded })[tab](); }
     catch (err) { frame(h('p', { class: 'err' }, err.message)); }
   }
 
@@ -115,7 +131,7 @@ function start() {
           h('div', { class: 'dt-main' },
             h('div', { class: 'dt-name' }, h('strong', {}, m.name)),
             h('div', { class: 'dt-sub' }, h('code', {}, m.where || m.table || 'a query'), ' in ', m.sourceName, '  →  ',
-              S && S.nodes.has(m.class) ? h('button', { class: 'more', type: 'button', title: 'Show this class in the graph', onclick: () => { dlg.close(); selectNode(m.class, { focus: true }); } }, displayName(m.class)) : h('code', {}, displayName(m.class)),
+              S && S.nodes.has(m.class) ? h('button', { class: 'more', type: 'button', title: 'Show this class in the graph', onclick: () => { if (inline) R.stage('onto'); else dlg.close(); selectNode(m.class, { focus: true }); } }, displayName(m.class)) : h('code', {}, displayName(m.class)),
               loaded ? [' · ', h('button', { class: 'more', type: 'button', onclick: () => showInstances(m.class) }, 'show instances')] : null),
             h('div', { class: 'dt-sub' }, loadLine(m.lastLoad))),
           h('div', { class: 'dt-acts' }, refresh, unload, h('button', { class: 'btn', type: 'button', onclick: () => editMapping(m) }, 'Edit'),
@@ -386,6 +402,35 @@ function start() {
       if (grew && !listEl.contains(document.activeElement)) paintList();      // not under the user's hands while they type
       if (st.status !== 'running') { clearInterval(sgTimer); paintList(); }
     }, 1500);
+  }
+
+  // --- what the engine holds, class by class ---
+  async function showLoaded() {
+    let sum, maps;
+    try { [sum, { mappings: maps }] = await Promise.all([api('/api/data/summary'), api('/api/data/mappings')]); } catch (err) { frame(h('p', { class: 'err' }, err.message)); return; }
+    summary = sum;
+    const byClass = new Map();
+    for (const m of maps) { const x = byClass.get(m.class) || { maps: [], when: null }; x.maps.push(m); if (m.lastLoad && m.lastLoad.ok && (!x.when || m.lastLoad.when > x.when)) x.when = m.lastLoad.when; byClass.set(m.class, x); }
+    const classes = [...new Set([...Object.keys(sum.counts || {}), ...byClass.keys()])].sort((a, b) => (sum.counts[b] || 0) - (sum.counts[a] || 0) || displayName(a).localeCompare(displayName(b)));
+    const total = Object.values(sum.counts || {}).reduce((a, b) => a + b, 0);
+    const all = h('button', { class: 'btn primary', type: 'button', title: 'Load every mapping again from its source' }, 'Refresh all');
+    all.addEventListener('click', async () => {
+      if (!allowed()) return;
+      all.disabled = true; all.textContent = 'Refreshing…';
+      try { const r = await send('/api/data/refresh', 'POST'); toast(`Loaded ${plural((r.loaded || []).length, 'mapping')}` + ((r.failed || []).length ? `, ${r.failed.length} failed` : '') + '.', (r.failed || []).length > 0); } catch (err) { toast(err.message, true); }
+      await refreshSummary(); open('loaded');
+    });
+    frame([
+      h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, sum.available === false ? 'The graph engine is not set up or not reachable. See Graph engine.' : `${plural(total, 'instance')} in ${plural(classes.filter(c => sum.counts[c]).length, 'class')}`),
+        h('span', { class: 'dt-acts' }, h('button', { class: 'btn', type: 'button', title: 'Ask the data a question', onclick: () => { R.stage('onto'); showRTab('sparql'); const t = $('#sqTarget'); if (t) { t.value = 'data'; t.dispatchEvent(new Event('change')); } } }, 'Query…'), maps.length ? all : null)),
+      classes.length ? h('div', { class: 'dt-list' }, classes.map(c => {
+        const x = byClass.get(c), n = sum.counts[c] || 0;
+        return h('div', { class: 'dt-row' },
+          h('div', { class: 'dt-main' }, h('div', { class: 'dt-name' }, h('strong', {}, displayName(c)), h('span', { class: 'ftag' }, plural(n, 'instance'))),
+            h('div', { class: 'dt-sub' }, x ? [`from ${plural(x.maps.length, 'mapping')}`, x.when ? ' · loaded ' + ago(x.when) : ' · not loaded yet'] : 'no mapping (loaded another way)')),
+          h('div', { class: 'dt-acts' }, n ? h('button', { class: 'btn', type: 'button', onclick: () => showInstances(c) }, 'Browse') : null,
+            x ? h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Mapping') : null));
+      })) : h('p', { class: 'dt-empty' }, 'Nothing is loaded yet. Make a mapping in the Mapping stage and press Load.')]);
   }
 
   // --- data sources ---
@@ -904,7 +949,7 @@ function start() {
     await loadTables(true);
   }
   R.hasData = () => Object.keys(summary.counts).length > 0;
-  R.mapClass = iri => { tab = 'mappings'; if (!dlg.open) dlg.showModal(); editMapping(null, iri); };
+  R.mapClass = iri => { tab = 'mappings'; reveal(); editMapping(null, iri); };
 
   // ---------- instances read back from the engine ----------
   const iDlg = h('dialog', { class: 'ontodesk wide' });
@@ -1071,7 +1116,7 @@ function start() {
   const offered = { has: k => { try { return (JSON.parse(localStorage.getItem(OFFERED)) || []).includes(k); } catch (_) { return false; } },
     add: k => { try { const all = JSON.parse(localStorage.getItem(OFFERED)) || []; localStorage.setItem(OFFERED, JSON.stringify([...all, k].slice(-200))); } catch (_) { /* no storage: it is offered again */ } } };
   R.hooks.view.push(async view => {
-    if (!view || dlg.open) return;
+    if (!view || visible()) return;
     const looksLikeMappings = [...view.nodes.values()].some(n => (n.types || []).includes(RR + 'TriplesMap')) || view.edges.some(e => e.pred === RR + 'logicalTable');
     if (!looksLikeMappings) return;
     for (const f of view.files) {
@@ -1080,12 +1125,16 @@ function start() {
       offered.add(key);
       try {
         const found = await api('/api/data/mappings/r2rml/check?file=' + encodeURIComponent(f.id));
-        if (found.mappings && S === view && !dlg.open) { tab = 'mappings'; dlg.showModal(); await importR2rml(found); return; }
+        if (found.mappings && S === view && !visible()) { tab = 'mappings'; reveal(); await importR2rml(found); return; }
       } catch (_) { /* not readable as mappings: it stays an ordinary file */ }
     }
   });
 
   $('#dataBtn').addEventListener('click', () => open());
+  // the stages of the app show this window: each on the tab it was on last
+  const lastTab = { map: 'mappings', data: 'loaded' };
+  R.dataStage = stage => { if (STAGE_OF[tab] !== stage) tab = lastTab[stage]; else lastTab[stage] = tab; return open(tab); };
+  R.hooks.stage && R.hooks.stage.push(stage => { if (STAGE_OF[tab] && STAGE_OF[tab] !== stage && (stage === 'map' || stage === 'data')) lastTab[STAGE_OF[tab]] = tab; });
 }
 
 if (window.OntoDesk && window.OntoDesk.ready) start(); else document.addEventListener('ontodesk-ready', start, { once: true });

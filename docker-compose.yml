@@ -25,6 +25,8 @@ services:
       ONTODESK_EXPORT_LABEL: ${ONTODESK_EXPORT_DIR:-./export}
       # the graph engine for instance data (the `fuseki` service below); can be changed in the app under Data
       ONTODESK_FUSEKI_URL: http://fuseki:3030
+      # where the assistant finds its model service when it is switched on (the optional `ollama` service below, or your own)
+      ONTODESK_LLM_URL: ${ONTODESK_LLM_URL:-http://ollama:11434}
       ONTODESK_FUSEKI_DATASET: ontodesk
       ONTODESK_FUSEKI_USER: admin
       ONTODESK_FUSEKI_PASSWORD: ${ONTODESK_FUSEKI_PASSWORD:-ontodesk}
@@ -52,3 +54,15 @@ services:
       - "127.0.0.1:3030:3030"
     volumes:
       - ${ONTODESK_DATA_DIR:-./data}/fuseki:/fuseki
+
+  # Optional: a model service for the assistant, on this computer. Not started unless asked for:
+  #   docker compose --profile assistant up -d
+  # Then switch the assistant on in the app and download a model there. Models are kept in data/ollama.
+  # Without a graphics card it answers slowly; with an NVIDIA card, see the Ollama documentation for the lines to add.
+  ollama:
+    image: ollama/ollama:${ONTODESK_OLLAMA_TAG:-latest}
+    container_name: ontodesk-ollama
+    profiles: ["assistant"]
+    restart: unless-stopped
+    volumes:
+      - ${ONTODESK_DATA_DIR:-./data}/ollama:/root/.ollama

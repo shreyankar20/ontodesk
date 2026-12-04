@@ -664,3 +664,10 @@ dialog.ontodesk .sg-class input{font-size:12.5px; padding:4px 8px; width:100%}
 .sg-more[hidden]{display:none}
 .sg-member code{font:12px var(--font-mono)} .sg-member code.col{color:var(--accent)}
 @media (max-width:860px){ .sg-row{grid-template-columns:auto auto 1fr auto} .sg-where, .sg-vals{grid-column:3 / -1} .sg-class{grid-column:3 / -1} }
+
+/* the Data window inside the Mapping and Data stages: a page, not a floating window */
+.stage-host dialog.ontodesk.data-dlg{position:static; display:block; width:100%; max-width:1180px; height:auto; max-height:none; margin:0 auto; border:0; border-radius:0; box-shadow:none; background:none; overflow:visible}
+.stage-host dialog.ontodesk.data-dlg .body{padding:30px 28px 48px}
+.stage-host dialog.ontodesk.data-dlg .body > h2{font-size:30px; line-height:1.15; letter-spacing:-0.02em}
+.stage-host .dt-row, .stage-host .ex-card, .stage-host .ex-folder{background:var(--surface); border-color:transparent; box-shadow:var(--shadow)}
+.stage-host .dt-list{max-height:none} .stage-host .sg-list{max-height:none} .stage-host .sg-tables{max-height:44vh}

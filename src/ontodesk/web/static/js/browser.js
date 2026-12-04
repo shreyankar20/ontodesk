@@ -221,7 +221,5 @@ function showRTab(tab) {
   document.querySelectorAll('.rp-tabs button').forEach(b => { const on = b.dataset.rtab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
   $('#details').hidden = tab !== 'inspector';
   $('#sparqlPane').hidden = tab !== 'sparql';
-  $('#qualityPane').hidden = tab !== 'quality';
   RTAB = tab;
-  if (tab === 'quality' && S && !S.quality && !S.qualityLoading) loadQuality();
 }
