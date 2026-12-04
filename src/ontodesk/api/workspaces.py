@@ -5,7 +5,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from ontodesk.core.store import write_guard
+from pathlib import Path
+
+from ontodesk.core import store
+from ontodesk.core.store import ApiError, write_guard
 from ontodesk.versions import spaces
 
 router = APIRouter()
@@ -29,6 +32,26 @@ def create_workspace(req: NameRequest, request: Request) -> dict:
     """Create an empty workspace and make it the active one."""
     write_guard(request)
     return spaces.create(req.name)
+
+
+class FolderRequest(BaseModel):
+    path: str
+
+
+@router.post("/api/workspaces/folder", status_code=201)
+def open_folder(req: FolderRequest, request: Request) -> dict:
+    """A folder that is already on this computer (a Git checkout, for one) as a workspace. It stays where it is."""
+    write_guard(request)
+    if not store.LOCAL_FILES:
+        raise ApiError(400, "bad_request", "This app cannot reach the folders of this computer.")
+    folder = Path(req.path.strip()).expanduser()
+    if not req.path.strip() or not folder.is_dir():
+        raise ApiError(404, "no_folder", "That folder does not exist.")
+    folder = folder.resolve()
+    for w in spaces.listing()["workspaces"]:             # already a workspace: go to it instead of listing it twice
+        if w.get("folder") and Path(w["folder"]).resolve() == folder:
+            return spaces.switch(w["id"])
+    return spaces.add_folder(folder.name, folder)
 
 
 @router.post("/api/workspaces/switch")

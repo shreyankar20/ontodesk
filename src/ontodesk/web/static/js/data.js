@@ -61,6 +61,8 @@ function start() {
     catch (err) { frame(h('p', { class: 'err' }, err.message)); }
   }
 
+  // "in 3 tables", or "in 2 columns" when one table was read once per key column
+  const readsOf = tables => { const names = new Set(tables.map(t => t.table.replace(/ \([^)]*\)$/, ''))); return names.size === tables.length ? `${tables.length} tables` : names.size === 1 ? `${tables.length} columns` : `${names.size} tables, ${tables.length} columns`; };
   // --- mappings ---
   function loadLine(last) {
     if (!last) return h('span', { class: 'dt-muted' }, 'not loaded yet');
@@ -70,7 +72,7 @@ function start() {
     const left = [last.noKey ? plural(last.noKey, 'row') + ' without a key left out' : null, last.duplicates && !several ? plural(last.duplicates, 'repeated key') : null,
       (last.missingColumns || []).length ? 'columns gone from the source: ' + last.missingColumns.join(', ') : null].filter(Boolean);
     const per = (last.tables || []).length > 1 ? last.tables.map(t => `${t.table}: ${Number(t.rows).toLocaleString()} read, ${Number(t.new).toLocaleString()} new`).join('\n') : '';
-    return h('span', { title: fmtDate(last.when) + (per ? '\n' + per : '') }, `${plural(last.written, 'instance')} from ${plural(last.rows, 'different row')}` + (per ? ` in ${last.tables.length} tables` : '') + ` · ${ago(last.when)}`,
+    return h('span', { title: fmtDate(last.when) + (per ? '\n' + per : '') }, `${plural(last.written, 'instance')} from ${plural(last.rows, 'different row')}` + (per ? ` in ${readsOf(last.tables)}` : '') + ` · ${ago(last.when)}`,
       left.length ? h('span', { class: 'dt-warn' }, ' · ' + left.join(' · ')) : null);
   }
   async function showMappings() {
@@ -94,7 +96,8 @@ function start() {
     });
     frame([
       h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, mappings.length ? plural(mappings.length, 'mapping') : ''),
-        h('span', { class: 'dt-acts' }, mappings.length ? h('button', { class: 'btn', type: 'button', title: 'The loaded data as Turtle, and the mappings as R2RML', onclick: () => showExport(mappings.length) }, 'Export…') : null,
+        h('span', { class: 'dt-acts' }, h('button', { class: 'btn', type: 'button', title: 'Look the tables of a source over for lists of values worth mapping', onclick: () => showSuggest() }, 'Suggest master data…'),
+          mappings.length ? h('button', { class: 'btn', type: 'button', title: 'The loaded data as Turtle, and the mappings as R2RML', onclick: () => showExport(mappings.length) }, 'Export…') : null,
           mappings.length > 1 ? all : null,
           h('button', { class: 'btn', type: 'button', title: 'Make mappings from an R2RML file', onclick: importR2rml }, 'Import R2RML…'),
           h('button', { class: 'btn primary', type: 'button', onclick: () => editMapping(null) }, '+ New mapping'))),
@@ -156,30 +159,233 @@ function start() {
       h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'), h('span', { class: 'dt-acts' }, go))]);
   }
 
-  // --- the loaded data as a file of its own, next to the model ---
+  // --- the loaded data (Turtle) and the mappings (R2RML) as files: saved into a folder, or downloaded ---
   async function showExport(mappingCount) {
     frame(h('p', { class: 'chg-note' }, 'Loading…'));
     let files;
     try { ({ files } = await api('/api/data/export')); } catch (err) { frame(h('p', { class: 'err' }, err.message)); return; }
-    const out = h('div', { class: 'err', role: 'status' });
+    const local = typeof LOCAL_FILES !== 'undefined' && LOCAL_FILES;
+    let last = '';
+    try { last = localStorage.getItem('ontodesk.exportFolder') || ''; } catch (_) { /* no storage */ }
+    const folder = h('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'Folder on this computer', 'aria-label': 'Folder to save in', value: last });
+    const keep = () => { try { localStorage.setItem('ontodesk.exportFolder', folder.value.trim()); } catch (_) { /* no storage */ } };
+    const savers = [];
+    // one file: its name, a count, where it went, and the two ways to get it
+    function card(name, tag, sub, what, key, url, more) {
+      const state = h('div', { class: 'dt-sub ex-state', role: 'status' });
+      const btn = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+      async function save(replace) {
+        if (!folder.value.trim()) { state.className = 'dt-sub ex-state bad'; state.textContent = 'Choose a folder first.'; folder.focus(); return false; }
+        btn.disabled = true;
+        try {
+          const done = await send('/api/data/export/save', 'POST', { folder: folder.value.trim(), what, file: key, replace: !!replace });
+          keep();
+          state.className = 'dt-sub ex-state good'; state.replaceChildren('Saved: ', h('code', {}, done.path));
+          btn.textContent = 'Save'; btn.classList.remove('armed'); btn.dataset.replace = '';
+          return true;
+        } catch (err) {
+          state.className = 'dt-sub ex-state bad';
+          if (err.code === 'exists') { state.textContent = err.message + ' Press Replace to overwrite it.'; btn.textContent = 'Replace'; btn.classList.add('armed'); btn.dataset.replace = '1'; }
+          else state.textContent = err.message;
+          return false;
+        } finally { btn.disabled = false; }
+      }
+      btn.onclick = () => save(btn.dataset.replace === '1');
+      savers.push(save);
+      return h('div', { class: 'ex-card' },
+        h('div', { class: 'ex-top' },
+          h('div', { class: 'dt-main' }, h('div', { class: 'dt-name' }, h('strong', {}, name), tag ? h('span', { class: 'ftag' }, tag) : null), sub ? h('div', { class: 'dt-sub' }, sub) : null, state),
+          h('div', { class: 'dt-acts' }, local ? btn : null, h('a', { class: 'btn', href: url, download: name }, 'Download'))),
+        more || null);
+    }
+    const shortTable = t => t.split(', ').map(x => x.replace(/^[^./]+\./, '')).join(', ');
+    const dataCards = files.map(f => card(f.name, plural(f.instances, 'instance'),
+      f.model ? ['Model: ', h('code', {}, f.model), f.ontology ? null : ' · not linked: the model has no ontology address'] : 'No model file found for these classes',
+      'data', f.file, '/api/data/export/download?file=' + encodeURIComponent(f.file),
+      h('details', { class: 'ex-more' }, h('summary', {}, `Classes (${f.mappings.length})`),
+        h('table', { class: 'ex-table' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Class'), h('th', { class: 'num' }, 'Instances'), h('th', {}, 'From'))),
+          h('tbody', {}, f.mappings.map(m => h('tr', {}, h('td', {}, displayName(m.class)), h('td', { class: 'num' }, m.instances.toLocaleString()), h('td', { class: 'from' }, shortTable(m.table)))))))));
+    const mapCard = card('mappings.r2rml.ttl', mappingCount ? plural(mappingCount, 'mapping') : null, 'The standard format other tools read. Holds no data.', 'r2rml', '', '/api/data/mappings/r2rml');
+    const all = h('button', { class: 'btn', type: 'button', title: 'Save every file below into the folder', onclick: async () => {
+      if (!folder.value.trim()) { toast('Choose a folder first.', true); folder.focus(); return; }
+      all.disabled = true;
+      let ok = 0;
+      for (const save of savers) if (await save(false)) ok++;
+      all.disabled = false;
+      toast(ok === savers.length ? `Saved ${plural(ok, 'file')}.` : `Saved ${ok} of ${savers.length}. See the notes below.`, ok !== savers.length);
+    } }, 'Save all');
     frame([h('h3', { class: 'dt-h' }, 'Export'),
+      local ? h('div', { class: 'ex-folder' }, h('span', { class: 'dt-h2' }, 'Save in'), folder,
+          h('button', { class: 'btn', type: 'button', onclick: async () => { const p = await R.pickPath({ folder: true, title: 'Folder to save in' }); if (p) { folder.value = p; keep(); } } }, 'Browse…'), all)
+        : h('p', { class: 'chg-note' }, 'This copy cannot see your folders. Use Download.'),
       h('div', { class: 'dt-h2' }, 'Data (Turtle)'),
-      h('p', { class: 'chg-note' }, 'The loaded instances as a separate file that links to the model. Export again after a refresh.'),
-      files.length ? h('div', { class: 'dt-list' }, files.map(f => {
-        const url = '/api/data/export/download?file=' + encodeURIComponent(f.file);
-        return h('div', { class: 'dt-row' },
-          h('div', { class: 'dt-main' },
-            h('div', { class: 'dt-name' }, h('strong', {}, f.name), h('span', { class: 'ftag' }, plural(f.instances, 'instance'))),
-            h('div', { class: 'dt-sub' }, f.model ? ['Model: ', h('code', {}, f.model), f.ontology ? null : ' · not linked: the model has no ontology address'] : 'No model file found for these classes'),
-            h('div', { class: 'dt-sub' }, f.mappings.map(m => `${displayName(m.class)}: ${m.instances.toLocaleString()} from ${m.table.split(', ').map(t => t.replace(/^[^./]+\./, '')).join(', ')}`).join(' · ')),),
-          h('div', { class: 'dt-acts' }, h('a', { class: 'btn', href: url, download: f.name }, 'Download')));
-      })) : h('p', { class: 'dt-empty' }, 'No data loaded yet.'),
-      out,
+      dataCards.length ? h('div', { class: 'ex-list' }, dataCards) : h('p', { class: 'dt-empty' }, 'No data loaded yet.'),
       h('div', { class: 'dt-h2' }, 'Mappings (R2RML)'),
-      h('p', { class: 'chg-note' }, 'How the tables become instances, in the standard format other tools read. It holds no data.'),
-      h('div', { class: 'dt-list' }, h('div', { class: 'dt-row' },
-        h('div', { class: 'dt-main' }, h('div', { class: 'dt-name' }, h('strong', {}, 'mappings.r2rml.ttl'), mappingCount ? h('span', { class: 'ftag' }, plural(mappingCount, 'mapping')) : null)),
-        h('div', { class: 'dt-acts' }, h('a', { class: 'btn', href: '/api/data/mappings/r2rml', download: 'mappings.r2rml.ttl' }, 'Download')))), h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'))]);
+      h('div', { class: 'ex-list' }, mapCard),
+      h('div', { class: 'dt-bar' }, h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Back'))].filter(Boolean));
+  }
+
+  // --- suggestions: which columns of a source hold lists of values worth mapping (master data) ---
+  const sgPicks = new Map();                             // what the user ticked and typed, kept while the list is drawn again
+  let sgTimer = null, sgShow = { ids: false, q: '' };
+  const sgKey = g => g.kind[0] + '|' + g.members.map(m => m.table + '.' + m.column).join('|');
+  const sgShort = t => t.replace(/^[^./]+\./, '');
+  const sgKind = { shared: 'Shared across tables', list: 'Code list', identifier: 'Identifier' };
+  async function showSuggest(setup) {
+    clearInterval(sgTimer);
+    frame(h('p', { class: 'chg-note' }, 'Loading…'));
+    let st;
+    try { st = await api('/api/data/suggest'); } catch (err) { frame(h('p', { class: 'err' }, err.message)); return; }
+    if (setup || st.status === 'none') return suggestSetup(st);
+    suggestList(st);
+  }
+  async function suggestSetup(prev) {
+    const { sources } = await api('/api/data/sources');
+    const back = h('button', { class: 'btn', type: 'button', onclick: () => (prev && prev.status !== 'none' ? showSuggest() : open('mappings')) }, 'Back');
+    if (!sources.length) { frame([h('h3', { class: 'dt-h' }, 'Suggest master data'), h('p', { class: 'dt-empty' }, 'Add a data source first.'), h('div', { class: 'dt-bar' }, back)]); return; }
+    const src = select(sources.map(s => [s.id, `${s.name} (${typeName(s.type)})`]), prev && prev.source && sources.some(s => s.id === prev.source) ? prev.source : sources[0].id);
+    const sample = text('100000', { inputmode: 'numeric' });
+    const sql = h('input', { type: 'file', accept: '.sql,.txt', multiple: '' });
+    const find = h('input', { type: 'search', class: 'git-find', placeholder: 'Find a table', 'aria-label': 'Find a table', spellcheck: 'false' });
+    const list = h('div', { class: 'sg-tables' }), note = h('span', { class: 'dt-muted' }), err = h('div', { class: 'err', role: 'alert' });
+    const all = h('input', { type: 'checkbox' });
+    let tables = [], ticks = new Map();
+    const tell = () => { const n = [...ticks.values()].filter(x => x.checked).length; note.textContent = tables.length ? `${plural(n, 'table')} of ${tables.length} chosen. Reads counts and short values of the first rows only; nothing is loaded.` : ''; go.disabled = !n; all.checked = n === tables.length; all.indeterminate = n > 0 && n < tables.length; };
+    const paintTables = () => {
+      const q = find.value.trim().toLowerCase();
+      list.replaceChildren(...tables.filter(t => !q || t.name.toLowerCase().includes(q)).map(t => h('label', { class: 'sg-table' }, ticks.get(t.name), h('code', {}, sgShort(t.name)), t.rows != null ? h('span', { class: 'dt-muted' }, Number(t.rows).toLocaleString() + ' rows') : null)));
+      if (!list.children.length) list.append(h('p', { class: 'dt-empty' }, tables.length ? 'No table matches.' : 'No tables.'));
+    };
+    async function loadTables() {
+      list.replaceChildren(h('p', { class: 'chg-note' }, 'Reading the list of tables…')); err.textContent = ''; tables = []; ticks = new Map(); tell();
+      try { ({ tables } = await api(`/api/data/sources/${src.value}/tables`)); } catch (e) { list.replaceChildren(); err.textContent = e.message; return; }
+      const many = tables.length > 60;                   // a large schema: nothing ticked, the user chooses
+      for (const t of tables) { const c = h('input', { type: 'checkbox' }); c.checked = !many; c.addEventListener('change', tell); ticks.set(t.name, c); }
+      paintTables(); tell();
+    }
+    all.addEventListener('change', () => { const q = find.value.trim().toLowerCase(); tables.forEach(t => { if (!q || t.name.toLowerCase().includes(q)) ticks.get(t.name).checked = all.checked; }); tell(); });
+    find.addEventListener('input', paintTables);
+    src.addEventListener('change', loadTables);
+    const go = h('button', { class: 'btn primary', type: 'button' }, 'Start');
+    go.addEventListener('click', async () => {
+      if (!allowed()) return;
+      go.disabled = true; err.textContent = '';
+      try {
+        const texts = await Promise.all([...sql.files].map(f => f.text()));
+        await send('/api/data/suggest', 'POST', { source: src.value, tables: tables.filter(t => ticks.get(t.name).checked).map(t => t.name), sample: Number(sample.value) || 100000, sql: texts });
+        sgPicks.clear();
+        showSuggest();
+      } catch (e) { err.textContent = e.message; go.disabled = false; }
+    });
+    frame([h('h3', { class: 'dt-h' }, 'Suggest master data'),
+      h('p', { class: 'chg-note' }, 'The app looks at the first rows of each table and suggests columns that hold lists of values: few values that repeat, the same values in several tables, and identifiers.'),
+      h('div', { class: 'row' }, field('Data source', src), field('Rows to look at per table', sample)),
+      field('SQL to learn from (optional)', sql, 'Columns these files filter, join or group by are marked "used in filters".'),
+      h('div', { class: 'git-chbar' }, h('label', { class: 'sg-all' }, all, 'Tables'), find),
+      list, err,
+      h('div', { class: 'dt-bar' }, note, h('span', { class: 'dt-acts' }, back, go))]);
+    loadTables();
+  }
+  function suggestList(st) {
+    const classes = byDisplay('class');
+    // the class a list most likely belongs to: the same name, or the only class whose name holds the column's name
+    const guess = g => {
+      const want = g.names.map(norm), local = d => norm(d.replace(/^[^:]*:/, ''));
+      const same = [...classes.keys()].find(d => want.includes(local(d)));
+      if (same) return same;
+      const near = [...classes.keys()].filter(d => want.some(w => w.length >= 4 && (local(d).includes(w) || (local(d).length >= 4 && w.includes(local(d))))));
+      return near.length === 1 ? near[0] : '';
+    };
+    const head = h('div', { class: 'sg-head' }), listEl = h('div', { class: 'sg-list' }), foot = h('span', { class: 'dt-muted' }), err = h('div', { class: 'err', role: 'alert' });
+    const create = h('button', { class: 'btn primary', type: 'button' }, 'Create mappings');
+    const chosen = () => (st.groups || []).map(g => [g, sgPicks.get(sgKey(g))]).filter(([, p]) => p && p.on);
+    const tell = () => { const n = chosen().length; foot.textContent = n ? `${plural(n, 'mapping')} to create. Nothing is loaded until you press Load.` : 'Tick the lists you want.'; create.disabled = !n; };
+    function row(g) {
+      const key = sgKey(g);
+      if (!sgPicks.has(key)) sgPicks.set(key, { on: false, cls: guess(g), off: new Set(), open: false });
+      const p = sgPicks.get(key);
+      const tick = h('input', { type: 'checkbox', 'aria-label': 'Use ' + g.name }); tick.checked = p.on;
+      tick.addEventListener('change', () => { p.on = tick.checked; tell(); });
+      const cls = text(p.cls, { placeholder: 'Class…', 'aria-label': 'Class for ' + g.name });
+      cls.addEventListener('input', () => { p.cls = cls.value; }); cls.addEventListener('change', () => { p.cls = cls.value; if (cls.value.trim() && !p.on) { p.on = tick.checked = true; tell(); } });
+      const make = R.newTerm ? h('button', { class: 'more', type: 'button', title: 'Add a class for this list to the ontology' }, 'New…') : null;
+      if (make) make.onclick = () => R.newTerm({ kind: 'class', name: g.name.replace(/[^\w.\-]/g, '_').replace(/^[^A-Za-z_]/, '_$&'), then: iri => { const n = S && S.nodes.get(iri); p.cls = n ? n.display : `<${iri}>`; p.on = true; suggestList(st); } });
+      const tabs = [...new Set(g.members.map(m => sgShort(m.table)))];
+      const more = h('div', { class: 'sg-more', hidden: p.open ? null : '' }, g.members.map(m => {
+        const id = m.table + '.' + m.column, c = h('input', { type: 'checkbox' }); c.checked = !p.off.has(id);
+        c.addEventListener('change', () => { if (c.checked) p.off.delete(id); else p.off.add(id); });
+        return h('label', { class: 'sg-member' }, c, h('code', {}, sgShort(m.table)), h('code', { class: 'col' }, m.column), h('span', { class: 'dt-muted' }, plural(m.values, 'value')));
+      }));
+      const arrow = h('button', { class: 'sg-open', type: 'button', title: 'Show the tables and columns', 'aria-expanded': String(!!p.open) }, p.open ? '▾' : '▸');
+      arrow.onclick = () => { p.open = !p.open; more.hidden = !p.open; arrow.textContent = p.open ? '▾' : '▸'; arrow.setAttribute('aria-expanded', String(p.open)); };
+      return h('div', { class: 'sg-item' },
+        h('div', { class: 'sg-row' }, tick, arrow,
+          h('div', { class: 'sg-name' }, h('strong', { title: g.names.join(', ') }, g.names.join(' / ')), g.comment ? h('span', { class: 'dt-muted', title: g.comment }, g.comment) : null),
+          h('span', { class: 'ftag sg-kind ' + g.kind }, sgKind[g.kind]),
+          h('div', { class: 'sg-where' }, h('span', { title: tabs.join(', ') }, tabs.length > 3 ? `${tabs.slice(0, 3).join(', ')} +${tabs.length - 3}` : tabs.join(', ')), h('span', { class: 'dt-muted' }, g.why)),
+          h('div', { class: 'sg-vals' }, h('strong', {}, Number(g.values).toLocaleString()), g.sample.length ? h('span', { class: 'dt-muted', title: g.sample.join(', ') }, g.sample.slice(0, 5).join(', ')) : null),
+          h('div', { class: 'sg-class' }, R.combo ? R.combo(cls, () => names('class')) : cls, make)),
+        more);
+    }
+    function paintList() {
+      const q = sgShow.q.trim().toLowerCase();
+      const rows = (st.groups || []).filter(g => (sgShow.ids ? g.kind === 'identifier' : g.kind !== 'identifier') && (!q || g.names.some(n => n.toLowerCase().includes(q)) || g.members.some(m => m.table.toLowerCase().includes(q)) || (g.comment || '').toLowerCase().includes(q)));
+      listEl.replaceChildren(...(rows.length ? rows.slice(0, 400).map(row) : [h('p', { class: 'dt-empty' }, st.status === 'running' ? 'Nothing found yet.' : q ? 'Nothing matches.' : sgShow.ids ? 'No identifiers found.' : 'No lists of values found.')]),
+        ...(rows.length > 400 ? [h('p', { class: 'dt-muted' }, `Showing the first 400 of ${rows.length}. Use the search field.`)] : []));
+      tell();
+    }
+    function paintHead() {
+      const running = st.status === 'running', lists = (st.groups || []).filter(g => g.kind !== 'identifier').length, ids = (st.groups || []).length - lists;
+      const tab = (on, label, ids_) => h('button', { type: 'button', role: 'tab', class: on ? 'on' : null, onclick: () => { sgShow.ids = ids_; paintHead(); paintList(); } }, label);
+      const find = h('input', { type: 'search', class: 'git-find', placeholder: 'Find a column or table', 'aria-label': 'Find a column or table', spellcheck: 'false', value: sgShow.q });
+      find.addEventListener('input', () => { sgShow.q = find.value; paintList(); });
+      const said = { running: `Looking at ${st.current ? sgShort(st.current) : '…'}`, done: 'Scan finished', stopped: 'Scan stopped', failed: 'Scan failed: ' + (st.error || '') }[st.status] || '';
+      head.replaceChildren(...[
+        h('div', { class: 'dt-bar' }, h('span', {}, h('strong', {}, said), h('span', { class: 'dt-muted' }, `  ${st.done} of ${st.total} tables · ${st.sourceName} · first ${Number(st.sample).toLocaleString()} rows of each` + (st.skipped.length ? ` · ${st.skipped.length} could not be read` : ''))),
+          h('span', { class: 'dt-acts' }, running ? h('button', { class: 'btn', type: 'button', onclick: async () => { try { st = await send('/api/data/suggest/stop', 'POST'); } catch (e) { toast(e.message, true); } paintHead(); paintList(); } }, 'Stop') : null,
+            (st.groups || []).length ? h('a', { class: 'btn', href: '/api/data/suggest/download', download: 'master-data-suggestions.csv' }, 'Download CSV') : null,
+            running ? null : h('button', { class: 'btn', type: 'button', onclick: () => showSuggest(true) }, 'New scan…'))),
+        running ? h('div', { class: 'sg-progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(st.total), 'aria-valuenow': String(st.done) }, h('span', { style: `width:${Math.round(100 * st.done / Math.max(1, st.total))}%` })) : null,
+        st.skipped.length ? h('details', { class: 'sg-skipped' }, h('summary', {}, `${plural(st.skipped.length, 'table')} could not be read`), st.skipped.map(x => h('div', {}, h('code', {}, sgShort(x.table)), ' ', x.why))) : null,
+        h('div', { class: 'git-chbar' }, h('div', { class: 'dt-tabs sg-tabs', role: 'tablist' }, tab(!sgShow.ids, `Lists of values (${lists})`, false), tab(sgShow.ids, `Identifiers (${ids})`, true)), find)].filter(Boolean));
+    }
+    create.addEventListener('click', async () => {
+      if (!allowed()) return;
+      err.textContent = '';
+      const items = [];
+      for (const [g, p] of chosen()) {
+        const iri = classes.get((p.cls || '').trim()) || (/^<.+>$/.test((p.cls || '').trim()) ? p.cls.trim().slice(1, -1) : null);
+        if (!iri) { err.textContent = `Pick the class for ${g.name} from the list, or press New… to add one.`; return; }
+        const members = g.members.filter(m => !p.off.has(m.table + '.' + m.column));
+        if (!members.length) { err.textContent = `${g.name}: every column is unticked.`; return; }
+        items.push({ class: iri, members, template: (existingTemplates.get(iri) || templateFor(iri)) });
+      }
+      create.disabled = true;
+      try {
+        const done = await send('/api/data/suggest/create', 'POST', { items });
+        for (const [, p] of chosen()) p.on = false;
+        clearInterval(sgTimer);
+        toast(`Created ${plural(done.created.length, 'mapping')}. Press Load on each to bring the values in.`);
+        open('mappings');
+      } catch (e) { err.textContent = e.message; create.disabled = false; }
+    });
+    const existingTemplates = new Map();
+    api('/api/data/mappings').then(r => r.mappings.forEach(m => existingTemplates.set(m.class, m.template))).catch(() => {});
+    frame([h('h3', { class: 'dt-h' }, 'Suggest master data'), head, listEl, err,
+      h('div', { class: 'dt-bar' }, foot, h('span', { class: 'dt-acts' }, h('button', { class: 'btn', type: 'button', onclick: () => { clearInterval(sgTimer); open('mappings'); } }, 'Back'), create))]);
+    paintHead(); paintList();
+    clearInterval(sgTimer);
+    if (st.status === 'running') sgTimer = setInterval(async () => {
+      if (!dlg.open || !listEl.isConnected) { clearInterval(sgTimer); return; }
+      let now;
+      try { now = await api('/api/data/suggest'); } catch (_) { return; }
+      const grew = (now.groups || []).length !== (st.groups || []).length || now.status !== st.status;
+      st = now;
+      paintHead();
+      if (grew && !listEl.contains(document.activeElement)) paintList();      // not under the user's hands while they type
+      if (st.status !== 'running') { clearInterval(sgTimer); paintList(); }
+    }, 1500);
   }
 
   // --- data sources ---
@@ -301,16 +507,22 @@ function start() {
     const note = h('p', { class: 'chg-note' });
     const paint = () => {
       server.hidden = kind.value !== 'fuseki';
-      note.textContent = kind.value === 'fuseki' ? 'A Fuseki server you run yourself. The dataset is created if the server allows it.'
+      if (kind.value === 'fuseki' && !f.url.value.trim()) f.url.value = 'http://localhost:3030';      // where a Fuseki on this computer usually is
+      note.textContent = kind.value === 'fuseki' ? 'A Fuseki server you run yourself; for one on this computer the address is usually http://localhost:3030. The dataset is created if the server allows it.'
         : kind.value === 'bundled' ? 'Comes with the app and starts with it. Nothing to install.'
         : 'A store inside the app. Nothing to install or start.';
     };
     kind.addEventListener('change', paint); paint();
     const settings = () => ({ kind: kind.value, url: f.url.value.trim(), dataset: f.dataset.value.trim(), user: f.user.value.trim(), password: f.password.value });
+    // the commonest slip: this app's own address typed where the Fuseki server's belongs
+    const ownAddress = () => kind.value === 'fuseki' && f.url.value.trim().replace(/\/+$/, '') === location.origin
+      ? 'That is the address of this app itself. A Fuseki server on this computer is usually at http://localhost:3030.' : '';
     const out = h('div', { class: 'err', role: 'status' });
     const test = h('button', { class: 'btn', type: 'button' }, 'Test connection');
     test.addEventListener('click', async () => {
-      out.textContent = ''; test.disabled = true;
+      out.textContent = ''; 
+      if (ownAddress()) { out.className = 'err'; out.textContent = ownAddress(); return; }
+      test.disabled = true;
       try { out.className = 'dt-ok'; out.textContent = (await send('/api/data/engine/test', 'POST', { settings: settings() })).detail; }
       catch (e) { out.className = 'err'; out.textContent = e.message; }
       test.disabled = false;
@@ -318,6 +530,7 @@ function start() {
     const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
     save.addEventListener('click', async () => {
       if (!allowed()) return;
+      if (ownAddress()) { out.className = 'err'; out.textContent = ownAddress(); return; }
       try { await send('/api/data/engine', 'PUT', { settings: settings() }); toast('Saved. Load the mappings again to fill this engine.'); await refreshSummary(); open('engine'); }
       catch (e) { out.className = 'err'; out.textContent = e.message; }
     });
@@ -414,6 +627,21 @@ function start() {
         return { el: R.combo ? R.combo(box, opts) : sel, sync };
       }
       const keyPick = picker(key, 'Type to search columns', false), labelPick = picker(label, '(none)', true);
+      // further columns of the same table that hold values of the list (a second currency column, say)
+      let extraKeys = ((init && init.keys) || []).slice(1);
+      const isKey = c => c === key.value || extraKeys.includes(c);
+      const moreKeys = h('div', { class: 'dt-morekeys' });
+      function paintKeys() {
+        extraKeys = extraKeys.filter(k => columns.includes(k) && k !== key.value);
+        const add = text('', { placeholder: '+ another key column', class: 'dt-addkey', title: 'Another column of this table that holds values of the same list. Each value still becomes one instance.' });
+        add.addEventListener('change', () => {
+          const hit = columns.find(c => c.toLowerCase() === add.value.trim().toLowerCase());
+          if (hit && !isKey(hit)) { extraKeys.push(hit); paintKeys(); paintColumns(); } else add.value = '';
+        });
+        moreKeys.replaceChildren(...extraKeys.map(k => h('span', { class: 'dt-keychip' }, h('code', {}, k),
+          h('button', { type: 'button', title: 'Take this key column out', 'aria-label': 'Remove ' + k, onclick: () => { extraKeys = extraKeys.filter(x => x !== k); paintKeys(); paintColumns(); } }, '×'))),
+          columns.length ? (R.combo ? R.combo(add, () => columns.filter(c => !isKey(c))) : add) : '');
+      }
       const filter = text('', { placeholder: 'Search columns', class: 'dt-filter', type: 'search' });
       const onlyUsed = h('input', { type: 'checkbox' });
       const grid = h('div', { class: 'dt-cols' });
@@ -441,13 +669,13 @@ function start() {
       };
       const visible = () => {
         const f = filter.value.trim().toLowerCase();
-        const list = columns.filter(c => (!f || c.toLowerCase().includes(f)) && (!onlyUsed.checked || c === key.value || c === label.value || (colState.get(c) || {}).use));
+        const list = columns.filter(c => (!f || c.toLowerCase().includes(f)) && (!onlyUsed.checked || isKey(c) || c === label.value || (colState.get(c) || {}).use));
         if (!counts) return list;
         // best suited as master data first: short lists, the fewest values first; then many values, identifiers, and what holds nothing
         const order = c => { const d = counts.counts[c]; if (d == null) return [5, 0]; return [cardinality(d, counts.rows).rank, d]; };
         return list.map((c, i) => [c, order(c), i]).sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1] || a[2] - b[2]).map(x => x[0]);
       };
-      const ticked = () => columns.filter(c => (colState.get(c) || {}).use || c === key.value || c === label.value);
+      const ticked = () => columns.filter(c => (colState.get(c) || {}).use || isKey(c) || c === label.value);
       // the columns a count is made for: the ticked ones and the key, else the ones the search shows
       const toCount = () => { const t = [...new Set([key.value, label.value, ...ticked()].filter(c => c && columns.includes(c)))]; return filter.value.trim() || onlyUsed.checked ? [...new Set([...visible(), ...t])] : columns; };
       let colsOpen = ((init && init.columns) || []).length > 0, counted = false;     // the column list is shown when asked for, or when the mapping uses columns
@@ -473,7 +701,7 @@ function start() {
         grid.replaceChildren(h('div', { class: 'dt-colhead' }, h('span', {}, 'Use'), h('span', {}, 'Column'), h('span', {}, 'Examples'), h('span', {}, 'Distinct values'), h('span', {}, 'Becomes'), h('span', {}, 'As')),
           ...list.map(c => {
             const st = colState.get(c) || {};
-            const role = c === key.value ? 'key' : c === label.value ? 'name' : '';
+            const role = isKey(c) ? 'key' : c === label.value ? 'name' : '';
             // the key and the name column are always read: their tick is set and cannot be taken away here
             const use = h('input', { type: 'checkbox', title: role ? `Always read: it is the ${role} column. Choose another ${role} column above to change that.` : 'Load this column' });
             use.checked = !!st.use || !!role; use.disabled = !!role;
@@ -519,7 +747,7 @@ function start() {
         const q = usesQuery() ? query.value.trim() : '';
         readQuery = q;
         paintStale();
-        if ((!q && !table.value) || (usesQuery() && !q)) { columns = []; rows = []; keyPick.sync(); labelPick.sync(); paintColumns(); paintPanel(); return; }
+        if ((!q && !table.value) || (usesQuery() && !q)) { columns = []; rows = []; keyPick.sync(); labelPick.sync(); paintKeys(); paintColumns(); paintPanel(); return; }
         grid.replaceChildren(h('p', { class: 'dt-empty' }, 'Reading the columns…'));
         try {
           const r = await api(`/api/data/sources/${s.id}/preview?` + (q ? 'query=' + encodeURIComponent(q) : 'table=' + encodeURIComponent(table.value)));
@@ -534,7 +762,7 @@ function start() {
         keep(label, [['', '(none)']], first && init ? init.label : had(label.value) || '');   // no name column is guessed: a wrong one would give every instance a wrong name
         if (!(first && init)) for (const c of columns) if (!colState.has(c) && c !== key.value && c !== label.value) { const sug = suggest(c); if (sug) colState.set(c, sug); }
         onlyUsed.checked = false; counted = false;
-        keyPick.sync(); labelPick.sync();
+        keyPick.sync(); labelPick.sync(); paintKeys();
         paintColumns(); paintPanel();
       }
       let countRun = 0;
@@ -573,7 +801,7 @@ function start() {
       query.addEventListener('change', () => { if (stale()) { colState = new Map(); loadColumns(false); } });
       query.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); colState = new Map(); loadColumns(false); } });
       table.addEventListener('change', () => { colState = new Map(); loadColumns(false); });
-      key.addEventListener('change', paintColumns);
+      key.addEventListener('change', () => { paintKeys(); paintColumns(); });
       label.addEventListener('change', paintColumns);
       filter.addEventListener('input', paintColumns);
       onlyUsed.addEventListener('change', paintColumns);
@@ -584,6 +812,7 @@ function start() {
         h('div', { class: 'dt-inhead' }, title, usedNote, h('span', { class: 'dt-acts' }, queryRow, remove)),
         h('div', { class: 'row three' }, field('Table', R.combo ? R.combo(tableBox, () => tables.map(t => shortName(t.name))) : table),
           h('label', { title: 'The column that identifies an instance' }, 'Key column', keyPick.el), h('label', { title: 'Shown as the name of each instance' }, 'Name column (optional)', labelPick.el)),
+        moreKeys,
         queryBox,
         h('div', { class: 'dt-bar' }, colsBtn),
         panel);
@@ -601,7 +830,7 @@ function start() {
             cols.push({ column: c, property: st.property, kind: st.kind || 'value', template: st.template || '' });
           }
           const q = usesQuery() ? query.value.trim() : '';
-          return { table: q ? '' : table.value, query: q, key: key.value, label: label.value, columns: cols };
+          return { table: q ? '' : table.value, query: q, key: key.value, keys: [key.value, ...extraKeys.filter(k => k !== key.value)], label: label.value, columns: cols };
         },
       };
       return self;
@@ -660,7 +889,7 @@ function start() {
           act('Preview', false, async mapping => {
             const r = await send('/api/data/mappings/preview', 'POST', { mapping }), st = r.stats;
             out.replaceChildren(h('div', { class: 'dt-h2' }, 'Preview of the first rows'),
-              h('p', { class: 'chg-note' }, `${plural(st.rows, 'different row')} read` + (r.tables.length > 1 ? ` from ${r.tables.length} tables` : '') + `: ${plural(st.written, 'instance')}, ${plural(st.statements, 'statement')}.`
+              h('p', { class: 'chg-note' }, `${plural(st.rows, 'different row')} read` + (r.tables.length > 1 ? ` from ${readsOf(r.tables)}` : '') + `: ${plural(st.written, 'instance')}, ${plural(st.statements, 'statement')}.`
                 + (st.noKey ? ` ${plural(st.noKey, 'row')} without a key left out.` : '') + (st.duplicates ? ` ${plural(st.duplicates, 'repeated key')}: their values go to the same instance.` : '')),
               h('pre', { class: 'dt-nt' }, r.statements.slice(0, 40).join('\n')));
           }),

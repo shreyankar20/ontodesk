@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0
+
+- **Suggest master data**: the app looks the tables of a source over and suggests the columns that hold lists of values: few values that repeat, the same values in several tables (one list fed from all of them), and identifiers. SQL files you give mark the columns used in filters and joins. Tick suggestions, pick or add the class, and the mappings are created; nothing is loaded. The list downloads as CSV.
+- Git screen redesigned: a status card with the branch, what is changed, to pull and to push, and one large button for the next step; the three steps Commit, Pull, Push always in view; **Fetch**, **Pull**, **Push** and **Sync** as cards that say what they do; branches as cards; Settings as a tab; **Commit and push** in one click; the app looks for changes by itself when the screen opens.
+- Git: **Merge into** and **Rebase onto** on every branch, and pulling by merge or by rebase (Settings). Commits already in the shared repository are never rebased.
+- Git: where both sides changed the same thing, the app stops and shows both versions. Choose **Mine** or **Theirs** per term, or per file for files of any kind; a rebase asks step by step. **Abort** puts everything back. A merge or rebase started outside the app is picked up and can be finished or aborted.
+- Git: an SSH key with a passphrase works. The app asks for the passphrase when signing in fails and keeps it in memory until it closes; it is never saved. Clearer messages when the server cannot be reached.
+- Git changes: files are folded with their counts, long files show the first 50 terms, a search field finds a term or file, and the commit box stays in view.
+- Export: save the data file and the R2RML mappings straight into a folder you browse to (**Save**, **Save all**); clearer layout with the classes in a table.
+
+- Mappings: one table can have several key columns, for a list whose values sit in more than one column of the table
+- Git: a workspace can be a Git repository. See which files and terms changed since the last commit, commit, push and pull from the app, and see which terms others changed before taking them. Clone a shared repository as a new workspace
+- Git changes per term: compare a term with the last commit side by side, put a single term or a whole file back, and commit only the ticked terms of a file
+- Git branches: switch, start a new branch, get a branch others made
+- Git history is drawn as a graph: each line of work in a column of its own, joined where branches were merged, with branch names and tags on the commits
+- Git history: every commit of the branch, the terms each commit changed, and the history of one term with what it said before and after
+
 ## 1.2.0
 
 - New data sources: Oracle and Databricks, in Docker and in the desktop app

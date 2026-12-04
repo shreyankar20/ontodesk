@@ -2,7 +2,9 @@
 
 The folder the app is started with is the first workspace ("Default") and stays where it is. Further workspaces
 are folders inside it, under `.workspaces/` (folders starting with a dot are not scanned for files, so they do
-not show up in the first one). Exactly one workspace is active; which one is remembered between runs."""
+not show up in the first one). A workspace can also be a folder anywhere else on the computer, such as a Git
+repository cloned to a place the user chose; the list then remembers where it is. Exactly one workspace is
+active; which one is remembered between runs."""
 
 from __future__ import annotations
 
@@ -44,7 +46,10 @@ def _write(idx: dict) -> None:
 
 
 def _root(wid: str) -> Path:
-    return store.HOME if wid == DEFAULT else _dir() / wid
+    if wid == DEFAULT:
+        return store.HOME
+    elsewhere = next((i.get("path") for i in _index()["items"] if i["id"] == wid), None)
+    return Path(elsewhere) if elsewhere else _dir() / wid
 
 
 def _known(idx: dict, wid: str) -> bool:
@@ -55,7 +60,9 @@ def active_id() -> str:
     """Which workspace the app is working in right now (told from the folder, so it is right even after a restart)."""
     if store.HOME is None or store.WORKSPACE.root is None or store.WORKSPACE.root == store.HOME:
         return DEFAULT
-    return store.WORKSPACE.root.name
+    here = store.WORKSPACE.root
+    elsewhere = next((i["id"] for i in _index()["items"] if i.get("path") and Path(i["path"]) == here), None)
+    return elsewhere or here.name
 
 
 def _name(idx: dict, wid: str) -> str:
@@ -79,7 +86,8 @@ def listing() -> dict:
         if not root.is_dir():
             continue
         files = store.WORKSPACE.files() if wid == now else wsmod.Workspace(root).files()
-        rows.append({"id": wid, "name": _name(idx, wid), "files": len(files), "active": wid == now, "first": wid == DEFAULT})
+        rows.append({"id": wid, "name": _name(idx, wid), "files": len(files), "active": wid == now, "first": wid == DEFAULT,
+                     "folder": next((i.get("path") for i in idx["items"] if i["id"] == wid), None)})
     return {"active": now, "workspaces": rows}
 
 
@@ -140,6 +148,24 @@ def create(name: str) -> dict:
         return switch(wid)
 
 
+def add_folder(name: str, folder: Path) -> dict:
+    """A folder somewhere on the computer as a workspace (it stays where it is), made the active one."""
+    with lock:
+        idx = _index()
+        base = " ".join((name or "").split())[:MAX_NAME] or "workspace"
+        name, n = base, 2
+        taken = {_name(idx, w).lower() for w in [DEFAULT] + [i["id"] for i in idx["items"]]}
+        while name.lower() in taken:                           # the same repository twice: told apart by a number
+            name, n = f"{base} {n}", n + 1
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "workspace"
+        wid, n = slug, 2
+        while wid == DEFAULT or _known(idx, wid) or (_dir() / wid).exists():
+            wid, n = f"{slug}-{n}", n + 1
+        idx["items"].append({"id": wid, "name": name, "path": str(folder)})
+        _write(idx)
+        return switch(wid)
+
+
 def rename(wid: str, name: str) -> dict:
     with lock:
         idx = _index()
@@ -165,10 +191,14 @@ def delete(wid: str) -> dict:
             raise ApiError(404, "no_workspace", "That workspace no longer exists.")
         name = _name(idx, wid)
         root = _root(wid)
+        elsewhere = any(i["id"] == wid and i.get("path") for i in idx["items"])
         if wid == active_id():
             switch(DEFAULT)
             idx = _index()
-        if root.is_dir():
+        if elsewhere:                                # a folder of the user's own: only forgotten, never moved or removed
+            for f in (wsmod.Workspace(root).files().values() if root.is_dir() else []):
+                store.DRAFTS.drop(f.path)
+        elif root.is_dir():
             for f in wsmod.Workspace(root).files().values():   # unsaved edits of its files go with it
                 store.DRAFTS.drop(f.path)
             trash = _dir() / ".trash"

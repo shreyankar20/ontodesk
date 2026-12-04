@@ -14,6 +14,9 @@ The built program includes Apache Jena Fuseki, the reasoner and the drivers for 
 does everything the Docker setup does. Fuseki starts with the app. Its data and the saved data sources are kept
 in the user's application-data folder.
 
+Working together through Git uses the Git installed on the computer and whatever sign-in it already has (an SSH
+key, the system's credential store). Install Git from https://git-scm.com if the **Git** button says it is missing.
+
 ## With Docker
 
 ```bash

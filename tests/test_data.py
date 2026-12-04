@@ -186,6 +186,27 @@ def test_the_loaded_data_becomes_a_file_that_imports_the_model(ws, client, tmp_p
     assert client.post("/api/data/export", json={"file": fid}, headers=H).status_code == 409
 
 
+    # into a folder the user chose: the data file and the mappings; an existing file is only replaced when asked
+    from ontodesk.core import store
+    out = tmp_path / "out"
+    out.mkdir()
+    body = {"folder": str(out), "what": "data", "file": fid}
+    assert client.post("/api/data/export/save", json=body, headers=H).status_code == 403               # no access to local files
+    store.LOCAL_FILES = True
+    try:
+        done = client.post("/api/data/export/save", json=body, headers=H)
+        assert done.status_code == 200 and done.json()["path"] == str(out / "library-data.ttl") and "owl:imports" in (out / "library-data.ttl").read_text()
+        again = client.post("/api/data/export/save", json=body, headers=H)
+        assert again.status_code == 409 and again.json()["code"] == "exists"
+        assert client.post("/api/data/export/save", json={**body, "replace": True}, headers=H).status_code == 200
+        assert client.post("/api/data/export/save", json={"folder": str(out), "what": "r2rml"}, headers=H).status_code == 200
+        assert "rr:TriplesMap" in (out / "mappings.r2rml.ttl").read_text() or "TriplesMap" in (out / "mappings.r2rml.ttl").read_text()
+        assert client.post("/api/data/export/save", json={**body, "folder": str(out / "nope")}, headers=H).status_code == 404
+        assert client.post("/api/data/export/save", json={**body, "folder": ""}, headers=H).status_code == 400
+    finally:
+        store.LOCAL_FILES = False
+
+
 def test_one_class_from_several_tables_and_the_count_of_different_values(ws, client):
     """A list of values is spread over the tables that use it: each table names its own column, the same value is one instance."""
     upload(client, "library.ttl", MODEL)
@@ -309,7 +330,7 @@ def test_mappings_go_out_as_r2rml_and_come_back(ws, client):
     got = client.post("/api/data/mappings/r2rml", files={"file": ("o.ttl", other.encode(), "text/turtle")}, data={"source": books}, headers=H).json()
     assert len(got["created"]) == 1 and any("joins another table" in n for n in got["notes"]) and any("not made from one column" in n for n in got["notes"])
     made = [m for m in client.get("/api/data/mappings").json()["mappings"] if m["template"] == "https://example.org/a/{key}"][0]
-    assert made["inputs"] == [{"table": "SHOP.AUTHORS", "query": "", "key": "ID", "label": "", "columns": [{"column": "NAME", "property": LIB + "title", "kind": "value", "datatype": "", "lang": "en"}]}]
+    assert made["inputs"] == [{"table": "SHOP.AUTHORS", "query": "", "key": "ID", "keys": ["ID"], "label": "", "columns": [{"column": "NAME", "property": LIB + "title", "kind": "value", "datatype": "", "lang": "en"}]}]
     assert client.post("/api/data/mappings/r2rml", files={"file": ("x.ttl", b"@prefix : <urn:x:> . :a :b :c .", "text/turtle")}, data={"source": books}, headers=H).status_code == 422
 
 
@@ -352,3 +373,67 @@ def test_the_reasoner_says_when_it_is_not_installed_and_reads_explanations(ws, c
     assert r.status_code == 501 and "not part of this installation" in r.json()["detail"]
     why = "## [Odd](urn:z#Odd) SubClassOf [Nothing](http://www.w3.org/2002/07/owl#Nothing) ##\n\n  - [Odd](urn:z#Odd) SubClassOf [Plant](urn:z#Plant)\n  - [Animal](urn:z#Animal) DisjointWith [Plant](urn:z#Plant)\n\n# Axiom Impact \n- [Odd](urn:z#Odd) SubClassOf [Plant](urn:z#Plant) [zoo]\n"
     assert reasoner._explanations(why) == [{"iri": "urn:z#Odd", "because": ["Odd SubClassOf Plant", "Animal DisjointWith Plant"]}]
+
+
+def test_one_table_with_the_values_of_a_list_in_several_columns(ws, client):
+    upload(client, "library.ttl", MODEL)
+    src = add_file(client, "trips.csv", "trip,from_city,to_city,carrier\n1,Oslo,Rome,Sky\n2,Rome,Lima,Sky\n3,Oslo,,Sea\n")
+    m = {"source": src, "class": LIB + "Author", "inputs": [{"table": "trips", "keys": ["from_city", "to_city", "from_city"], "label": "from_city", "columns": []}]}
+    made = client.post("/api/data/mappings", json={"mapping": m}, headers=H).json()
+    assert made["inputs"][0]["keys"] == ["from_city", "to_city"] and made["key"] == "from_city"          # each key column once; the first is the main one
+    show = client.post("/api/data/mappings/preview", json={"mapping": m}, headers=H).json()
+    assert show["tables"] == [{"table": "trips", "rows": 2, "new": 2}, {"table": "trips (to_city)", "rows": 3, "new": 1}] and show["stats"]["noKey"] == 1
+    done = client.post(f"/api/data/mappings/{made['id']}/load", headers=H).json()["lastLoad"]
+    assert done["written"] == 3                                                                         # Oslo, Rome, Lima: each city once, from either column
+    names = sorted(i["iri"].rsplit("/", 1)[-1] for i in client.get("/api/data/instances", params={"class": LIB + "Author"}).json()["items"])
+    assert names == ["Lima", "Oslo", "Rome"]
+    text = client.get("/api/data/mappings/r2rml").text
+    assert text.count("rr:TriplesMap") == 2 and '{\\"to_city\\"}' in text                               # written out as one map per key column
+
+
+def test_a_scan_suggests_the_lists_of_values_and_makes_mappings_from_the_ticked_ones(ws, client, tmp_path):
+    """Few repeated values are a code list, the same values in several tables are one list, a value per row is an
+    identifier; amounts, dates and free text are left out. Ticked suggestions become mappings; nothing is loaded."""
+    openpyxl = pytest.importorskip("openpyxl")
+    import random
+    from ontodesk.data import suggest
+    rnd = random.Random(7)
+    cur, country = ["EUR", "USD", "GBP", "JPY", "CHF", "SEK"], ["DE", "FR", "US", "GB", "JP", "CH", "SE"]
+    wb = openpyxl.Workbook()
+    inv = wb.active
+    inv.title = "invoices"
+    inv.append(["invoice_no", "currency", "amount", "country", "paid", "note"])
+    for i in range(300):
+        inv.append([f"INV{i:05d}", rnd.choice(cur), round(rnd.uniform(1, 9000), 2), rnd.choice(country), rnd.choice(["X", ""]), f"free text about invoice {i} " + "x" * rnd.randint(40, 70)])
+    pay = wb.create_sheet("payments")
+    pay.append(["payment_no", "curr", "land"])
+    for i in range(200):
+        pay.append([f"P{i:05d}", rnd.choice(cur[:5]), rnd.choice(country)])
+    path = tmp_path / "books.xlsx"
+    wb.save(path)
+    sid = client.post("/api/data/sources/file", files={"file": ("books.xlsx", path.read_bytes(), "application/octet-stream")}, headers=H).json()["id"]
+
+    assert client.get("/api/data/suggest").json()["status"] == "none"
+    r = client.post("/api/data/suggest", json={"source": sid, "sql": ["SELECT * FROM invoices i JOIN payments p ON p.curr = i.currency WHERE i.country = 'DE' -- land"]}, headers=H)
+    assert r.status_code == 202 and r.json()["total"] == 2
+    suggest.wait()
+    got = client.get("/api/data/suggest").json()
+    assert got["status"] == "done" and got["done"] == 2 and got["skipped"] == []
+    by = {tuple(sorted((m["table"], m["column"]) for m in g["members"])): g for g in got["groups"]}
+    money = by[(("invoices", "currency"), ("payments", "curr"))]                                       # other names, same values: one list
+    assert (money["kind"], money["values"], money["tables"], money["usedInFilters"]) == ("shared", 6, 2, True) and "EUR" in money["sample"]
+    lands = by[(("invoices", "country"), ("payments", "land"))]
+    assert lands["kind"] == "shared" and lands["values"] == 7 and lands["usedInFilters"]               # `land` only stands in a comment
+    assert {g["kind"] for k, g in by.items() if k in ((("invoices", "invoice_no"),), (("payments", "payment_no"),))} == {"identifier"}
+    seen = {c for k in by for _, c in k}
+    assert "amount" not in seen and "note" not in seen                                                 # an amount and free text are not master data
+    assert [g["kind"] for g in got["groups"]][-2:] == ["identifier", "identifier"] and got["groups"][0]["kind"] == "shared"
+    text = client.get("/api/data/suggest/download").text
+    assert "currency" in text and "Shared across tables" in text
+
+    assert client.post("/api/data/suggest/create", json={"items": []}, headers=H).status_code == 422
+    made = client.post("/api/data/suggest/create", json={"items": [{"class": LIB + "Currency", "members": money["members"]}]}, headers=H)
+    assert made.status_code == 201
+    m = next(x for x in client.get("/api/data/mappings").json()["mappings"] if x["class"] == LIB + "Currency")
+    assert [(i["table"], i["keys"]) for i in m["inputs"]] == [("invoices", ["currency"]), ("payments", ["curr"])] and not m.get("lastLoad")
+    assert client.post(f"/api/data/mappings/{m['id']}/load", headers=H).json()["lastLoad"]["written"] == 6   # the list, each value once

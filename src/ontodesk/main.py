@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ontodesk import __version__
-from ontodesk.api import data, editing, exchange, files, local, versions, view, workspaces, reason
+from ontodesk.api import data, editing, exchange, files, git, local, reason, versions, view, workspaces
 from ontodesk.core import store
 from ontodesk.settings import BASE_DIR, INDEX_HTML, STATIC_DIR, WEB_DIR
 from ontodesk.versions import spaces
@@ -49,7 +49,7 @@ async def _api_error(_: Request, err: store.ApiError) -> JSONResponse:
     return JSONResponse({"detail": err.detail, "code": err.code, **err.extra}, status_code=err.status)
 
 
-for _module in (files, view, editing, versions, exchange, local, workspaces, data, reason):
+for _module in (files, view, editing, versions, exchange, local, workspaces, data, reason, git):
     app.include_router(_module.router)
 
 if STATIC_DIR.is_dir():

@@ -847,6 +847,7 @@ function start() {
       if (then) then(iri);
     }
   });
+  R.newTerm = openNew;                               // other screens open the same dialog (opts.then gets the new IRI)
   const newBtn = h('button', { class: 'btn', type: 'button', title: 'Add a new class, property or individual' }, '+ New term');
   newBtn.addEventListener('click', () => openNew());
   bar.append(newBtn);

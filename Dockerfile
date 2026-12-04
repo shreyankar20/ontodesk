@@ -26,6 +26,9 @@ RUN pip install "psycopg[binary]>=3.1" "openpyxl>=3.1" "oracledb>=2.0" \
     && if [ "$WITH_SNOWFLAKE" = "1" ]; then pip install "snowflake-connector-python>=3.7"; fi \
     && if [ "$WITH_DATABRICKS" = "1" ]; then pip install "databricks-sql-connector>=4.0"; fi
 
+# Git, for working together through a repository (the desktop app uses the Git installed on the computer)
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client && rm -rf /var/lib/apt/lists/*
+
 COPY --from=java /opt/jre /opt/ontodesk/jre
 COPY --from=java /opt/robot.jar /opt/ontodesk/robot.jar
 ENV ONTODESK_JAVA=/opt/ontodesk/jre/bin/java \

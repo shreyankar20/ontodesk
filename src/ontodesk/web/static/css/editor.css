@@ -429,3 +429,238 @@ dialog.ontodesk .row.three{grid-template-columns:1.2fr 1fr 1fr}
 .dt-notes{font-size:12.5px}
 .dt-notes ul{margin:4px 0 0 18px; padding:0}
 .dt-bar a.btn{text-decoration:none}
+
+/* ---------- Git ---------- */
+#gitBtn{display:inline-flex; align-items:center; gap:6px}
+.git-branch{font:600 11.5px var(--font-mono); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:0 7px}
+.git-branch.big{font-size:13px; color:var(--ink); padding:2px 10px}
+.git-bits{font:700 11px var(--font-ui); color:var(--accent); font-variant-numeric:tabular-nums}
+#gitBtn.has{border-color:color-mix(in srgb, var(--accent) 55%, var(--line))}
+dialog.ontodesk.git-dlg{width:min(860px, calc(100vw - 32px))}
+.git-top{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.git-top .dt-acts{margin-left:auto; display:flex; gap:8px; flex-wrap:wrap}
+.git-list{display:flex; flex-direction:column; gap:6px; max-height:34vh; overflow:auto}
+.git-file{border:1px solid var(--line); border-radius:9px; padding:7px 10px; display:flex; flex-direction:column; gap:6px}
+.git-fhead{display:flex; align-items:center; gap:8px; min-width:0}
+.git-fhead code{font:12.5px var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+dialog.ontodesk .git-fhead input{width:16px; height:16px; padding:0; border:0; accent-color:var(--accent); flex:none}
+.ftag.git-new{color:var(--good); border-color:currentColor} .ftag.git-deleted{color:var(--danger); border-color:currentColor} .ftag.git-conflict{color:var(--danger); border-color:currentColor}
+.git-terms{display:flex; flex-wrap:wrap; gap:5px; align-items:center}
+.git-term{display:inline-flex; align-items:center; gap:5px; font:12px var(--font-mono); color:var(--ink); background:var(--surface-2); border:1px solid var(--line); border-radius:999px; padding:1px 9px}
+button.git-term{cursor:pointer}
+button.git-term:hover{border-color:var(--accent)}
+.git-mark{font-weight:700; color:var(--warn)}
+.git-term.added .git-mark{color:var(--good)} .git-term.removed .git-mark{color:var(--danger)}
+.git-commit{display:flex; flex-direction:column; gap:8px}
+.git-log{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:9px; max-height:26vh; overflow:auto}
+.git-commitrow{display:grid; grid-template-columns:70px minmax(0, 1fr) 150px 130px; gap:10px; align-items:center; padding:6px 10px; font-size:12.5px; border-top:1px solid var(--line)}
+.git-commitrow:first-child{border-top:0}
+.git-commitrow code{font:12px var(--font-mono); color:var(--muted)}
+.git-commitrow .what{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.git-commitrow .who, .git-commitrow .when{color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.git-more{border-top:1px solid var(--line); padding-top:8px}
+.git-more > summary{cursor:pointer; font:600 12.5px var(--font-ui); color:var(--muted); margin-bottom:8px}
+.git-set{display:flex; flex-direction:column; gap:12px}
+.git-setrow{display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end}
+.git-setrow.one{grid-template-columns:1fr auto}
+.git-dlg .dt-tabs{align-items:center}
+.git-here{margin-left:auto}
+button.git-commitrow{width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--line); color:var(--ink); cursor:pointer; font:inherit}
+button.git-commitrow:first-child{border-top:0}
+button.git-commitrow:hover{background:color-mix(in srgb, var(--accent) 8%, transparent)}
+.git-log.tall, .git-list.tall{max-height:52vh}
+.git-chead{display:flex; flex-direction:column; gap:3px}
+.git-chead strong{font-size:14px}
+.git-body{margin:0; font:12.5px var(--font-ui); color:var(--muted); white-space:pre-wrap}
+.git-what{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.git-diff{font:12px var(--font-mono); display:flex; flex-direction:column; gap:1px}
+.git-diff .del{color:var(--danger)} .git-diff .add{color:var(--good)}
+.git-diff div{white-space:pre-wrap; overflow-wrap:anywhere}
+.git-tlist{display:flex; flex-direction:column; border-top:1px solid var(--line); margin-top:2px}
+.git-trow{display:flex; align-items:center; gap:8px; padding:5px 2px; border-bottom:1px solid var(--line); font-size:12.5px; min-width:0}
+.git-tlist > :last-child{border-bottom:0}
+dialog.ontodesk .git-trow input{width:15px; height:15px; padding:0; border:0; accent-color:var(--accent); flex:none}
+.git-notick{width:15px; flex:none}
+.git-trow .git-mark{width:12px; text-align:center}
+.git-mark.added{color:var(--good)} .git-mark.removed{color:var(--danger)}
+.git-tname{font:12.5px var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+.git-tacts{margin-left:auto; display:flex; gap:12px; align-items:center; flex:none}
+.git-revert{color:var(--muted)}
+.git-revert:hover, .git-revert.armed{color:var(--danger)}
+.git-cmp{padding:8px 4px 10px; border-bottom:1px solid var(--line)}
+.git-cmp[hidden]{display:none}
+.git-moreterms{margin:4px 0 0}
+.git-cmphead{margin-bottom:6px}
+.git-cmp .df-grid{max-height:260px; overflow:auto}
+/* history drawn as lines of work */
+.git-log.graph{max-height:58vh}
+button.git-commitrow.graph{display:flex; align-items:center; gap:10px; padding:0 10px 0 6px; height:30px; border-top:0}
+.git-commitrow.graph .git-graph{flex:none; display:block}
+.git-commitrow.graph .what{flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:6px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.git-commitrow.graph .who{flex:0 0 150px} .git-commitrow.graph .when{flex:0 0 132px} .git-commitrow.graph code{flex:0 0 62px; text-align:right}
+.git-ref{flex:none; font:600 10.5px var(--font-mono); border:1px solid var(--line); border-radius:999px; padding:0 7px; color:var(--muted)}
+.git-ref.here{color:var(--accent); border-color:currentColor}
+.git-ref.remote{color:var(--good); border-color:color-mix(in srgb, var(--good) 55%, var(--line))}
+.git-ref.tag{color:var(--warn); border-color:color-mix(in srgb, var(--warn) 55%, var(--line))}
+dialog.ontodesk.git-dlg{width:min(980px, calc(100vw - 32px))}
+.dt-morekeys{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+.dt-morekeys:empty{display:none}
+.dt-keychip{display:inline-flex; align-items:center; gap:4px; border:1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius:999px; padding:1px 4px 1px 9px; font-size:12px}
+.dt-keychip code{font:12px var(--font-mono)}
+.dt-keychip button{border:0; background:none; color:var(--muted); cursor:pointer; font-size:14px; line-height:1; padding:0 3px}
+.dt-keychip button:hover{color:var(--danger)}
+dialog.ontodesk input.dt-addkey{width:190px; padding:4px 8px; font-size:12.5px}
+.dt-morekeys .combo{flex:none}
+
+/* Export screen */
+.ex-folder{display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2)}
+.ex-folder input{flex:1 1 260px; min-width:0; font-family:var(--font-mono); font-size:12.5px}
+.ex-list{display:flex; flex-direction:column; gap:8px}
+.ex-card{border:1px solid var(--line); border-radius:10px; background:var(--surface-2); padding:10px 12px}
+.ex-top{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.ex-card a.btn{text-decoration:none; color:var(--ink)}
+.ex-state:empty{display:none}
+.ex-state.good{color:var(--good)} .ex-state.bad{color:var(--danger)}
+.ex-more{margin-top:8px; border-top:1px solid var(--line); padding-top:8px}
+.ex-more > summary{cursor:pointer; font:600 12.5px var(--font-ui); color:var(--muted)}
+.ex-table{width:100%; border-collapse:collapse; margin-top:6px; font-size:12.5px}
+.ex-table th{text-align:left; font-weight:600; color:var(--muted); padding:3px 8px 3px 0; border-bottom:1px solid var(--line)}
+.ex-table td{padding:3px 8px 3px 0; vertical-align:top; border-bottom:1px solid color-mix(in srgb, var(--line) 50%, transparent)}
+.ex-table .num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+.ex-table .from{color:var(--muted); font-family:var(--font-mono); font-size:12px; word-break:break-word}
+
+/* Git changes: one scrolling list, files folded, the commit box always in view */
+.git-dlg .body[data-tab=changes], .git-dlg .body[data-tab=merge]{max-height:calc(100vh - 48px); box-sizing:border-box; overflow:auto}
+.git-list.main{flex:1 1 auto; min-height:200px; max-height:none}
+.git-list.main .git-cmp .df-grid{max-height:none}
+.git-dlg .body[data-tab=changes] > :not(.git-list.main), .git-dlg .body[data-tab=merge] > :not(.git-list.main){flex:none}
+.git-chbar{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+dialog.ontodesk input.git-find{width:220px; font-size:12.5px; padding:4px 9px}
+.git-file{flex:none; gap:0; padding:0}
+.git-file[hidden], .git-tlist[hidden]{display:none}
+.git-fhead{padding:6px 10px}
+.git-fopen{display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; background:none; border:0; padding:2px 0; color:var(--ink); font:inherit; cursor:pointer; text-align:left}
+.git-fopen:hover code{color:var(--accent)}
+.git-arrow{width:12px; flex:none; color:var(--muted); font-size:11px}
+.git-counts{display:inline-flex; gap:10px; font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums}
+.git-counts .added{color:var(--good)} .git-counts .changed{color:var(--warn)} .git-counts .removed{color:var(--danger)}
+.git-tlist{margin-top:0; padding:0 10px}
+.git-titem{border-bottom:1px solid var(--line)}
+.git-titem:last-child{border-bottom:0}
+.git-trow{border-bottom:0; padding:4px 0 4px 20px; min-height:26px}
+.git-trow:hover, .git-trow.open{background:color-mix(in srgb, var(--accent) 6%, transparent)}
+.ftag.git-kind{margin:0; width:58px; text-align:center; flex:none; box-sizing:border-box}
+.ftag.git-kind.added{color:var(--good); border-color:color-mix(in srgb, var(--good) 50%, transparent)}
+.ftag.git-kind.changed{color:var(--warn); border-color:color-mix(in srgb, var(--warn) 50%, transparent)}
+.ftag.git-kind.removed{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 50%, transparent)}
+.git-trow .git-tacts{opacity:0}
+.git-trow:hover .git-tacts, .git-trow:focus-within .git-tacts, .git-trow.open .git-tacts{opacity:1}
+.git-cmp{border-bottom:0; padding:6px 0 10px 20px}
+.git-showall{align-self:flex-start; margin:6px 0 6px 20px}
+.git-tlist .git-moreterms{margin:6px 0 6px 20px}
+.git-dlg .git-commit textarea{min-height:52px}
+.git-key{display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2)}
+dialog.ontodesk .git-key input{flex:0 1 280px}
+.git-setrow .dt-acts{align-self:end}
+.git-sides{gap:0}
+.git-side{font:600 12px var(--font-ui); padding:3px 12px; border:1px solid var(--line); background:var(--surface); color:var(--muted); cursor:pointer}
+.git-side:first-child{border-radius:8px 0 0 8px} .git-side:last-child{border-radius:0 8px 8px 0; border-left:0}
+.git-side.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.git-fhead .dt-acts{margin-left:auto; flex:none}
+.git-status{display:flex; align-items:baseline; flex-wrap:wrap; gap:2px; font-size:13px; min-width:0}
+.git-next{flex-basis:100%; font-size:12.5px; color:var(--accent)}
+.git-top{align-items:flex-start}
+.btn.git-abort{color:var(--danger)} .btn.git-abort.armed{background:var(--danger); border-color:var(--danger); color:#fff}
+.git-wholerow{padding:8px 10px}
+.git-wholerow[hidden]{display:none}
+.git-commit .dt-acts .btn{padding:6px 14px; font-size:13px}
+.git-next.git-warn{color:var(--warn)}
+
+/* Git: status card, steps, action cards */
+.git-card{display:grid; grid-template-columns:minmax(0,1.1fr) auto minmax(0,1.2fr); gap:18px; align-items:center; padding:14px 16px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2)}
+.git-where{display:flex; flex-direction:column; gap:3px; min-width:0}
+.git-where strong{font:700 15px var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.git-where .dt-muted{font-size:12px}
+.git-counts3{display:flex; gap:8px}
+.git-count{display:flex; flex-direction:column; align-items:center; min-width:74px; padding:6px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface)}
+.git-count strong{font:700 20px var(--font-ui); font-variant-numeric:tabular-nums; color:var(--muted)}
+.git-count span{font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted)}
+.git-count.warn strong{color:var(--warn)} .git-count.info strong{color:var(--accent)}
+.git-nextbox{display:flex; flex-direction:column; align-items:flex-end; gap:5px; text-align:right; min-width:0}
+.git-nextbox .dt-muted{font-size:12px}
+.btn.git-big{padding:9px 18px; font-size:14px; font-weight:700}
+.git-allgood{font:700 14px var(--font-ui); color:var(--good)}
+.git-note{margin:0; font-size:12.5px; color:var(--warn)}
+.git-row2{display:flex; align-items:stretch; gap:12px; flex-wrap:wrap}
+.git-steps{display:flex; align-items:center; gap:0; margin:0; padding:0 4px; list-style:none; flex:none}
+.git-steps li{display:flex; align-items:center; gap:7px; font:600 12.5px var(--font-ui); color:var(--muted)}
+.git-steps li + li::before{content:""; width:22px; height:1px; background:var(--line); margin:0 8px}
+.git-steps .n{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; border:1px solid var(--line); font-size:11.5px; font-variant-numeric:tabular-nums}
+.git-steps li.now{color:var(--ink)} .git-steps li.now .n{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.git-steps li.done .n{color:var(--good); border-color:color-mix(in srgb, var(--good) 55%, var(--line))}
+.git-acts{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; flex:1 1 420px}
+.btn.git-act{display:flex; align-items:center; gap:10px; text-align:left; padding:7px 12px; border-radius:10px}
+.git-act .i{font-size:17px; width:20px; text-align:center; color:var(--accent); flex:none}
+.git-act .t{display:flex; flex-direction:column; min-width:0; line-height:1.25}
+.git-act .t strong{font-size:13px} .git-act .t span{font-size:11.5px; color:var(--muted); font-weight:400}
+.git-empty{display:flex; flex-direction:column; align-items:center; gap:4px; padding:26px 12px; border:1px dashed var(--line); border-radius:12px; font-size:13px; text-align:center}
+.git-empty strong{font-size:14px}
+.git-bcard{flex:none; border:1px solid var(--line); border-radius:10px; padding:9px 12px; display:flex; flex-direction:column; gap:9px}
+.git-bcard.here{border-color:color-mix(in srgb, var(--good) 50%, var(--line)); background:color-mix(in srgb, var(--good) 5%, transparent)}
+.git-bhead{display:flex; align-items:center; gap:8px; min-width:0}
+.git-bacts{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px}
+.git-bact{display:flex; flex-direction:column; gap:4px; align-items:flex-start; min-width:0}
+.git-bact .btn{padding:4px 11px; font-size:12.5px}
+.git-bact .dt-muted{font-size:11.5px; line-height:1.3}
+.git-setcard{border:1px solid var(--line); border-radius:10px; padding:11px 13px; display:flex; flex-direction:column; gap:9px}
+.git-sethead{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap}
+.git-sethead strong{font-size:13.5px} .git-sethead .dt-muted{font-size:12px}
+@media (max-width:760px){ .git-card{grid-template-columns:1fr} .git-nextbox{align-items:flex-start; text-align:left} .git-bacts{grid-template-columns:1fr} }
+
+/* Git branches */
+.git-dlg .body[data-tab=branches]{max-height:calc(100vh - 48px); box-sizing:border-box; overflow:auto}
+.git-dlg .body[data-tab=branches] > :not(.git-blist){flex:none}
+.git-bcard.here{gap:3px}
+.git-bcur{font:700 15px var(--font-mono); overflow-wrap:anywhere}
+.git-legend{display:flex; gap:6px 18px; flex-wrap:wrap; font-size:12px; color:var(--muted)}
+.git-legend strong{color:var(--ink); font-weight:600}
+.git-blist{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:10px; overflow:auto; flex:1 1 auto; min-height:120px}
+.git-brow{display:flex; align-items:center; gap:12px; padding:7px 12px; border-top:1px solid var(--line)}
+.git-brow:first-child{border-top:0}
+.git-brow[hidden]{display:none}
+.git-brow:hover{background:color-mix(in srgb, var(--accent) 6%, transparent)}
+.git-bname{display:flex; flex-direction:column; gap:1px; min-width:0; flex:1 1 auto}
+.git-bname strong{font:600 13px var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.git-bname .dt-muted{font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.git-brow .dt-acts{flex:none; flex-wrap:nowrap}
+.git-brow{flex:none}
+
+/* Suggest master data */
+.sg-tables{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:2px 14px; max-height:30vh; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:8px 10px}
+dialog.ontodesk label.sg-table, dialog.ontodesk label.sg-all, dialog.ontodesk label.sg-member{flex-direction:row; align-items:center; gap:7px; font-weight:400; color:var(--ink); font-size:12.5px; min-width:0}
+dialog.ontodesk label.sg-all{font-weight:600; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.07em}
+dialog.ontodesk .sg-table input, dialog.ontodesk .sg-all input, dialog.ontodesk .sg-member input, dialog.ontodesk .sg-row > input{width:15px; height:15px; padding:0; border:0; accent-color:var(--accent); flex:none}
+.sg-table code{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:12.5px var(--font-mono)}
+.sg-table .dt-muted{margin-left:auto; font-size:11.5px; white-space:nowrap}
+.sg-head{display:flex; flex-direction:column; gap:8px}
+.sg-progress{height:6px; border-radius:3px; background:var(--line); overflow:hidden} .sg-progress span{display:block; height:100%; background:var(--accent); transition:width .4s}
+.sg-skipped{font-size:12.5px; color:var(--muted)} .sg-skipped summary{cursor:pointer}
+.sg-tabs{border:0; margin:0}
+.sg-list{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:10px; overflow:auto; max-height:46vh; min-height:120px}
+.sg-item{border-top:1px solid var(--line); flex:none} .sg-item:first-child{border-top:0}
+.sg-row{display:grid; grid-template-columns:15px 16px minmax(0, 1.2fr) 148px minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, 1.4fr); gap:10px; align-items:center; padding:6px 10px; font-size:12.5px}
+.sg-row:hover{background:color-mix(in srgb, var(--accent) 6%, transparent)}
+.sg-open{background:none; border:0; color:var(--muted); cursor:pointer; font-size:11px; padding:2px; width:16px}
+.sg-name, .sg-where, .sg-vals{display:flex; flex-direction:column; gap:1px; min-width:0}
+.sg-name strong{font:600 13px var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.sg-name span, .sg-where span, .sg-vals span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.sg-where > span:first-child{font-family:var(--font-mono); font-size:12px}
+.sg-vals strong{font-variant-numeric:tabular-nums}
+.ftag.sg-kind{margin:0; white-space:nowrap; justify-self:start} .ftag.sg-kind.shared{color:var(--accent); border-color:currentColor} .ftag.sg-kind.identifier{color:var(--warn); border-color:currentColor}
+.sg-class{display:flex; align-items:center; gap:6px; min-width:0}
+dialog.ontodesk .sg-class input{font-size:12.5px; padding:4px 8px; width:100%}
+.sg-class .combo{flex:1 1 auto; min-width:0}
+.sg-more{padding:4px 10px 9px 52px; display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:3px 14px}
+.sg-more[hidden]{display:none}
+.sg-member code{font:12px var(--font-mono)} .sg-member code.col{color:var(--accent)}
+@media (max-width:860px){ .sg-row{grid-template-columns:auto auto 1fr auto} .sg-where, .sg-vals{grid-column:3 / -1} .sg-class{grid-column:3 / -1} }

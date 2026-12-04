@@ -24,6 +24,9 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 |---|---|
 | Quality report | Missing labels and definitions, duplicate labels, undeclared classes and properties, untyped resources, domain and range violations, hierarchy loops, redundant superclass links, orphan classes, deprecated terms still in use |
 | Quality download | All findings of the open files as one CSV file: severity, check, term, address, message, related terms, file |
+| Git | A workspace as a Git repository: changed files and terms since the last commit, commit, push, pull, what others changed (per term), recent commits, clone a repository as a workspace, branches, history graph, merge and rebase with a side chosen per term where both changed, abort. Uses the Git installed on the computer and its sign-in |
+| Git changes per term | Each changed term compared with the last commit side by side; revert one term or a file; commit only the ticked terms |
+| Git branches and history | Switch and create branches; the list of commits; per commit the files and terms it changed; the history of one term with before and after |
 | Reasoner | ELK or HermiT on the open files: consistency, classes that can never have a member with the statements that cause it, inferred subclass, equivalence and membership; inferred links can be drawn in the graph; nothing is written to the files |
 | SHACL on loaded data | The instances in the graph engine are validated against the shapes of the open files, by Fuseki's SHACL service or, where an engine has none, by the app |
 | SHACL | Shapes found in the open files are validated and reported with the quality checks |
@@ -80,6 +83,7 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Mappings | Say which table fills which class: the key column, the name column, and for each column the property it becomes, as a value or as a link to another class. Columns whose names match a property are filled in |
 | Preview | The first rows as they would be loaded, with counts of rows without a key and repeated keys |
 | Data file | Download the loaded instances as a Turtle file of their own, `<model>-data.ttl`, which imports the model |
+| Suggest master data | Scan the tables of a source for code lists, lists shared across tables, and identifiers; SQL files mark columns used in filters; ticked suggestions become mappings; CSV download |
 | Several tables for one class | A mapping can read several tables, each with its own key column and columns; the same key is one instance |
 | Choosing columns | Tick the columns to load; search a long column list; only the different values of the ticked columns are read |
 | Different values per column | A count per column on request, marked as a short list, a row identifier or neither |

@@ -154,3 +154,30 @@ def write(file_key: str, engine=None) -> dict:
     except OSError as err:
         raise ApiError(500, "write_failed", f"Could not write {made['name']}: {err}") from err
     return {"name": made["name"], "path": made["folderLabel"], "instances": made["instances"], "imports": made["imports"]}
+
+
+def save(folder: str, what: str, file_key: str = "", replace: bool = False, engine=None) -> dict:
+    """Write the data file of one model, or the mappings as R2RML, into a folder the user chose."""
+    try:
+        here = Path(folder).expanduser()
+        if not folder.strip() or not here.is_absolute():
+            raise ValueError
+        here = here.resolve()
+    except (OSError, ValueError, RuntimeError):
+        raise ApiError(400, "bad_path", "Choose a folder first.") from None
+    if not here.is_dir():
+        raise ApiError(404, "not_found", f"{here} is not a folder.")
+    if what == "r2rml":
+        from ontodesk.data import r2rml
+        name, text = "mappings.r2rml.ttl", r2rml.export()
+    else:
+        made = build(file_key, engine)
+        name, text = made["name"], made["text"]
+    path = here / name
+    if path.exists() and not replace:
+        raise ApiError(409, "exists", f"{name} is already in that folder.")
+    try:
+        wsmod.atomic_write(path, text.encode("utf-8"))
+    except OSError as err:
+        raise ApiError(500, "write_failed", f"Could not write {name}: {err.strerror or err}") from err
+    return {"name": name, "path": str(path)}

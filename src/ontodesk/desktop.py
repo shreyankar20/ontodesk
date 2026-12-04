@@ -54,6 +54,18 @@ class Api:
         self._last_dir = str(Path(path).parent)
         return path
 
+    def pick_folder(self) -> str | None:
+        """Show the system's Choose Folder dialog and return the chosen folder's full path, or None."""
+        import webview
+
+        kinds = getattr(webview, "FileDialog", None)
+        picked = self._window.create_file_dialog(kinds.FOLDER if kinds else webview.FOLDER_DIALOG, directory=self._last_dir)
+        if not picked:
+            return None
+        path = picked if isinstance(picked, str) else picked[0]
+        self._last_dir = path
+        return path
+
 
 def serve(port: int) -> threading.Thread:
     """Start the application's server in the background and wait until it answers."""

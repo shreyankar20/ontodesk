@@ -51,7 +51,7 @@ def export(ids: list[str] | None = None) -> str:
     for mid, m in sorted(mappings.all_mappings().items(), key=lambda kv: kv[1].get("name", "").lower()):
         if ids and mid not in ids:
             continue
-        for n, inp in enumerate(mappings.inputs_of(m), 1):
+        for n, inp in enumerate(mappings._expanded(m), 1):       # a table with several key columns: one triples map per key column
             table = f"rr:sqlQuery {_lit(inp['query'])}" if inp.get("query") else f"rr:tableName {_lit(_table(inp['table']))}"
             parts = [f"<{MAP}{mid}:{n}> a rr:TriplesMap", f"    rdfs:label {_lit(m['name'])}",
                      f"    rdfs:comment {_lit('Source: ' + names.get(m.get('source'), 'unknown'))}",

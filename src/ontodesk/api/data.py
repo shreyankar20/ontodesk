@@ -13,7 +13,7 @@ from ontodesk.core import store
 from ontodesk.core.sparql import _UPDATE_RE, SPARQL_MAX_ROWS
 from ontodesk.core.store import ApiError, clean_name, lock, write_guard
 from ontodesk.core.vocabulary import NS
-from ontodesk.data import config, export, mappings, r2rml, sources
+from ontodesk.data import config, export, mappings, r2rml, sources, suggest
 from ontodesk.data import engine as engines
 from ontodesk.versions.workspace import atomic_write
 
@@ -44,6 +44,24 @@ class R2rmlFile(BaseModel):
 
 class FileBody(BaseModel):
     file: str = ""
+
+
+class SaveBody(BaseModel):
+    folder: str
+    what: str = "data"
+    file: str = ""
+    replace: bool = False
+
+
+class SuggestBody(BaseModel):
+    source: str
+    tables: list[str] | None = None
+    sample: int | None = None
+    sql: list[str] | None = None
+
+
+class SuggestCreate(BaseModel):
+    items: list[dict]
 
 
 class SparqlBody(BaseModel):
@@ -321,10 +339,52 @@ def export_write(body: FileBody, request: Request) -> dict:
     return export.write(body.file)
 
 
+@router.post("/api/data/export/save")
+def export_save(body: SaveBody, request: Request) -> dict:
+    """Write the data file or the R2RML mappings into a folder on this computer."""
+    write_guard(request)
+    if not store.LOCAL_FILES:
+        raise ApiError(403, "no_local_files", "This app was not started with access to files on this machine.")
+    return export.save(body.folder, body.what, body.file, body.replace)
+
+
 @router.get("/api/data/export/download")
 def export_download(file: str = Query("")) -> Response:
     made = export.build(file)
     return Response(made["text"], media_type="text/turtle; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{made["name"]}"'})
+
+
+# ---------------------------------------------------------------- suggestions for master data
+
+@router.get("/api/data/suggest")
+def suggest_get() -> dict:
+    """The scan: how far it is, and what it suggests so far."""
+    return suggest.result()
+
+
+@router.post("/api/data/suggest", status_code=202)
+def suggest_start(body: SuggestBody, request: Request) -> dict:
+    """Look the tables of a source over for lists of values. Runs in the background; reads only, loads nothing."""
+    write_guard(request)
+    return suggest.start(body.source, body.tables, body.sample, body.sql)
+
+
+@router.post("/api/data/suggest/stop")
+def suggest_stop(request: Request) -> dict:
+    write_guard(request)
+    return suggest.stop()
+
+
+@router.post("/api/data/suggest/create", status_code=201)
+def suggest_create(body: SuggestCreate, request: Request) -> dict:
+    """Mappings from the ticked suggestions. Nothing is loaded."""
+    write_guard(request)
+    return suggest.create(body.items)
+
+
+@router.get("/api/data/suggest/download")
+def suggest_download() -> Response:
+    return Response("\ufeff" + suggest.as_csv(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="master-data-suggestions.csv"'})
 
 
 # ---------------------------------------------------------------- reading the data back

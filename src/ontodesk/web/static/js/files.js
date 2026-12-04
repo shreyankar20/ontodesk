@@ -135,10 +135,12 @@ async function uploadFiles(files, dropped) {
 let LOCAL_FILES = false;
 const localGet = path => api(path, { headers: { 'X-OntoDesk': '1' } });
 // Ask for a file. opts.save: a place to write to (the file may not exist yet); opts.name: suggested file name.
+// opts.folder: ask for a folder instead of a file.
 // Resolves to the full path, or null when cancelled. The desktop app answers with the computer's own dialog.
 function pickPath(opts = {}) {
   const native = window.pywebview && window.pywebview.api;
-  if (native && native.pick_path) return native.pick_path(!!opts.save, opts.name || '').then(p => p || null, () => null);
+  if (opts.folder && native && native.pick_folder) return native.pick_folder().then(p => p || null, () => null);
+  if (!opts.folder && native && native.pick_path) return native.pick_path(!!opts.save, opts.name || '').then(p => p || null, () => null);
   return new Promise(resolve => {
     const where = h('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Folder' });
     const list = h('div', { class: 'pp-list' });
@@ -158,8 +160,8 @@ function pickPath(opts = {}) {
         ...(cur.parent ? [row('dir', '↑  Up one folder', null, () => go(cur.parent))] : []),
         ...cur.drives.map(d => row('dir', d, 'drive', () => go(d))),
         ...cur.dirs.map(d => row('dir', d, 'folder', () => go(join(d)))),
-        ...cur.files.map(f => row('file', f.name, fmtSize(f.size), () => { if (opts.save) nameIn.value = f.name; else done(join(f.name)); })),
-        ...(cur.dirs.length || cur.files.length ? [] : [h('p', { class: 'chg-note' }, 'No folders or Turtle files here.')]));
+        ...(opts.folder ? [] : cur.files.map(f => row('file', f.name, fmtSize(f.size), () => { if (opts.save) nameIn.value = f.name; else done(join(f.name)); }))),
+        ...(cur.dirs.length || (!opts.folder && cur.files.length) ? [] : [h('p', { class: 'chg-note' }, opts.folder ? 'No folders in here.' : 'No folders or Turtle files here.')]));
       list.scrollTop = 0;
     }
     where.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(where.value.trim()); } });
@@ -171,14 +173,15 @@ function pickPath(opts = {}) {
     };
     nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
     dlg.append(h('div', { class: 'body' },
-      h('h2', {}, opts.title || (opts.save ? 'Choose where to save' : 'Open a file')),
-      h('p', { class: 'chg-note' }, opts.save ? 'Go to the folder, then give the file name. Picking an existing file fills in its name.' : 'Folders and Turtle files on this computer. Click a folder to go in, a file to open it.'),
+      h('h2', {}, opts.title || (opts.folder ? 'Choose a folder' : opts.save ? 'Choose where to save' : 'Open a file')),
+      h('p', { class: 'chg-note' }, opts.folder ? 'Click a folder to go in. Press Choose this folder when you are in the one you want.' : opts.save ? 'Go to the folder, then give the file name. Picking an existing file fills in its name.' : 'Folders and Turtle files on this computer. Click a folder to go in, a file to open it.'),
       h('div', { class: 'pp-where' }, where, h('button', { class: 'btn', type: 'button', onclick: () => go(where.value.trim()) }, 'Go'),
         h('button', { class: 'btn', type: 'button', title: 'Your home folder', onclick: () => go(cur ? cur.home : null) }, 'Home')),
       list,
       opts.save ? h('label', {}, 'File name', nameIn) : null,
       err,
       h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => done(null) }, 'Cancel'),
+        opts.folder ? h('button', { class: 'btn primary', type: 'button', onclick: () => done(where.value.trim() || (cur && cur.dir) || null) }, 'Choose this folder') : null,
         opts.save ? h('button', { class: 'btn primary', type: 'button', onclick: save }, 'Choose this place') : null)));
     dlg.addEventListener('cancel', e => { e.preventDefault(); done(null); });
     document.body.append(dlg);

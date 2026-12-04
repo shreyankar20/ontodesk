@@ -537,3 +537,157 @@ def test(src: dict) -> dict:
         return _d_test(_DIALECTS[src["type"]], src)
     found = tables(src)
     return {"ok": True, "detail": f"Connected: {len(found)} table{'' if len(found) == 1 else 's'} can be read."}
+
+
+# ---------------------------------------------------------------- looking a table over (for suggestions)
+
+def _kind_of(value) -> str:
+    """What a value read from a source is, as far as suggestions care: text, a whole number, another number, a date."""
+    import datetime
+    import decimal
+    if isinstance(value, bool):
+        return "text"
+    if isinstance(value, int):
+        return "int"
+    if isinstance(value, decimal.Decimal):
+        return "int" if value == value.to_integral_value() else "number"
+    if isinstance(value, float):
+        return "number"
+    if isinstance(value, (datetime.date, datetime.time, datetime.datetime)):
+        return "date"
+    if isinstance(value, (bytes, bytearray, memoryview, dict, list)):
+        return "other"
+    return "text"
+
+
+def _columns_from_rows(src: dict, table: str) -> list[dict]:
+    cols, rows = read(src, table, None, 30)
+    out = []
+    for i, name in enumerate(cols):
+        kinds = {_kind_of(r[i]) for r in rows if r[i] is not None and r[i] != ""}
+        kind = "number" if "number" in kinds else next(iter(kinds)) if len(kinds) == 1 else "text"
+        out.append({"name": name, "type": kind, "comment": ""})
+    return out
+
+
+def _sf_columns(src: dict, table: str) -> list[dict]:
+    """Names, kinds and comments from Snowflake's catalogue: no warehouse is used."""
+    import json
+    conn = _sf(src)
+    try:
+        cur = conn.cursor()
+        try:
+            cur.execute(f"SHOW COLUMNS IN TABLE {_sf_name(table)}")
+        except Exception:                            # a view is asked for by another word
+            cur.execute(f"SHOW COLUMNS IN VIEW {_sf_name(table)}")
+        at = {d[0].lower(): i for i, d in enumerate(cur.description)}
+        out = []
+        for r in cur.fetchall():
+            try:
+                t = json.loads(r[at["data_type"]])
+            except (ValueError, TypeError):
+                t = {}
+            base = str(t.get("type") or "").upper()
+            kind = ("text" if base in ("TEXT", "BOOLEAN") else "int" if base == "FIXED" and not t.get("scale") else "number" if base in ("FIXED", "REAL")
+                    else "date" if base.startswith(("DATE", "TIME")) else "other" if base else "text")
+            out.append({"name": r[at["column_name"]], "type": kind, "comment": (r[at["comment"]] or "") if "comment" in at else ""})
+        return out
+    finally:
+        conn.close()
+
+
+def _pg_columns(src: dict, table: str) -> list[dict]:
+    conn = _pg(src)
+    try:
+        schema, _, name = table.rpartition(".")
+        cur = conn.cursor()
+        cur.execute("SELECT c.column_name, c.data_type, COALESCE(c.numeric_scale, 0), col_description(format('%%I.%%I', c.table_schema, c.table_name)::regclass, c.ordinal_position) "
+                    "FROM information_schema.columns c WHERE c.table_name = %s AND (%s = '' OR c.table_schema = %s) ORDER BY c.ordinal_position", (name, schema, schema))
+        out = []
+        for col, dtype, scale, comment in cur.fetchall():
+            d = dtype.lower()
+            kind = ("int" if d in ("smallint", "integer", "bigint") or (d == "numeric" and not scale) else "number" if d in ("numeric", "real", "double precision", "money")
+                    else "date" if d.startswith(("date", "time", "interval")) else "text" if "char" in d or d in ("text", "boolean", "uuid") else "other")
+            out.append({"name": col, "type": kind, "comment": comment or ""})
+        return out
+    finally:
+        conn.close()
+
+
+def columns(src: dict, table: str) -> list[dict]:
+    """The columns of a table: name, kind (text, int, number, date, other) and the comment the database holds for it.
+    Where the catalogue cannot be asked, the kinds are read off the first rows."""
+    kind = src.get("type")
+    try:
+        if kind == "snowflake":
+            return _sf_columns(src, table) or _columns_from_rows(src, table)
+        if kind == "postgres":
+            return _pg_columns(src, table) or _columns_from_rows(src, table)
+    except SourceError:
+        raise
+    except Exception:                                # the catalogue said no: the rows still tell
+        pass
+    return _columns_from_rows(src, table)
+
+
+def _clean(values) -> list[str]:
+    return sorted({str(v).strip() for v in values if v is not None and str(v).strip() != ""})
+
+
+def sample_values(src: dict, table: str, cols: list[str], sample: int, cap: int) -> dict[str, list[str] | None]:
+    """The different values of each column in the first `sample` rows. None for a column with more than `cap`."""
+    import json
+    kind = src.get("type")
+    if not cols:
+        return {}
+    cut = lambda vals: None if len(vals) > cap else vals                # noqa: E731
+    if kind == "file":
+        names, rows = _file_read(src, table, sample)
+        return {c: cut(_clean(r[names.index(c)] for r in rows)) for c in cols}
+    out: dict[str, list[str] | None] = {}
+    if kind == "snowflake":
+        conn = _sf(src)
+        try:
+            cur = conn.cursor()
+            for i in range(0, len(cols), 25):        # all columns of a batch in one pass over the same first rows
+                part = cols[i:i + 25]
+                picked = ", ".join(_sf_col(c) for c in part)
+                cur.execute("SELECT " + ", ".join(f"ARRAY_AGG(DISTINCT {_sf_col(c)}::VARCHAR)" for c in part) + f" FROM (SELECT {picked} FROM {_sf_from(table, None)} LIMIT {int(sample)}) AS s")
+                row = cur.fetchone()
+                for c, v in zip(part, row):
+                    out[c] = cut(_clean(json.loads(v) if isinstance(v, str) else (v or [])))
+            return out
+        except Exception as err:
+            raise SourceError(f"Snowflake could not run that: {str(err).strip().splitlines()[0]}") from err
+        finally:
+            conn.close()
+    if kind == "postgres":
+        psycopg = _need("psycopg", "Connecting to PostgreSQL")
+        conn = _pg(src)
+        try:
+            cur = conn.cursor()
+            ident = lambda c: psycopg.sql.Identifier(c)                 # noqa: E731
+            for i in range(0, len(cols), 25):
+                part = cols[i:i + 25]
+                q = psycopg.sql.SQL("SELECT {aggs} FROM (SELECT {cols} FROM {src} LIMIT {n}) AS s").format(
+                    aggs=psycopg.sql.SQL(", ").join(psycopg.sql.SQL("array_agg(DISTINCT {}::text)").format(ident(c)) for c in part),
+                    cols=psycopg.sql.SQL(", ").join(ident(c) for c in part), src=_pg_from(psycopg, table, None), n=psycopg.sql.Literal(int(sample)))
+                cur.execute(q)
+                for c, v in zip(part, cur.fetchone()):
+                    out[c] = cut(_clean(v or []))
+            return out
+        except Exception as err:
+            raise SourceError(f"PostgreSQL could not run that: {_first_line(err)}") from err
+        finally:
+            conn.close()
+    if kind in _DIALECTS:
+        d = _DIALECTS[kind]
+
+        def work(cur):
+            for c in cols:
+                inner = d.sub(d.first(f"SELECT {d.col(c)} FROM {d.table(table)}", sample))
+                cur.execute(d.first(f"SELECT DISTINCT {d.col(c)} FROM {inner}", cap + 1))
+                out[c] = cut(_clean(r[0] for r in cur.fetchall()))
+            return out
+        return _d_run(d, src, work)
+    raise SourceError("Unknown kind of data source.")

@@ -196,6 +196,8 @@ engine, and the file keeps only the model.
      first. **Count in the whole table** gives the numbers for all rows; search first to count only some columns.
      On Snowflake the counts are estimates.
    - Choose a table by typing part of its name in the **Table** field.
+   - **+ another key column** adds a further column of the same table that holds values of the list, such as a
+     second currency column. Each value still becomes one instance.
    - **+ Add another table** fills the same class from one more table, with its own key column and columns. The
      same key in two tables is one instance.
    - Only the different values of the ticked columns are pulled, not every row.
@@ -210,15 +212,74 @@ engine, and the file keeps only the model.
 5. **Remove data:** **Remove loaded data** empties what a mapping loaded and keeps the mapping; it is left out of
    **Refresh all** until you press **Load** on it. **Delete** removes the mapping together with its data.
 
-To hand the data to an application, use **Export…** under **Data → Mappings**. It downloads the loaded
-instances as `<model>-data.ttl`, a Turtle file that imports the model. The ontology file itself is not changed.
+**Finding what to map.** **Suggest master data…** under **Data → Mappings** looks at the first rows of the tables
+you choose and lists the columns that hold master data: a **code list** (few values that repeat), a list **shared
+across tables** (the same values in several tables, mapped as one class), and, on their own tab, **identifiers** (a
+different value in every row). Give it SQL files and columns they filter, join or group by are marked. Amounts,
+dates and free text are left out. Tick the lists you want, pick the class (the app fills it in when a class has the
+same name; **New…** adds one), and press **Create mappings**. Nothing is loaded until you press **Load**. The scan
+only reads, runs when you start it, and can be stopped; **Download CSV** gives the whole list.
+
+To hand the data to an application, use **Export…** under **Data → Mappings**. It gives the loaded
+instances as `<model>-data.ttl`, a Turtle file that imports the model, and the mappings as `mappings.r2rml.ttl`.
+Choose a folder with **Browse…** and press **Save** on a file or **Save all**, or use **Download**. A file that is
+already in the folder is only replaced after you press **Replace**. The ontology file itself is not changed.
 The data file is a snapshot; export again after a refresh.
 
 A class with data lists its pulled instances in the Inspector, under **Instances from data**. Everything else
 about the data is under **Data** in the top bar. In the SPARQL tab,
 choose **Data store** to query the model and the data together.
 
-## 11. Keep things safe
+## 11. Work together with Git
+
+Press **Git** in the top bar. The app uses the Git installed on your computer and its sign-in. If your SSH key has a
+passphrase, the app asks for it when signing in fails. It keeps it until the app closes and never saves it;
+**Settings → Forget** clears it at once.
+
+- **Join:** give the address of a repository that already exists (SSH or HTTPS) and press **Clone**. In the
+  desktop app, **Choose…** picks the folder on your computer it is put in; it gets a folder of its own name
+  there, as with `git clone`. It opens as a new workspace named after the repository.
+- **Open:** **Open folder…** opens a repository that is already on your computer as a workspace. It stays where it
+  is, and its branch and history show at once.
+- **Start:** **Start tracking** puts the files of the current workspace under Git. Give the address of an empty
+  repository to share them, now or later under **Settings**. Nothing is uploaded until you commit and push.
+- **Your name:** the first time, give your name and email under **Settings**. They are written on your commits.
+- **Commit:** saved edits appear under **Changed here since the last commit**, file by file and term by term.
+  **Compare** shows a term as the last commit has it and as it is now, side by side. **Revert** puts one term
+  back; **Revert file** the whole file. Tick the files and terms that go in, say what you changed, press
+  **Commit**. Terms you leave unticked stay as changes that are not committed yet.
+- **Push** sends your commits to the shared repository. **Pull** brings in what others pushed.
+- **Check for changes** looks at the shared repository. What others changed is listed under **From others, not
+  here yet**, with the terms, before you pull.
+- Changes to different terms merge by themselves. If you and someone else changed the same lines, the pull
+  changes nothing and names the file; resolve that with your Git tool.
+- The **Git** button shows the branch and what is waiting: ● changed files, ↑ commits to push, ↓ commits to pull.
+
+**History** draws the commits as a graph: each line of work has its own column, and lines join where branches
+were merged. Branch names and tags sit on the commits they point to. **All branches** shows the other branches
+too. It lists every commit of the branch. Click one to see the files and terms it changed. Click a term to
+see its own history: each commit that changed it, with what it said before and after.
+
+**Branches** lists the branches. **Switch** goes to another one; commit or save your changes first. **Create and
+switch** starts a new branch from where you are. Branches that others made are listed under the shared repository.
+
+Saved data sources, passwords and loaded data are never put in the repository.
+
+**The top bar** shows how many commits wait to be pushed and pulled, when the shared repository was last looked
+at, and the next step. **Fetch** looks what others pushed without changing anything. **Pull** brings it in.
+**Push** sends your commits. **Sync** pulls, then pushes. Under the list of changes, **Commit and push** does both.
+
+**Merge and rebase.** Under **Branches**, **Merge into …** brings another branch into the one you are on.
+**Rebase onto** puts your commits on top of the other branch, as one straight line; commits that are already in the
+shared repository are never rebased. **Settings → When pulling** chooses whether Pull merges or rebases.
+
+**When both sides changed the same thing**, the app stops and shows your version and theirs side by side. Choose
+**Mine** or **Theirs** for each term, then **Finish merge** or **Continue**. Terms only one side changed go together
+by themselves. Files that are not Turtle are taken from one side as a whole, and **Whole file instead** does the same
+for a Turtle file. A rebase asks at each of your commits that clashes. **Abort** puts everything back as it was before
+you started. Until you finish or abort, the other Git actions wait.
+
+## 12. Keep things safe
 
 - Turn **Read-only** on in the toolbar when you only want to look. Any attempt to change something then
   reminds you to turn it off.

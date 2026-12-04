@@ -109,7 +109,9 @@ def check(m: dict) -> dict:
         raise ApiError(422, "bad_mapping", "Choose the data source.")
     inputs = []
     for raw in inputs_of(m):
-        inp = {"table": raw.get("table") or "", "query": raw.get("query") or "", "key": raw.get("key") or "", "label": raw.get("label") or ""}
+        # one table can hold the values of a list in several columns: each is a key column
+        keys = list(dict.fromkeys(k for k in (raw.get("keys") or [raw.get("key")]) if k))
+        inp = {"table": raw.get("table") or "", "query": raw.get("query") or "", "key": keys[0] if keys else "", "keys": keys, "label": raw.get("label") or ""}
         if not inp["table"] and not inp["query"]:
             raise ApiError(422, "bad_mapping", "Choose a table.")
         if not inp["key"]:
@@ -223,6 +225,17 @@ def statements(m: dict, columns: list[str], rows: list[tuple], inp: dict | None 
     return lines, stats
 
 
+def _expanded(m: dict) -> list[dict]:
+    """The tables of a mapping as they are read: once per key column. The name column and the columns that become
+    properties go with a table's first key column; a further key column only brings more values of the list."""
+    out = []
+    for inp in inputs_of(m):
+        keys = inp.get("keys") or [inp["key"]]
+        out.append({**inp, "key": keys[0]})
+        out += [{"table": inp.get("table"), "query": inp.get("query"), "key": k, "label": "", "columns": [], "extra": True} for k in keys[1:]]
+    return out
+
+
 def _used(inp: dict) -> list[str]:
     """The columns of a table that the mapping needs. Only these are read."""
     return list(dict.fromkeys([inp["key"]] + ([inp["label"]] if inp.get("label") else []) + [c["column"] for c in inp["columns"]]))
@@ -234,14 +247,14 @@ def _read_all(m: dict, limit: int | None = None) -> tuple[list[str], dict, list[
     src = config.source(m["source"])
     lines, seen, per = [], set(), []
     total = {"rows": 0, "written": 0, "noKey": 0, "duplicates": 0, "missingColumns": []}
-    for inp in inputs_of(m):
+    for inp in _expanded(m):
         cols, rows = sources.read(src, inp.get("table") or None, inp.get("query") or None, limit, _used(inp))
         got, stats = statements(m, cols, rows, inp, seen)
         lines += got
         for k in ("rows", "written", "noKey", "duplicates"):
             total[k] += stats[k]
         total["missingColumns"] += stats["missingColumns"]
-        per.append({"table": inp.get("table") or "a query", "rows": stats["rows"], "new": stats["written"], "columns": cols,
+        per.append({"table": (inp.get("table") or "a query") + (f" ({inp['key']})" if inp.get("extra") else ""), "rows": stats["rows"], "new": stats["written"], "columns": cols,
                     "sample": [[None if v is None else str(v) for v in r] for r in rows[:PREVIEW_ROWS]]})
     lines = list(dict.fromkeys(lines))
     total["statements"] = len(lines)
