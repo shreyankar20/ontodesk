@@ -64,8 +64,15 @@ function renderQuality() {
       const det = h('details', { class: 'q-check' },
         h('summary', {}, h('span', { class: 'q-dot ' + c.severity, title: c.severity }), h('span', { class: 'q-title' }, c.title), h('span', { class: 'ct' }, c.count.toLocaleString())),
         h('p', { class: 'q-desc' }, c.description),
-        c.items.map(it => qRow(it.severity || c.severity, qItemTerms(it), it.message)),
+        // the findings scroll inside their own box, so a long list does not push the other checks off the page
+        h('div', { class: 'q-rows' }, c.items.map(it => qRow(it.severity || c.severity, qItemTerms(it), it.message))),
         c.count > c.items.length ? h('p', { class: 'q-desc q-more' }, `Showing the first ${c.items.length} of ${c.count.toLocaleString()}. Download has them all.`) : null);
+      // one check open at a time: opening one closes the others, and brings it into view
+      det.addEventListener('toggle', () => {
+        if (!det.open) return;
+        for (const other of det.parentNode.querySelectorAll('details.q-check[open]')) if (other !== det) other.open = false;
+        det.scrollIntoView({ block: 'nearest' });
+      });
       return det;
     }) : [h('p', { class: 'q-empty' }, 'No problems found.')]),
     passed.length ? h('details', { class: 'q-check q-passed' }, h('summary', {}, h('span', { class: 'q-dot ok' }), h('span', { class: 'q-title' }, `${passed.length} check${passed.length === 1 ? '' : 's'} passed`)),
@@ -82,7 +89,7 @@ function renderQuality() {
     panes.shapes.append(h('p', { class: 'q-line' }, `${qd.shapes} shape${qd.shapes === 1 ? '' : 's'} in the open files.`),
       h('div', { class: 'q-group' }, h('div', { class: 'q-gh' }, h('span', {}, 'In the files'), h('span', { class: 'ct' }, shacl && shacl.count ? shacl.count.toLocaleString() : '✓')),
         qd.note ? h('div', { class: 'sq-err' }, qd.note) : null,
-        shacl && shacl.count ? [shacl.items.map(it => qRow(it.severity || shacl.severity, qItemTerms(it), it.message)),
+        shacl && shacl.count ? [h('div', { class: 'q-rows' }, shacl.items.map(it => qRow(it.severity || shacl.severity, qItemTerms(it), it.message))),
           shacl.count > shacl.items.length ? h('p', { class: 'q-desc q-more' }, `Showing the first ${shacl.items.length} of ${shacl.count.toLocaleString()}. Download has them all.`) : null]
           : (qd.note ? null : h('p', { class: 'q-empty' }, 'No term in the files breaks a shape.'))),
       loaded);

@@ -209,13 +209,28 @@ def source_profile(sid: str, body: ProfileBody, request: Request) -> dict:
 # ---------------------------------------------------------------- mappings and loading
 
 def _mapping_public(mid: str, m: dict, names: dict) -> dict:
-    return {**m, "id": mid, "inputs": mappings.inputs_of(m), "where": mappings.where(m), "sourceName": names.get(m.get("source"), "(source removed)"), "graph": mappings.DATA_GRAPH + mid}
+    here = m.get("source") in names
+    return {**m, "id": mid, "inputs": mappings.inputs_of(m), "where": mappings.where(m), "sourceMissing": not here,
+            "sourceName": names[m["source"]] if here else (m.get("sourceName") or "a data source"), "graph": mappings.DATA_GRAPH + mid}
 
 
 @router.get("/api/data/mappings")
 def mappings_list() -> dict:
     names = {k: v.get("name") or k for k, v in config.sources().items()}
-    return {"mappings": sorted((_mapping_public(k, v, names) for k, v in mappings.all_mappings().items()), key=lambda m: m["name"].lower())}
+    return {"mappings": sorted((_mapping_public(k, v, names) for k, v in mappings.all_mappings().items()), key=lambda m: m["name"].lower()),
+            "missing": mappings.missing_sources()}
+
+
+class RepointBody(BaseModel):
+    old: str = ""
+    new: str
+
+
+@router.post("/api/data/mappings/source")
+def mappings_source(body: RepointBody, request: Request) -> dict:
+    """Mappings made for a source this computer does not have are pointed at one it has."""
+    write_guard(request)
+    return mappings.repoint(body.old, body.new)
 
 
 @router.post("/api/data/mappings", status_code=201)

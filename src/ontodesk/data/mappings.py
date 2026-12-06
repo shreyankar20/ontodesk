@@ -133,9 +133,50 @@ def put(mid: str | None, m: dict) -> dict:
         data = all_mappings()
         mid = mid or uuid.uuid4().hex[:10]
         old = data.get(mid) or {}
-        data[mid] = {**check(m), "lastLoad": old.get("lastLoad"), "paused": bool(old.get("paused"))}
+        data[mid] = {**check(m), "lastLoad": old.get("lastLoad"), "paused": bool(old.get("paused")), **_source_facts(m.get("source"), old)}
         _save(data)
         return {**data[mid], "id": mid}
+
+
+def _source_facts(sid: str | None, old: dict | None = None) -> dict:
+    """The name and kind of a mapping's source, kept with the mapping. Connections live on one computer and mappings
+    in the workspace folder, so on another computer this is all that says which source a mapping was made for."""
+    found = config.sources().get(sid or "")
+    if found:
+        return {"sourceName": found.get("name") or "", "sourceType": found.get("type") or ""}
+    old = old or {}
+    return {"sourceName": old.get("sourceName") or "", "sourceType": old.get("sourceType") or ""}
+
+
+def missing_sources() -> list[dict]:
+    """Sources that mappings point at and this computer does not have, with how many mappings use each."""
+    have = config.sources()
+    out: dict[str, dict] = {}
+    for m in all_mappings().values():
+        sid = m.get("source") or ""
+        if sid in have:
+            continue
+        row = out.setdefault(sid, {"id": sid, "name": m.get("sourceName") or "", "type": m.get("sourceType") or "", "count": 0})
+        row["count"] += 1
+        row["name"] = row["name"] or m.get("sourceName") or ""
+    return sorted(out.values(), key=lambda r: -r["count"])
+
+
+def repoint(old: str, new: str) -> dict:
+    """Every mapping that used the source `old` now uses `new`. Nothing is loaded: the data in the engine stays as it is."""
+    if new not in config.sources():
+        raise ApiError(404, "no_source", "Choose one of the data sources of this computer.")
+    with lock:
+        data = all_mappings()
+        n = 0
+        for mm in data.values():
+            if (mm.get("source") or "") == (old or ""):
+                mm["source"] = new
+                mm.update(_source_facts(new))
+                n += 1
+        if n:
+            _save(data)
+    return {"changed": n}
 
 
 def drop(mid: str, engine=None) -> None:

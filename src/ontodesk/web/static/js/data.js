@@ -92,7 +92,31 @@ function start() {
       left.length ? h('span', { class: 'dt-warn' }, ' · ' + left.join(' · ')) : null);
   }
   async function showMappings() {
-    const { mappings } = await api('/api/data/mappings');
+    const { mappings, missing = [] } = await api('/api/data/mappings');
+    // mappings made for a source this computer does not have: said once, with one control that points them at a source it has
+    let fix = null;
+    if (missing.length) {
+      let mine = [];
+      try { mine = (await api('/api/data/sources')).sources; } catch (_) { /* the list stays empty: the button below leads to the sources */ }
+      const KINDS = { snowflake: 'Snowflake', postgres: 'PostgreSQL', oracle: 'Oracle', databricks: 'Databricks', file: 'file' };
+      fix = h('div', { class: 'dt-missing' }, missing.map(g => {
+        const what = g.name ? `${KINDS[g.type] ? KINDS[g.type] + ' source ' : ''}“${g.name}”` : 'a data source';
+        const pick = h('select', { 'aria-label': 'Source to use' }, h('option', { value: '' }, 'Choose a source…'), mine.map(s => h('option', { value: s.id }, s.name + (KINDS[s.type] ? ` · ${KINDS[s.type]}` : ''))));
+        const use = h('button', { class: 'btn primary', type: 'button', disabled: '' }, `Use for ${plural(g.count, 'mapping')}`);
+        pick.addEventListener('change', () => { use.disabled = !pick.value; });
+        use.addEventListener('click', async () => {
+          if (!allowed()) return;
+          use.disabled = true;
+          try { const r = await send('/api/data/mappings/source', 'POST', { old: g.id, new: pick.value }); toast(`${plural(r.changed, 'mapping')} now ${r.changed === 1 ? 'uses' : 'use'} that source.`); }
+          catch (err) { toast(err.message, true); }
+          open('mappings');
+        });
+        return h('div', { class: 'dt-missrow' },
+          h('div', { class: 'dt-misstext' }, h('strong', {}, `${plural(g.count, 'mapping')} ${g.count === 1 ? 'uses' : 'use'} ${what}, which is not set up on this computer.`),
+            h('span', {}, mine.length ? 'Pick the source to use instead. Data already loaded stays.' : 'Add the source first, then come back.')),
+          mine.length ? h('span', { class: 'dt-acts' }, pick, use) : h('button', { class: 'btn primary', type: 'button', onclick: () => open('sources') }, 'Add a data source'));
+      }));
+    }
     const one = async (m, btn) => {
       btn.disabled = true; btn.textContent = 'Loading…';
       try { const r = await send(`/api/data/mappings/${m.id}/load`, 'POST'); toast(`Loaded ${plural(r.lastLoad.written, 'instance')} of ${displayName(m.class)}.`); }
@@ -111,6 +135,7 @@ function start() {
       await refreshSummary(); open('mappings');
     });
     frame([
+      fix,
       h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, mappings.length ? plural(mappings.length, 'mapping') : ''),
         h('span', { class: 'dt-acts' }, h('button', { class: 'btn', type: 'button', title: 'Look the tables of a source over for lists of values worth mapping', onclick: () => showSuggest() }, 'Suggest master data…'),
           mappings.length ? h('button', { class: 'btn', type: 'button', title: 'The loaded data as Turtle, and the mappings as R2RML', onclick: () => showExport(mappings.length) }, 'Export…') : null,
@@ -123,14 +148,15 @@ function start() {
         // empties the mapping's data and keeps the mapping: it stays out of "Refresh all" until it is loaded again
         const unload = loaded ? armed('Remove loaded data', `Remove ${plural(m.lastLoad.written, 'instance')}?`, async () => {
           await send(`/api/data/mappings/${m.id}/unload`, 'POST');
-          toast(`Removed the data of ${m.name} from the graph engine. The mapping is kept; press Load to bring the data back.`);
+          toast(`Removed the data of ${m.name}. The mapping stays.`);
           await refreshSummary(); open('mappings');
         }) : null;
         refresh.addEventListener('click', () => { if (allowed()) one(m, refresh); });
+        if (m.sourceMissing) { refresh.disabled = true; refresh.title = 'Its source is not set up on this computer: choose one at the top'; }
         return h('div', { class: 'dt-row' },
           h('div', { class: 'dt-main' },
             h('div', { class: 'dt-name' }, h('strong', {}, m.name)),
-            h('div', { class: 'dt-sub' }, h('code', {}, m.where || m.table || 'a query'), ' in ', m.sourceName, '  →  ',
+            h('div', { class: 'dt-sub' }, h('code', {}, m.where || m.table || 'a query'), ' in ', m.sourceMissing ? h('span', { class: 'dt-warn', title: 'This source is not set up on this computer' }, m.sourceName + ' (not here)') : m.sourceName, '  →  ',
               S && S.nodes.has(m.class) ? h('button', { class: 'more', type: 'button', title: 'Show this class in the graph', onclick: () => { if (inline) R.stage('onto'); else dlg.close(); selectNode(m.class, { focus: true }); } }, displayName(m.class)) : h('code', {}, displayName(m.class)),
               loaded ? [' · ', h('button', { class: 'more', type: 'button', onclick: () => showInstances(m.class) }, 'show instances')] : null),
             h('div', { class: 'dt-sub' }, loadLine(m.lastLoad))),
@@ -609,7 +635,7 @@ function start() {
   }
   async function editMapping(m, forClass) {
     if (!allowed()) return;
-    if (!S) { toast('Open the ontology file first: a mapping refers to its classes and properties.', true); return; }
+    if (!S) { toast('Open the ontology file first.', true); return; }
     let sources, existing;
     try { [{ sources }, { mappings: existing }] = await Promise.all([api('/api/data/sources'), api('/api/data/mappings')]); }
     catch (err) { toast(err.message, true); return; }

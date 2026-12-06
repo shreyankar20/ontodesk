@@ -17,6 +17,7 @@ class SettingsBody(BaseModel):
     url: str | None = None
     model: str | None = None
     key: str | None = None
+    auth: str | None = None
     forgetKey: bool = False
 
 
@@ -66,13 +67,14 @@ def assistant_pull(body: ModelBody, request: Request) -> dict:
 
 
 @router.post("/api/assistant/terms/read", status_code=202)
-async def assistant_read(request: Request, file: UploadFile = File(...)) -> dict:
-    """Read a sheet or a text for terms. Runs in the background; ask /api/assistant/terms for how far it is."""
+async def assistant_read(request: Request, file: UploadFile = File(...), plain: bool = False) -> dict:
+    """Read a sheet or a text for terms. Runs in the background; ask /api/assistant/terms for how far it is.
+    With `plain` a document is read without the assistant: what it defines itself, and the phrases that look like terms."""
     write_guard(request)
     data = await file.read(MAX_READ + 1)
     if len(data) > MAX_READ:
         raise ApiError(413, "too_large", "That file is larger than 20 MB.")
-    return assist_terms.start(file.filename or "pasted.txt", data)
+    return assist_terms.start(file.filename or "pasted.txt", data, plain=plain)
 
 
 @router.post("/api/assistant/terms/text", status_code=202)

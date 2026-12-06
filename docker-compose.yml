@@ -27,6 +27,8 @@ services:
       ONTODESK_FUSEKI_URL: http://fuseki:3030
       # where the assistant finds its model service when it is switched on (the optional `ollama` service below, or your own)
       ONTODESK_LLM_URL: ${ONTODESK_LLM_URL:-http://ollama:11434}
+      # a key for an outside model service (Anthropic, OpenAI, Google, a gateway), instead of typing it in the app
+      ONTODESK_LLM_KEY: ${ONTODESK_LLM_KEY:-}
       ONTODESK_FUSEKI_DATASET: ontodesk
       ONTODESK_FUSEKI_USER: admin
       ONTODESK_FUSEKI_PASSWORD: ${ONTODESK_FUSEKI_PASSWORD:-ontodesk}

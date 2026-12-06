@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Request, Response, UploadFile
 from pydantic import BaseModel
 
-from ontodesk.core import vocab
+from ontodesk.core import store, vocab, vocab_export
 from ontodesk.core.store import ApiError, write_guard
 
 router = APIRouter()
@@ -105,3 +105,38 @@ def vocab_import_text(body: TextBody, request: Request) -> dict:
 def vocab_import(body: ImportBody, request: Request) -> dict:
     write_guard(request)
     return vocab.bring_in(body.terms, body.namespace, body.source)
+
+
+class ExportBody(BaseModel):
+    kind: str = "xlsx"
+    iris: list[str] | None = None
+    folder: str = ""
+    replace: bool = False
+
+
+class ReimportBody(BaseModel):
+    new: list[dict] = []
+    changed: list[dict] = []
+
+
+@router.post("/api/vocab/export")
+def vocab_export_file(body: ExportBody) -> Response:
+    """The vocabulary as a workbook, as CSV, or as the SKOS file it is kept in. `iris` narrows it to some terms."""
+    name, content, media = vocab_export.build(body.kind, body.iris)
+    return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.post("/api/vocab/export/save")
+def vocab_export_save(body: ExportBody, request: Request) -> dict:
+    """Write the export into a folder on this computer."""
+    write_guard(request)
+    if not store.LOCAL_FILES:
+        raise ApiError(403, "no_local_files", "This app was not started with access to files on this machine.")
+    return vocab_export.save(body.folder, body.kind, body.iris, body.replace)
+
+
+@router.post("/api/vocab/reimport", status_code=201)
+def vocab_reimport(body: ReimportBody, request: Request) -> dict:
+    """Apply the rows of an exported workbook that came back changed, as far as the user ticked them."""
+    write_guard(request)
+    return vocab_export.apply(body.new, body.changed)

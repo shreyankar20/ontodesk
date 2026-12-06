@@ -29,6 +29,11 @@ function startShell() {
   }
   R.stage = stage;
   R.stageNow = () => now;
+  // the Check page with no file open: one message and a way to open a file, nothing else
+  const syncCheck = () => $('#qualityPane').classList.toggle('nofile', !R.state || !R.state());
+  R.hooks.view.push(syncCheck); R.hooks.close.push(() => setTimeout(syncCheck, 0));
+  R.hooks.stage.push(name => { if (name === 'check') syncCheck(); });
+  $('#qOpen').addEventListener('click', e => { e.stopPropagation(); $('#filesBtn').click(); });      // a click that reaches the page closes the Files panel again
 
   tabs.forEach((b, i) => {
     b.addEventListener('click', () => stage(b.dataset.stage));
@@ -41,19 +46,20 @@ function startShell() {
     });
   });
 
-  // the list of stages has three states: shown, icons only, put away. Put away, the top bar names the stage.
-  const RAIL = ['open', 'icons', 'hidden'];
+  // the list of stages has two states: open with names, or collapsed to icons. It never goes away.
+  const RAIL = ['open', 'icons'];
   function setRail(mode) {
-    if (!RAIL.includes(mode)) mode = 'open';
+    if (!RAIL.includes(mode)) mode = 'icons';        // "hidden" of an earlier version
     $('#shell').dataset.rail = mode;
-    $('#railNow').hidden = mode !== 'hidden';
-    $('#railBtn').setAttribute('aria-expanded', String(mode !== 'hidden'));
-    try { localStorage.setItem('ontodesk.rail', mode); } catch (_) { /* no storage: it is shown next time */ }
+    $('#railNow').hidden = true;
+    $('#railBtn').setAttribute('aria-expanded', String(mode === 'open'));
+    $('#railBtn').title = mode === 'open' ? 'Collapse the list of stages to icons' : 'Expand the list of stages';
+    try { localStorage.setItem('ontodesk.rail', mode); } catch (_) { /* no storage: it is open next time */ }
     if (now === 'onto' && typeof network !== 'undefined' && network) network.redraw();
   }
-  $('#railBtn').addEventListener('click', () => setRail(RAIL[(RAIL.indexOf($('#shell').dataset.rail) + 1) % RAIL.length]));
+  $('#railBtn').addEventListener('click', () => setRail($('#shell').dataset.rail === 'open' ? 'icons' : 'open'));
   let railMode = 'open';
-  try { const v = localStorage.getItem('ontodesk.rail'); railMode = v === '0' ? 'hidden' : v === '1' ? 'open' : v || 'open'; } catch (_) { /* no storage */ }
+  try { const v = localStorage.getItem('ontodesk.rail'); railMode = v === '0' ? 'icons' : v === '1' ? 'open' : v || 'open'; } catch (_) { /* no storage */ }
   setRail(railMode);
 
   // what the graph shows: one button, the options in a small panel under it
@@ -75,7 +81,7 @@ function startShell() {
     const counts = (sum && sum.counts) || {};
     const q = S && S.quality ? S.quality.summary : null;
     facts = {
-      files: (files && files.files) || [], open: S ? S.files.length : 0, kinds,
+      files: ((files && files.files) || []).filter(x => !(x.source === 'workspace' && x.name === 'vocabulary.ttl')), open: S ? S.files.length : 0, kinds,
       mappings: mappings.length, notLoaded: mappings.filter(m => !(m.lastLoad && m.lastLoad.ok)).length,
       instances: Object.values(counts).reduce((a, b) => a + b, 0), loadedClasses: Object.values(counts).filter(Boolean).length, engine: !sum || sum.available !== false,
       quality: q, git: git && git.repo ? git : null,
@@ -110,19 +116,19 @@ function startShell() {
     const f = await gather(true);
     if (now !== 'home') return;
     const q = f.quality, issues = q ? q.error + q.warning : 0;
-    const openFile = () => { stage('onto'); const b = $('#openFileStart'); if (!f.files.length && b) b.click(); else $('#filesBtn').click(); };
+    const openFile = () => { stage('onto'); const b = $('#openFileStart'); if (!f.files.length && b) b.click(); else setTimeout(() => $('#filesBtn').click(), 0); };      // after this click has passed, or the page closes the panel again
     const steps = [
       { k: 'vocab', big: Number(f.terms).toLocaleString(), ln: f.terms ? `${f.terms === 1 ? 'term' : 'terms'}, ${f.drafts ? plural(f.drafts, 'draft', 'drafts') : 'none in draft'}` : 'terms yet', st: f.terms ? (f.drafts ? ['todo', `Review ${plural(f.drafts, 'draft', 'drafts')}`] : ['ok', 'In step']) : ['none', 'Add or import terms'] },
-      { k: 'tax', later: true, big: 'Not built yet', ln: 'Terms in trees', st: ['none', 'Step 3 of the 2.0 work'] },
+      { k: 'tax', later: true, big: 'Not built yet', ln: 'Terms in trees', st: ['none', 'In a later version'] },
       S ? { k: 'onto', big: Number(f.kinds.class).toLocaleString(), ln: `${f.kinds.class === 1 ? 'class' : 'classes'}, ${plural(f.kinds.property, 'property', 'properties')}`, st: ['ok', `${plural(f.open, 'file', 'files')} open`] }
         : { k: 'onto', big: f.files.length ? Number(f.files.length).toLocaleString() : '0', ln: f.files.length ? `${f.files.length === 1 ? 'file' : 'files'}, none open` : 'files yet', st: ['todo', 'Open a file'], act: openFile },
-      { k: 'rules', later: true, big: 'Read only', ln: 'Shapes are checked under Check', st: ['none', 'Editor in step 5'] },
+      { k: 'rules', later: true, big: 'Read only', ln: 'Shapes are checked under Check', st: ['none', 'Editor in a later version'] },
       { k: 'map', big: Number(f.mappings).toLocaleString(), ln: f.mappings ? `${f.mappings === 1 ? 'mapping' : 'mappings'}, ${f.notLoaded ? f.notLoaded + ' not loaded' : 'all loaded'}` : 'mappings yet', st: f.mappings ? (f.notLoaded ? ['todo', `Load ${plural(f.notLoaded, 'mapping', 'mappings')}`] : ['ok', 'In step']) : ['none', 'Make the first mapping'] },
       { k: 'data', big: Number(f.instances).toLocaleString(), ln: f.instances ? `instances in ${plural(f.loadedClasses, 'class', 'classes')}` : 'instances loaded', st: f.engine ? (f.instances ? ['ok', 'In step'] : ['none', 'Nothing loaded yet']) : ['bad', 'Engine not reachable'] },
       q ? { k: 'check', big: Number(issues).toLocaleString(), ln: `${issues === 1 ? 'issue' : 'issues'}: ${plural(q.error, 'error', 'errors')}, ${plural(q.warning, 'warning', 'warnings')}`, st: issues ? [q.error ? 'bad' : 'todo', 'Open the issues'] : ['ok', 'No issues'] }
         : { k: 'check', big: '–', ln: S ? 'Not run yet' : 'Needs an open file', st: S ? ['todo', 'Run the checks'] : ['none', 'Nothing to check'] },
       f.git ? { k: 'pub', big: Number(f.git.changed.length).toLocaleString(), ln: `changed ${f.git.changed.length === 1 ? 'file' : 'files'} on ${f.git.branch}`, st: f.git.changed.length ? ['todo', 'Commit your changes'] : f.git.ahead ? ['todo', `Push ${plural(f.git.ahead, 'commit', 'commits')}`] : f.git.behind ? ['todo', `Pull ${plural(f.git.behind, 'commit', 'commits')}`] : ['ok', 'In step'], act: () => $('#gitBtn').click() }
-        : { k: 'pub', later: true, big: 'Versions', ln: 'Per file, under Changes', st: ['none', 'Package in step 7'] },
+        : { k: 'pub', later: true, big: 'Versions', ln: 'Per file, under Changes', st: ['none', 'Package in a later version'] },
     ];
     // what is waiting, most pressing first
     const todo = [];
@@ -150,12 +156,12 @@ function startShell() {
           ...(todo.length ? todo.slice(0, 6).map((t, i) => h('div', { class: 'todo-row ' + t.fam }, h('i', { class: 'tag' }), h('div', { class: 't' }, h('b', {}, t.t), h('span', {}, t.s)),
             h('button', { class: 'btn' + (i === 0 ? ' primary' : ''), type: 'button', onclick: t.go }, t.b))) : [h('p', { class: 'h-empty' }, 'Nothing is waiting.')])),
         log.length ? h('div', { class: 'h-panel' }, h('h2', { class: 'h-label' }, 'Lately'),
-          ...log.map(c => h('div', { class: 'act' }, h('div', { class: 'w', title: c.what }, h('b', {}, c.who), ' ', h('span', {}, c.what)), h('time', {}, ago(c.when))))) : '')));
+          ...log.map(c => h('div', { class: 'h-act' }, h('div', { class: 'w', title: c.what }, h('b', {}, c.who), ' ', h('span', {}, c.what)), h('time', {}, ago(c.when))))) : '')));
   }
 
   // ---------- stages that are not built yet: what they will do ----------
   const soon = (id, title, step, lead, points, extra, fam) => $(id).replaceChildren(h('div', { class: 'soon ' + (fam || '') },
-    h('span', { class: 'soon-tag' }, `Step ${step} of the 2.0 work`), h('h1', {}, title), h('p', { class: 'lead' }, lead),
+    h('span', { class: 'soon-tag' }, 'In a later version'), h('h1', {}, title), h('p', { class: 'lead' }, lead),
     h('ul', {}, points.map(p => h('li', {}, p))), extra || ''));
   soon('#taxPage', 'Taxonomy', 3, 'Terms arranged from broad to narrow.',
     ['Build trees by dragging terms', 'Keep several trees side by side', 'See terms that are not placed yet, and loops'], null, 'words');
@@ -167,7 +173,7 @@ function startShell() {
     const file = S && S.files[0];
     const changes = document.querySelector('#editBar button:last-of-type');
     $('#pubPage').replaceChildren(h('div', { class: 'soon out' },
-      h('span', { class: 'soon-tag' }, 'Step 7 of the 2.0 work'), h('h1', {}, 'Publish'), h('p', { class: 'lead' }, 'Cut a version, read what changed, and hand over one package.'),
+      h('span', { class: 'soon-tag' }, 'In a later version'), h('h1', {}, 'Publish'), h('p', { class: 'lead' }, 'Cut a version, read what changed, and hand over one package.'),
       h('ul', {}, ['A summary of what changed since the last version', 'Documentation pages made from the model', 'One package: vocabulary, ontology, rules, mappings and, if wanted, data'].map(p => h('li', {}, p))),
       h('p', {}, 'What works today:'),
       h('div', { class: 'soon-acts' },
@@ -185,7 +191,12 @@ function startShell() {
   // a file the user opens is shown; a file the app opens again by itself at the start is not
   for (const id of ['#viewSelected', '#openFile', '#openFileStart', '#recent', '#filesList']) { const el = $(id); if (el) el.addEventListener('click', () => { openWanted = true; setTimeout(() => { openWanted = false; }, 8000); }, true); }
   R.hooks.view.push(view => {
-    if (view && now !== 'onto') { if (openWanted) { openWanted = false; needFit = true; stage('onto'); } else needFit = true; }
+    if (view && now !== 'onto') {
+      // a file opened from the Check page is opened to be checked: the page stays, and runs its checks
+      if (openWanted && now === 'check') { openWanted = false; needFit = true; }
+      else if (openWanted) { openWanted = false; needFit = true; stage('onto'); }
+      else needFit = true;
+    }
     refreshRail(true);
     if (now === 'home') paintHome();
     if (now === 'check' && view && !view.quality && !view.qualityLoading) loadQuality();

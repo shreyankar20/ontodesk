@@ -17,6 +17,24 @@ WORKDIR /app
 
 RUN pip install "fastapi>=0.110" "uvicorn>=0.27" "python-multipart>=0.0.9" "rdflib>=7.0" "pyshacl>=0.25" "pyoxigraph>=0.4"
 
+# Reading documents for terms: the text and layout of a PDF, the grammar of English and German (spaCy with a model
+# for each), and how common a word is in ordinary language. Keep in step with pyproject.toml and packaging/build.py.
+RUN pip install "pypdf>=4.0" "pdfplumber>=0.11" "spacy>=3.8,<3.9" "wordfreq>=3.1" \
+    https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl \
+    https://github.com/explosion/spacy-models/releases/download/de_core_news_md-3.8.0/de_core_news_md-3.8.0-py3-none-any.whl
+
+# Text in pictures and scanned pages: RapidOCR, with the model that recognises Latin script (English and German with
+# umlauts). opencv comes without the screen parts, which this image has no libraries for. Keep the addresses and
+# checksums in step with packaging/fetch_ocr.py.
+RUN pip install "rapidocr-onnxruntime>=1.4,<2" \
+    && pip uninstall -y opencv-python && pip install "opencv-python-headless>=4.8" \
+    && mkdir -p /opt/ontodesk/ocr
+ADD --chmod=644 --checksum=sha256:b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a \
+    https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx /opt/ontodesk/ocr/latin_PP-OCRv5_rec_mobile.onnx
+ADD --chmod=644 --checksum=sha256:3c0a8a79b612653c25f765271714f71281e4e955962c153e272b7b8c1d2b13ff \
+    https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/paddle/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile/ppocrv5_latin_dict.txt /opt/ontodesk/ocr/ppocrv5_latin_dict.txt
+ENV ONTODESK_OCR_DIR=/opt/ontodesk/ocr
+
 # Data sources: Excel files, PostgreSQL and Oracle always; Snowflake and Databricks unless it is built without
 # them (their drivers are large):
 #   docker compose build --build-arg WITH_SNOWFLAKE=0 --build-arg WITH_DATABRICKS=0

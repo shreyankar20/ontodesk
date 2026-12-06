@@ -8,9 +8,7 @@ kept as they are."""
 
 from __future__ import annotations
 
-import csv
 import difflib
-import io
 import re
 import unicodedata
 
@@ -18,7 +16,7 @@ from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import DCTERMS, RDF, SKOS
 
 from ontodesk.core import store
-from ontodesk.core.store import ApiError, lock
+from ontodesk.core.store import ApiError, now_iso, lock
 from ontodesk.versions import workspace as wsmod
 
 FILE = "vocabulary.ttl"
@@ -28,6 +26,7 @@ DEFAULT_NS = "https://example.org/vocabulary/"
 SUGGESTED = "Suggested by the assistant"           # an editorial note on a term the assistant proposed; gone once a person reviews it
 LANG = "en"
 _KNOWN = (RDF.type, SKOS.prefLabel, SKOS.definition, SKOS.altLabel, DCTERMS.source, STATUS, SKOS.inScheme)
+_STATUS_NOTE = re.compile(r"^(?:Draft|Reviewed|Approved)(?: by .+?)? on \d{4}-\d{2}-\d{2}(?:\. .*)?$")       # who set the status and when, kept as a change note
 _PREFIXES = {"skos": str(SKOS), "dcterms": str(DCTERMS), "vs": "http://www.w3.org/2003/06/sw-vocab-status/ns#",
              "rdf": str(RDF), "rdfs": "http://www.w3.org/2000/01/rdf-schema#", "owl": "http://www.w3.org/2002/07/owl#", "xsd": "http://www.w3.org/2001/XMLSchema#"}
 
@@ -73,19 +72,57 @@ def _term(g: Graph, s: URIRef) -> dict:
     return {"iri": str(s), "label": _text(g, s, SKOS.prefLabel) or re.split(r"[#/]", str(s))[-1], "definition": _text(g, s, SKOS.definition),
             "alt": sorted({str(o) for o in g.objects(s, SKOS.altLabel)}, key=str.lower), "source": _text(g, s, DCTERMS.source),
             "status": status if status in STATES else "draft", "suggested": any(str(o).startswith(SUGGESTED) for o in g.objects(s, SKOS.editorialNote)),
-            "broader": sorted(str(o) for o in g.objects(s, SKOS.broader) if isinstance(o, URIRef))}
+            "broader": sorted(str(o) for o in g.objects(s, SKOS.broader) if isinstance(o, URIRef)),
+            "note": next((str(o) for o in g.objects(s, SKOS.changeNote) if _STATUS_NOTE.match(str(o))), "")}
+
+
+def _who() -> str:
+    """The name of the person at this computer, as Git knows it; empty when it is not set."""
+    try:
+        import subprocess
+        got = subprocess.run(["git", "config", "user.name"], cwd=str(store.WORKSPACE.root), capture_output=True, text=True, timeout=5, check=False)      # noqa: S603, S607
+        return " ".join(got.stdout.split())[:80] if got.returncode == 0 else ""
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+
+
+def _note_status(g: Graph, s: URIRef, status: str, why: str = "") -> None:
+    """Who set this status and when: one change note, replacing the one before."""
+    for o in list(g.objects(s, SKOS.changeNote)):
+        if _STATUS_NOTE.match(str(o)):
+            g.remove((s, SKOS.changeNote, o))
+    who = _who()
+    g.add((s, SKOS.changeNote, Literal(f"{status.capitalize()}{' by ' + who if who else ''} on {now_iso()[:10]}" + (f". {why}" if why else ""), lang=LANG)))
+
+
+def _may(term: dict, status: str, doubles: set[str]) -> str | None:
+    """Why a term cannot get this status, or None when it can. A draft has no conditions."""
+    if status == "draft":
+        return None
+    if not term["definition"].strip():
+        return "it has no definition"
+    if status == "approved" and term["iri"] in doubles:
+        return "it may be the same as another term (see Find duplicates)"
+    return None
 
 
 def _concepts(g: Graph) -> list[URIRef]:
     return sorted({s for s in g.subjects(RDF.type, SKOS.Concept) if isinstance(s, URIRef)}, key=lambda s: str(s).lower())
 
 
+def _terms(g: Graph) -> list[dict]:
+    return sorted((_term(g, s) for s in _concepts(g)), key=lambda t: t["label"].lower())
+
+
 def listing() -> dict:
     g = _graph()
-    terms = sorted((_term(g, s) for s in _concepts(g)), key=lambda t: t["label"].lower())
+    terms = _terms(g)
+    doubles = _doubles(terms)
+    for t in terms:
+        t["duplicate"] = t["iri"] in doubles
     counts = {k: sum(1 for t in terms if t["status"] == k) for k in STATES}
     return {"file": FILE, "exists": _path().is_file(), "namespace": namespace(g), "terms": terms, "counts": counts,
-            "undefined": sum(1 for t in terms if not t["definition"].strip())}
+            "undefined": sum(1 for t in terms if not t["definition"].strip()), "sources": sorted({t["source"] for t in terms if t["source"]}, key=str.lower)}
 
 
 # ---------------------------------------------------------------- writing the file
@@ -221,12 +258,25 @@ def update(iri: str, fields: dict) -> dict:
         clash = next((t for t in (_term(g, x) for x in _concepts(g) if x != s) if t["label"].lower() == f["label"].lower()), None)
         if clash:
             raise ApiError(409, "exists", f"There is already a term called {clash['label']}.")
+        before = _term(g, s)
+        why = ""
+        if f["status"] != before["status"]:
+            terms = [x if x["iri"] != iri else {**x, **f} for x in _terms(g)]
+            no = _may({**before, **f}, f["status"], _doubles(terms))
+            if no:
+                raise ApiError(422, "not_ready", f"{f['label']} cannot be marked {f['status']}: {no}.")
+        elif before["status"] == "approved" and (f["label"] != before["label"] or f["definition"] != before["definition"]):
+            f["status"], why = "reviewed", "Changed after it was approved"       # what was agreed is no longer what stands there
+        elif before["status"] != "draft" and not f["definition"]:
+            f["status"], why = "draft", "Its definition was taken away"
         ns, scheme = _start(g, None)
         _set(g, s, f, scheme)
         if f["status"] != "draft":
             _reviewed(g, s)
+        if f["status"] != before["status"]:
+            _note_status(g, s, f["status"], why)
         _write(g, ns)
-        return _term(g, s)
+        return {**_term(g, s), "moved": why}
 
 
 def remove(iris: list[str]) -> dict:
@@ -245,22 +295,33 @@ def remove(iris: list[str]) -> dict:
 
 
 def set_status(iris: list[str], status: str) -> dict:
+    """Mark terms draft, reviewed or approved. A term that does not meet the conditions of the status is left as it
+    is and named, with the reason."""
     if status not in STATES:
         raise ApiError(422, "bad_request", "The status is draft, reviewed or approved.")
     with lock:
         g = _graph()
-        n = 0
+        doubles = _doubles(_terms(g))
+        n, refused = 0, []
         for iri in iris:
             s = URIRef(iri)
-            if (s, RDF.type, SKOS.Concept) in g:
+            if (s, RDF.type, SKOS.Concept) not in g:
+                continue
+            term = _term(g, s)
+            no = _may(term, status, doubles)
+            if no:
+                refused.append({"iri": iri, "label": term["label"], "why": no})
+                continue
+            if term["status"] != status:
                 g.remove((s, STATUS, None))
                 g.add((s, STATUS, Literal(status)))
-                if status != "draft":
-                    _reviewed(g, s)
-                n += 1
+                _note_status(g, s, status)
+            if status != "draft":
+                _reviewed(g, s)
+            n += 1
         if n:
             _write(g, namespace(g))
-        return {"changed": n}
+        return {"changed": n, "refused": refused}
 
 
 # ---------------------------------------------------------------- the same term twice
@@ -269,10 +330,9 @@ def _key(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower())
 
 
-def duplicates() -> dict:
+def _groups(terms: list[dict]) -> list[dict]:
     """Terms that look like one term: the same name apart from case and punctuation, a name that is another term's
     other name, or names that differ by a letter or two."""
-    terms = listing()["terms"]
     parent = list(range(len(terms)))
     why: dict[tuple[int, int], str] = {}
 
@@ -281,17 +341,21 @@ def duplicates() -> dict:
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
-    names = [{_key(t["label"])} | {_key(a) for a in t["alt"]} for t in terms]
+    keys = [_key(t["label"]) for t in terms]
+    names = [{keys[i]} | {_key(a) for a in t["alt"]} for i, t in enumerate(terms)]
     for i in range(len(terms)):
         for j in range(i + 1, len(terms)):
-            a, b = _key(terms[i]["label"]), _key(terms[j]["label"])
+            a, b = keys[i], keys[j]
             reason = None
             if a == b:
                 reason = "the same name"
             elif names[i] & names[j]:
                 reason = "one is listed as another name of the other"
-            elif min(len(a), len(b)) >= 5 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.88:
-                reason = "names that differ by a letter or two"
+            elif min(len(a), len(b)) >= 5 and abs(len(a) - len(b)) <= 3 and not (re.sub(r"\d+", "#", a) == re.sub(r"\d+", "#", b) and "#" in re.sub(r"\d+", "#", a)):
+                # names that differ only in a number (Form 12, Form 13) are different things
+                m = difflib.SequenceMatcher(None, a, b)
+                if m.real_quick_ratio() >= 0.88 and m.quick_ratio() >= 0.88 and m.ratio() >= 0.88:
+                    reason = "names that differ by a letter or two"
             if reason:
                 why[(i, j)] = reason
                 parent[find(j)] = find(i)
@@ -303,7 +367,15 @@ def duplicates() -> dict:
         if len(members) > 1:
             reasons = sorted({r for (i, j), r in why.items() if i in members and j in members})
             out.append({"why": "; ".join(reasons), "terms": [terms[i] for i in members]})
-    return {"groups": sorted(out, key=lambda g: g["terms"][0]["label"].lower())}
+    return sorted(out, key=lambda g: g["terms"][0]["label"].lower())
+
+
+def _doubles(terms: list[dict]) -> set[str]:
+    return {t["iri"] for g in _groups(terms) for t in g["terms"]}
+
+
+def duplicates() -> dict:
+    return {"groups": _groups(listing()["terms"])}
 
 
 def merge(keep: str, drop: list[str]) -> dict:
@@ -389,34 +461,21 @@ def _guess_by_values(columns: list[str], facts: dict, out: dict) -> dict:
 
 
 def _from_table(name: str, data: bytes) -> dict:
-    if name.lower().endswith((".xlsx", ".xlsm")):
-        try:
-            import openpyxl
-        except ImportError as err:
-            raise ApiError(501, "missing", "Reading Excel files needs the data extras of the app.") from err
-        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-        try:
-            rows = [[("" if v is None else str(v)).strip() for v in r] for r in wb.worksheets[0].iter_rows(values_only=True)]
-        finally:
-            wb.close()
-    else:
-        text = data.decode("utf-8-sig", "replace")
-        try:
-            dialect = csv.Sniffer().sniff(text[:4000], delimiters=",;\t|")
-        except csv.Error:
-            dialect = csv.excel
-        rows = [[c.strip() for c in r] for r in csv.reader(io.StringIO(text), dialect)]
-    rows = [r for r in rows if any(r)]
-    if not rows:
+    """One sheet of a spreadsheet for the import window: the sheet that is a glossary where there is one, else the
+    first. Its heading row is found, so a title above it does not throw the columns off."""
+    from ontodesk.core import sheets
+    found = sheets.read(name, data)
+    if not found:
         raise ApiError(422, "empty", "That file has no rows.")
-    columns, seen = [], set()
-    for i, c in enumerate(rows[0]):                 # every column needs a name of its own
-        name = c or f"Column {i + 1}"
-        while name in seen:
-            name += " (2)"
-        seen.add(name)
-        columns.append(name)
-    body = [dict(zip(columns, r + [""] * (len(columns) - len(r)))) for r in rows[1:2001]]
+    laid = [(s, sheets.layout(s["rows"])) for s in found]
+    sheet, lay = next(((s, lay) for s, lay in laid if lay["header"] is not None and sheets.glossary_columns(lay["columns"], lay["body"])), laid[0])
+    if lay["header"] is None:                         # no heading row to be found: the first row stands in for it
+        rows0 = [r for r in sheet["rows"] if any(r)]
+        lay = {"columns": [c or f"Column {i + 1}" for i, c in enumerate(rows0[0])], "body": rows0[1:]}
+    columns = lay["columns"]
+    total = len(lay["body"])
+    rows = [columns, *lay["body"][:sheets.MAX_GLOSSARY_ROWS]]
+    body = [dict(zip(columns, r + [""] * (len(columns) - len(r)))) for r in rows[1:]]
     facts = _column_facts(columns, body)
     by_header = _guess(columns)
     guess = _guess_by_values(columns, facts, dict(by_header))
@@ -425,7 +484,8 @@ def _from_table(name: str, data: bytes) -> dict:
     glossary = "label" in by_header or ("label" in guess and "definition" in guess)
     if not glossary:
         guess = {}
-    return {"kind": "table", "columns": columns, "facts": facts, "guess": guess, "looks": "glossary" if glossary else "records", "rows": body}
+    return {"kind": "table", "columns": columns, "facts": facts, "guess": guess, "looks": "glossary" if glossary else "records", "rows": body,
+            "sheet": sheet["name"], "sheets": len(found), "total": total}
 
 
 def _from_skos(data: bytes) -> dict:
@@ -466,19 +526,29 @@ def read_import(name: str, data: bytes) -> dict:
     if low.endswith((".ttl", ".turtle", ".n3", ".nt")):
         return _from_skos(data)
     if low.endswith((".csv", ".tsv", ".xlsx", ".xlsm")):
+        from ontodesk.core import vocab_export
+        if vocab_export.is_export(name, data):       # a workbook this app exported, come back: what it would change is shown
+            return vocab_export.compare(name, data)
         return _from_table(name, data)
-    # a document or plain text: glossary lines, and phrases that look like terms (without a definition)
-    from ontodesk.core import docs, termfind
-    text = docs.text_of(name, data)
+    # a document or plain text: the terms it defines itself, and phrases that look like terms (without a definition)
+    from ontodesk.core import docs, nlp, termfind, termscan
+    blocks = docs.blocks_of(name, data)
     try:
-        terms = _from_text(text)["terms"]
-    except ApiError:
-        terms = []
-    known = {_key(t["label"]) for t in terms}
-    terms += [{"label": c["name"][:1].upper() + c["name"][1:], "definition": "", "alt": c["also"], "source": ""} for c in termfind.candidates(text, 80) if _key(c["name"]) not in known]
+        got = [c for c in termscan.scan(blocks)["terms"] if not c["weak"]]
+        terms = [{"label": c["name"], "definition": c["definition"], "alt": c["also"], "source": ""} for c in got]
+        found = {"glossary": sum(1 for c in got if c["definition"]), "phrases": sum(1 for c in got if not c["definition"])}
+    except nlp.Missing:                              # without the language parts: glossary lines and plain rules
+        text = docs.as_text(blocks)
+        try:
+            terms = _from_text(text)["terms"]
+        except ApiError:
+            terms = []
+        known = {_key(t["label"]) for t in terms}
+        terms += [{"label": c["name"][:1].upper() + c["name"][1:], "definition": "", "alt": c["also"], "source": ""} for c in termfind.candidates(text, 80) if _key(c["name"]) not in known]
+        found = {"glossary": len(known), "phrases": len(terms) - len(known)}
     if not terms:
         raise ApiError(422, "empty", "No terms found in that text. A glossary line reads like “Term: what it means”.")
-    return {"kind": "terms", "terms": terms, "found": {"glossary": len(known), "phrases": len(terms) - len(known)}}
+    return {"kind": "terms", "terms": terms, "found": found}
 
 
 def bring_in(terms: list[dict], ns: str | None = None, source: str = "") -> dict:

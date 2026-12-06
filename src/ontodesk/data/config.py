@@ -89,7 +89,7 @@ def sources() -> dict:
 def source(sid: str) -> dict:
     found = load()["sources"].get(sid)
     if found is None:
-        raise ApiError(404, "no_source", "That data source no longer exists.")
+        raise ApiError(404, "no_source", "That data source is not set up on this computer.")
     return {**found, "id": sid}
 
 

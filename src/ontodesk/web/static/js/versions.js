@@ -31,7 +31,7 @@ function start() {
     busy = true;
     try {
       const r = await post('/api/restore', { file: file.id, version: v.n });
-      toast(`${file.name} is now at version ${r.version}. The version you left is still in the list.`);
+      toast(`${file.name} is at version ${r.version}.`);
       dlg.close();
       await R.refreshFiles();
       if (isOpen(file.id)) await R.reloadView({});
@@ -96,8 +96,8 @@ function start() {
     });
     // removes the earlier versions of this file and of its terms; the file itself and unsaved edits stay
     const earlier = data.versions.filter(v => !v.current).length;
-    const clearLabel = 'Clear this file\u2019s history…';
-    const clearBtn = h('button', { class: 'btn ver-clear', type: 'button', title: 'Remove the earlier versions of this file and of its terms. What the file contains now stays, and so do unsaved edits.' }, clearLabel);
+    const clearLabel = 'Clear history…';
+    const clearBtn = h('button', { class: 'btn ver-clear', type: 'button', title: 'Drops the earlier versions. The file stays as it is.' }, clearLabel);
     clearBtn.addEventListener('click', async () => {
       if (busy || !allowed()) return;
       if (!clearBtn.classList.contains('armed')) {
@@ -220,7 +220,7 @@ function start() {
         busy = true; create.disabled = true;
         try {
           const r = await post('/api/exchange', { file: file.id, target: info.origin, direction: 'export' });
-          toast(`Exported ${file.name} (workspace version ${r.version}) to ${info.origin}.`);
+          toast(`Exported ${file.name}.`);
           xDlg.close(); await R.refreshFiles();
         } catch (err) { toast(err.message, true); create.disabled = false; }
         finally { busy = false; }
@@ -246,8 +246,8 @@ function start() {
       busy = true; btn.disabled = true;
       try {
         const r = await post('/api/exchange', { file: file.id, target: t.path, direction: exporting ? 'export' : 'import' });
-        if (exporting) toast(`Exported ${file.name} (workspace version ${r.version}) to ${t.full || info.folder + '/' + t.path}. Nothing is committed; check it with git diff.`);
-        else toast(r.unchanged ? `${file.name} already has the content of the ontology file.` : `${file.name} now has the content of the ontology file, as workspace version ${r.version}. Your earlier version is in its History.`);
+        if (exporting) toast(`Exported ${file.name} to ${t.full || info.folder + '/' + t.path}.`);
+        else toast(r.unchanged ? `${file.name} is up to date.` : `Updated ${file.name} (version ${r.version}). The earlier one is in History.`);
         xDlg.close();
         await R.refreshFiles();
         if (!exporting && isOpen(file.id)) await R.reloadView({});

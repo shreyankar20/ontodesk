@@ -5,7 +5,8 @@
 async function refreshFiles() {
   try {
     const listing = await api('/api/files');
-    FILES = listing.files;
+    // the vocabulary has a stage of its own: its file is not one of the ontology files listed, opened and saved here
+    FILES = listing.files.filter(f => !(f.source === 'workspace' && f.name === 'vocabulary.ttl'));
     LOCAL_FILES = !!listing.localFiles;
     const waiting = FILES.filter(f => f.sync && (f.sync.state === 'ontologyChanged' || f.sync.state === 'bothChanged'));
     const fb = $('#filesBtn');
@@ -16,15 +17,13 @@ async function refreshFiles() {
     const sig = waiting.map(f => f.id).sort().join(',');
     if (waiting.length && refreshFiles.told !== sig) {
       refreshFiles.told = sig;
-      toast(`The actual ontology file has changed for ${waiting.map(f => f.name).join(', ')}. Open Files and press Update to bring the change into your workspace before you start.`);
+      toast(`Changed on disk: ${waiting.map(f => f.name).join(', ')}. Open Files and press Update.`);
     } else if (!waiting.length) refreshFiles.told = '';
     const where = $('#wsWhere');
     if (where) {
       where.hidden = !listing.workspace;
-      $('#clearBtn').hidden = !listing.workspace;
       showWorkspace(listing.workspace && listing.workspace.space);
-      if (listing.workspace) where.textContent = 'Workspace: ' + listing.workspace.label + '. Everything you do here stays in the workspace'
-        + (listing.workspace.exportFolder ? '; a file reaches ' + listing.workspace.exportFolder + ' only when you press Export.' : '.');
+      if (listing.workspace) { where.textContent = listing.workspace.label; where.title = 'The folder of this workspace' + (listing.workspace.exportFolder ? '. Export writes to ' + listing.workspace.exportFolder : ''); }
     }
   }
   catch (err) { toast('Could not reach the server: ' + err.message, true); FILES = []; }
@@ -109,9 +108,9 @@ async function uploadFiles(files, dropped) {
     try {
       const meta = await api('/api/files', { method: 'POST', body: fd });
       ids.push(meta.id);
-      if (files.length === 1) toast(meta.existing ? `${meta.name} is already in the workspace with the same content; opening it.`
-        : meta.replaced ? `Replaced ${meta.name}: it is now version ${meta.version}. The previous version is kept; use History to see it or switch back.`
-        : `Added ${meta.name} to the workspace: ${meta.triples.toLocaleString()} triples.`);
+      if (files.length === 1) toast(meta.existing ? `${meta.name} is already in the workspace.`
+        : meta.replaced ? `Replaced ${meta.name} (version ${meta.version}). The earlier one is in History.`
+        : `Added ${meta.name}.`);
       sources.delete(meta.id);
     } catch (err) {
       failed.push(`${file.name}: ${err.message}`);
@@ -121,7 +120,7 @@ async function uploadFiles(files, dropped) {
   if (failed.length) toast('Could not open: ' + failed.join(' · '), true);
   else if (files.length > 1) toast(`Opened ${ids.length} files; showing them merged.`);
   // a dropped file arrives as a copy: the app is not told where it lives
-  if (dropped && LOCAL_FILES && ids.length && !failed.length) toast('Opened a copy. A dropped file does not tell the app where it lives: use Open file… instead and Export will write back to the original.');
+  if (dropped && LOCAL_FILES && ids.length && !failed.length) toast('Opened a copy. To write back to the original, use Open file… instead.');
   if (ids.length) {
     // keep the files that are open and add the uploaded ones to the view
     const open = S ? S.fileIds : [];
@@ -198,9 +197,9 @@ async function openLocalFile() {
   try { meta = await api('/api/local/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) }); }
   catch (err) { toast('Could not open the file: ' + err.message, true); return; }
   sources.delete(meta.id);
-  toast(meta.existing ? `${meta.name} is already open with the same content.`
-    : meta.replaced ? `${meta.name} was read again from ${meta.origin}: it is now version ${meta.version}. The previous version is kept in its History.`
-    : `Opened ${meta.name}. You work on a copy; Export writes it back to ${meta.origin}.`);
+  toast(meta.existing ? `${meta.name} is already open.`
+    : meta.replaced ? `Read ${meta.name} again (version ${meta.version}). The earlier one is in History.`
+    : `Opened ${meta.name}.`);
   await refreshFiles();
   const open = S ? S.fileIds : [];
   if (open.includes(meta.id)) await reloadView({});
@@ -229,6 +228,13 @@ async function enterWorkspace(space, message) {
   refreshFiles.told = '';
   closeView();
   await refreshFiles();
+  // everything that belongs to a workspace follows it: its repository, its vocabulary, the assistant's note about it
+  if (OntoDesk.gitRefresh) await OntoDesk.gitRefresh();
+  if (OntoDesk.vocabStage && OntoDesk.stageNow && OntoDesk.stageNow() === 'vocab') OntoDesk.vocabStage();
+  if (OntoDesk.dataStage && OntoDesk.stageNow && ['map', 'data'].includes(OntoDesk.stageNow())) OntoDesk.dataStage(OntoDesk.stageNow());      // mappings are kept per workspace
+  if (OntoDesk.assistant) OntoDesk.assistant.refresh();
+  if (OntoDesk.readingsRefresh) OntoDesk.readingsRefresh();      // a reading belongs to the workspace it was started in
+  if (OntoDesk.refreshShell) OntoDesk.refreshShell();
   toggleFilesPanel(true);
   toast(message || `Now in workspace ${space.name}.`);
 }
@@ -315,124 +321,6 @@ function workspaceDeleteDialog(space) {
   dlg.showModal();
 }
 
-/* ---------- clearing: the history of all files, or the whole workspace ---------- */
-async function openClearDialog() {
-  if (OntoDesk.guardEdit && !OntoDesk.guardEdit()) return;          // the Read-only switch
-  let info;
-  try { info = await api('/api/clear'); }
-  catch (err) { toast('Could not read the workspace: ' + err.message, true); return; }
-  const dlg = h('dialog', { class: 'ontodesk' });
-  const err = h('div', { class: 'err', role: 'alert' });
-  const close = () => { dlg.close(); dlg.remove(); };
-  const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
-  const names = list => list.length > 4 ? list.slice(0, 4).join(', ') + ` and ${list.length - 4} more` : list.join(', ');
-  // The button states what will go; the second click, on the red button, does it.
-  function confirmBtn(label, armedLabel, what, done) {
-    const b = h('button', { class: 'btn', type: 'button' }, label);
-    let timer = null;
-    b.addEventListener('click', async () => {
-      if (!b.classList.contains('armed')) {
-        b.classList.add('armed'); b.textContent = armedLabel;
-        timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 5000);
-        return;
-      }
-      clearTimeout(timer); b.disabled = true; err.textContent = '';
-      try {
-        const r = await api('/api/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }) });
-        close();
-        await done(r);
-      } catch (e) { err.textContent = e.message; b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
-    });
-    return b;
-  }
-  const hist = info.history, ws = info.workspace;
-  const histText = hist.versions ? `${plural(hist.versions, 'earlier version')} of ${plural(hist.files, 'file')}` : null;
-  const histBox = h('div', { class: 'clr-opt' },
-    h('h3', {}, 'History of all files'),
-    h('p', {}, 'Removes the earlier versions of every file and of every term. ', h('b', {}, 'Stays:'), ' what each file contains now, and edits you have not saved yet.'),
-    histText
-      ? confirmBtn('Clear history…', `Remove ${histText}?`, 'history', async r => {
-          toast(`Removed ${plural(r.versions, 'earlier version')} of ${plural(r.files, 'file')}. The files themselves are unchanged.`);
-          await refreshFiles();
-          if (S) await reloadView({});
-        })
-      : h('p', {}, 'No earlier versions are kept at the moment.'));
-  // one file at a time: every file of the workspace, with what can be cleared for it
-  const post = body => api('/api/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  function armBtn(label, armedLabel, run) {
-    const b = h('button', { class: 'btn', type: 'button' }, label);
-    let timer = null;
-    b.addEventListener('click', async () => {
-      if (!b.classList.contains('armed')) {
-        b.classList.add('armed'); b.textContent = armedLabel;
-        timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 5000);
-        return;
-      }
-      clearTimeout(timer); b.disabled = true; err.textContent = '';
-      try { await run(); }
-      catch (e) { err.textContent = e.message; b.disabled = false; b.classList.remove('armed'); b.textContent = label; }
-    });
-    return b;
-  }
-  const fileRows = hist.perFile.map(f => {
-    const facts = [f.versions ? plural(f.versions, 'earlier version') : 'no earlier versions', f.unsaved ? 'unsaved edits' : null, f.notExported ? 'not exported' : null].filter(Boolean).join(' · ');
-    return h('div', { class: 'clr-file' },
-      h('span', { class: 'nm', title: f.name }, f.name),
-      h('span', { class: 'meta' + (f.unsaved || f.notExported ? ' warn' : '') }, facts),
-      f.versions ? armBtn('Clear history', `Remove ${plural(f.versions, 'version')}?`, async () => {
-        const r = await post({ what: 'file', file: f.id });
-        toast(`Removed ${plural(r.versions, 'earlier version')} of ${f.name}. The file itself is unchanged.`);
-        close();
-        await refreshFiles();
-        if (S && S.fileIds.includes(f.id)) await reloadView({});
-        openClearDialog();          // back to the list, for the next file
-      }) : null,
-      f.removable ? armBtn('Remove file', f.unsaved ? 'Lose unsaved edits?' : 'Remove it?', async () => {
-        await post({ what: 'remove', file: f.id });
-        sources.delete(f.id);
-        toast(`Removed ${f.name} from the workspace, with its history. The copy is in the .ontodesk/trash folder of the workspace.`);
-        close();
-        const left = S ? S.fileIds.filter(id => id !== f.id) : null;
-        const wasOpen = S && S.fileIds.includes(f.id);
-        await refreshFiles();
-        if (wasOpen) { if (left.length) await viewFiles(left); else closeView(); }
-        openClearDialog();
-      }) : null);
-  });
-  const oneBox = h('div', { class: 'clr-opt' },
-    h('h3', {}, 'One file'),
-    h('p', {}, h('b', {}, 'Clear history'), ' removes the earlier versions of that file and of its terms; the file stays as it is. ',
-      h('b', {}, 'Remove file'), ' takes the working copy out of the workspace with its history, unsaved edits and export location; the copy goes to the trash folder.'),
-    fileRows.length ? h('div', { class: 'clr-files' }, fileRows) : h('p', {}, 'There are no files in this workspace.'));
-  const n = ws.files.length;
-  const wsBox = h('div', { class: 'clr-opt' },
-    h('h3', {}, 'Whole workspace'),
-    h('p', {}, 'Removes every working copy, all history, your unsaved edits, and where each file was opened from. ',
-      h('b', {}, 'Stays:'), ' the actual files on your computer. The working copies are moved to the trash folder, not erased.'),
-    ws.unsaved.length ? h('p', { class: 'warn' }, `Unsaved edits will be lost in: ${names(ws.unsaved)}.`) : null,
-    ws.notExported.length ? h('p', { class: 'warn' }, `Not exported yet, so the actual file does not have these changes: ${names(ws.notExported)}.`) : null,
-    ws.kept.length ? h('p', {}, `Protected by the workspace settings, so they stay: ${names(ws.kept)}.`) : null,
-    n
-      ? confirmBtn('Clear workspace…', `Remove ${plural(n, 'file')}${histText ? ' and ' + plural(hist.versions, 'earlier version') : ''}?`, 'workspace', async r => {
-          sources.clear();
-          toast(`Cleared the workspace: ${plural(r.moved.length, 'file')} moved to the .ontodesk/trash folder of the workspace.`);
-          const left = S ? S.fileIds : [];
-          await refreshFiles();
-          const rest = left.filter(id => FILES.some(f => f.id === id));
-          if (!S) return;
-          if (rest.length) await viewFiles(rest); else closeView();
-        })
-      : h('p', {}, 'There are no files to remove.'));
-  dlg.append(h('div', { class: 'body' },
-    h('h2', {}, 'Clear'),
-    h('p', { class: 'chg-note' }, 'None of these can be undone from the app, and none touches the actual ontology files.'),
-    oneBox, histBox, wsBox, err,
-    h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Close'))));
-  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
-  document.body.append(dlg);
-  dlg.showModal();
-}
-
 /* ---------- view lifecycle ---------- */
 let viewSeq = 0;
 // reload: the same files changed (an edit, or a change on disk). Keep the layout, what is expanded,
@@ -506,7 +394,7 @@ function closeView() {
   updateModeButtons();
   renderBrowser();
   $('#qBadge').hidden = true; $('#qSummary').replaceChildren();
-  $('#qList').replaceChildren(h('p', { class: 'hint' }, 'Open a file to check it.')); $('#sqResults').replaceChildren();
+  $('#qList').replaceChildren(); $('#sqResults').replaceChildren();
   history.replaceState(null, '', location.pathname);
   $('#empty').hidden = false; $('#legend').hidden = true; $('#fitBtn').disabled = true; $('#search').disabled = true;
   $('#stats').replaceChildren(h('span', {}, 'No file open'));

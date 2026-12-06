@@ -115,7 +115,6 @@ document.addEventListener('click', () => { if (!$('#filesPanel').hidden) toggleF
 const openAnyFile = () => (LOCAL_FILES ? openLocalFile() : $('#file').click());
 $('#openFile').addEventListener('click', openAnyFile);
 $('#openFileStart').addEventListener('click', openAnyFile);
-$('#clearBtn').addEventListener('click', openClearDialog);
 $('#wsBtn').addEventListener('click', e => { e.stopPropagation(); openWsMenu(); });
 document.addEventListener('click', e => { if (!e.target.closest('#wsWrap')) closeWsMenu(); });
 $('#viewSelected').addEventListener('click', () => {
@@ -211,7 +210,7 @@ $('#sqExamples').addEventListener('change', e => {
   const text = ex[1] || selectedNodeQuery();
   if (!text) {
     const sel = S && S.selected && S.selected.type === 'node' ? S.selected.key : null;
-    toast(sel && sel.startsWith('_:') ? 'Blank nodes have no IRI to query by. Select a named node.' : 'Select a node in the graph first, then pick this example.');
+    toast(sel && sel.startsWith('_:') ? 'Select a named node.' : 'Select a node first.');
     return;
   }
   $('#sqText').value = text; $('#sqText').focus();
@@ -257,7 +256,8 @@ searchEl.addEventListener('blur', () => setTimeout(() => { $('#searchResults').h
 searchEl.addEventListener('focus', () => { if (searchEl.value) runSearch(); });
 document.addEventListener('keydown', e => {
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
-  if (e.key === '/' && !typing && S) { e.preventDefault(); searchEl.focus(); }
+  if (e.key === '/' && !typing && !$('#vsearchBox').hidden) { e.preventDefault(); $('#vsearch').focus(); }
+  else if (e.key === '/' && !typing && S) { e.preventDefault(); searchEl.focus(); }
   else if (e.key === 'Escape') {
     if (!$('#ctxMenu').hidden) { hideCtx(); return; }
     if (typing) return;
@@ -307,7 +307,7 @@ if (mq.addEventListener) mq.addEventListener('change', onTheme); else if (mq.add
     toast('Open this viewer through the server: run "uv run app.py" in the ontodesk folder, then visit http://127.0.0.1:8000', true);
     return;
   }
-  if (typeof vis === 'undefined') { toast('Could not load the graph library from the CDN. Check your internet connection and reload.', true); return; }
+  if (typeof vis === 'undefined') { toast('The graph library did not load. Check the connection and reload.', true); return; }
   await refreshFiles();
   await openFromHash();
 })();

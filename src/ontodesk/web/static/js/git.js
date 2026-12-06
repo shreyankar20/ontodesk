@@ -20,17 +20,22 @@ function startGit() {
 
   // the button in the top bar: the branch, and how many changes wait here (●), to be pushed (↑) and to be pulled (↓)
   function paintButton() {
-    if (!st || !st.repo) { btn.textContent = 'Git'; btn.title = 'Work together through a Git repository'; btn.classList.remove('has'); return; }
+    const ico = btn.querySelector('.tb-ico') || '', lbl = h('span', { class: 'tb-lbl' }, 'Git');      // the icon of the button stays whatever else it shows
+    if (!st || !st.repo) { btn.replaceChildren(ico, lbl); btn.title = 'Work together through a Git repository'; btn.classList.remove('has'); return; }
     const bits = [st.changed.length ? '●' + st.changed.length : '', st.ahead ? '↑' + st.ahead : '', st.behind ? '↓' + st.behind : ''].filter(Boolean);
-    btn.replaceChildren('Git', h('span', { class: 'git-branch' }, st.branch), bits.length ? h('span', { class: 'git-bits' }, bits.join(' ')) : '');
+    btn.replaceChildren(ico, lbl, h('span', { class: 'git-branch' }, st.branch), bits.length ? h('span', { class: 'git-bits' }, bits.join(' ')) : '');
     btn.classList.toggle('has', bits.length > 0);
     btn.title = `Branch ${st.branch}: ${count(st.changed.length, 'changed file')} here, ${count(st.ahead, 'commit')} to push, ${count(st.behind, 'commit')} to pull`;
   }
   async function refresh() {
     try { st = await api('/api/git'); } catch (_) { st = null; }
     paintButton();
+    if (R.renderEditBar) R.renderEditBar();          // saving looks different in a workspace that is a repository
     return st;
   }
+  R.gitOn = () => !!(st && st.repo);
+  R.gitRefresh = refresh;
+  R.gitOpen = () => btn.click();
 
   const KIND = { changed: 'changed', added: 'new', removed: 'removed' };
   // one file with the terms that differ in it
@@ -185,6 +190,7 @@ function startGit() {
 
   const withTitle = (el, title) => { el.title = title; return el; };
   let checkNote = '';                                    // why the shared repository could not be looked at when the screen opened
+  let way = 'clone';                                     // which of the ways to begin is open
   const typed = { url: '', folder: '', remote: '' };          // what was typed stays when an attempt fails and the screen is drawn again
   function paintSetup(error) {
     const url = text(typed.url, { placeholder: 'git@github.com:you/ontology.git  or  https://github.com/you/ontology.git' });
@@ -195,33 +201,41 @@ function startGit() {
     const choose = h('button', { class: 'btn', type: 'button', onclick: async () => { const p = await R.pickPath({ folder: true, title: 'Folder to put the repository in' }); if (p) { folder.value = p; typed.folder = p; } } }, 'Browse…');
     const remote = text(typed.remote, { placeholder: 'git@github.com:you/new-repository.git' });
     for (const [k, el] of [['url', url], ['folder', folder], ['remote', remote]]) el.addEventListener('input', () => { typed[k] = el.value; });
+    // three ways to begin, one chosen at a time; only the chosen one shows its fields
+    const cloneBtn = action('Clone', 'primary', async () => {
+      if (!url.value.trim()) { paintSetup('Give the address of the repository.'); return false; }
+      const got = await send('/api/git/clone', { url: url.value, folder: local ? folder.value : '' });
+      toast(`Got the repository as the workspace ${got.workspace.name}.`);
+      setTimeout(() => location.reload(), 600);              // another workspace is now the active one: the page starts on it
+      return got;
+    });
+    const openBtn = action('Open folder…', 'primary', async () => {
+      const path = await R.pickPath({ folder: true, title: 'Folder of the repository' });
+      if (!path) return false;
+      const made = await send('/api/workspaces/folder', { path });
+      toast(`Opened ${made.name}.`);
+      setTimeout(() => location.reload(), 600);              // another workspace is now the active one
+      return await api('/api/git');
+    });
+    const startBtn = action('Start tracking', 'primary', () => send('/api/git/init', { remote: remote.value }));
+    const WAYS = [
+      ['clone', 'Clone', 'Download a repository from a server.', () => [field('Repository address (SSH or HTTPS)', url),
+        local ? h('div', { class: 'git-setrow one' }, field('Put it in this folder (optional)', folder), choose) : null,
+        h('div', { class: 'git-wayfoot' }, h('span', { class: 'dt-muted' }, 'Opens as a new workspace.'), cloneBtn)]],
+      ...(local ? [['open', 'Open', 'Use a repository already on this computer.', () => [
+        h('div', { class: 'git-wayfoot' }, h('span', { class: 'dt-muted' }, 'The folder stays where it is.'), openBtn)]]] : []),
+      ['start', 'Start', 'Put this workspace under Git.', () => [field('Address of an empty repository to share to (optional)', remote),
+        h('div', { class: 'git-wayfoot' }, h('span', { class: 'dt-muted' }, 'Nothing is uploaded until you push.'), startBtn)]],
+    ];
+    if (!WAYS.some(w => w[0] === way)) way = 'clone';
+    const fields = h('div', { class: 'git-waybody' }, WAYS.find(w => w[0] === way)[3]().filter(Boolean));
+    const cards = h('div', { class: 'git-ways', role: 'radiogroup', 'aria-label': 'How to begin' }, WAYS.map(([k, title, line]) =>
+      h('button', { type: 'button', role: 'radio', class: 'as-card git-way' + (k === way ? ' on' : ''), 'aria-checked': String(k === way), onclick: () => { way = k; paintSetup(); } },
+        h('span', { class: 'as-radio', 'aria-hidden': 'true' }), h('span', { class: 'as-cardtext' }, h('strong', {}, title), h('span', {}, line)))));
     body.replaceChildren(...[h('h2', {}, 'Git'),
-      h('p', { class: 'chg-note' }, 'Work on the same files with others through a Git repository. Signing in uses the Git on this computer.'),
+      h('p', { class: 'chg-note' }, 'Work on the same files with others. Choose how to begin.'),
       error ? h('p', { class: 'err' }, error) : null, keyBox(),
-      h('div', { class: 'dt-h2' }, 'Join: download a repository that already exists'),
-      field('Repository address (SSH or HTTPS)', url),
-      local ? h('div', { class: 'git-setrow one' }, field('Folder on this computer to put it in', folder), choose)
-        : h('p', { class: 'dt-muted git-nofolder' }, 'Choosing the folder it is put in works in the desktop app. Here it is kept with the app’s workspaces.'),
-      h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, 'It opens as a new workspace named after the repository. This workspace is not touched.'), action('Clone', 'primary', async () => {
-        if (!url.value.trim()) { paintSetup('Give the address of the repository.'); return false; }
-        const got = await send('/api/git/clone', { url: url.value, folder: local ? folder.value : '' });
-        toast(`Got the repository as the workspace ${got.workspace.name}.`);
-        setTimeout(() => location.reload(), 600);              // another workspace is now the active one: the page starts on it
-        return got;
-      })),
-      local ? h('div', { class: 'dt-h2' }, 'Open: a repository that is already on this computer') : null,
-      local ? h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, 'The folder opens as a workspace and stays where it is. Its branch and history show here.'),
-        action('Open folder…', '', async () => {
-          const path = await R.pickPath({ folder: true, title: 'Folder of the repository' });
-          if (!path) return false;
-          const made = await send('/api/workspaces/folder', { path });
-          toast(`Opened ${made.name}.`);
-          setTimeout(() => location.reload(), 600);              // another workspace is now the active one
-          return await api('/api/git');
-        })) : null,
-      h('div', { class: 'dt-h2' }, 'Start: put the files of this workspace under Git'),
-      field('Where to share them (address of an empty repository; optional)', remote),
-      h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, 'Nothing is uploaded until you commit and push.'), action('Start tracking', '', () => send('/api/git/init', { remote: remote.value }))),
+      cards, fields,
       h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'))].filter(Boolean));
   }
 

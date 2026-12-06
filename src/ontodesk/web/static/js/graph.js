@@ -53,12 +53,9 @@ function quietDraw(fn) {
     }, 0);
   }
 }
-// A camera move redraws the whole graph for every frame, with all edges. A heavy graph cannot do that smoothly,
-// so there the view jumps straight to its target instead of gliding.
-function glide(ms) {
-  const heavy = nodesDS && edgesDS && (nodesDS.length > 400 || edgesDS.length > 300);
-  return heavy ? false : { duration: ms, easingFunction: 'easeInOutQuad' };
-}
+// The view goes straight to its target, in a file of any size. Gliding there redraws the whole graph for every
+// frame, which a heavy graph cannot do smoothly; one behaviour everywhere, and the one that never drags.
+function glide() { return false; }
 // Expanding and collapsing change the graph without building it again: keep the canvas settings in step.
 // (Dashes and label outlines are part of each item and follow at the next full redraw.)
 function tuneDrawing() {
@@ -148,6 +145,7 @@ function renderGraph(keepPositions) {
   if (network) { if (keepPositions) { positions = network.getPositions(); camera = { position: network.getViewPosition(), scale: network.getScale() }; } network.destroy(); network = null; }
   nodeBase.clear(); nodeCol.clear(); edgeBase.clear(); forgetStyles();
   S.sat = []; S.satE = [];
+  if (!keepPositions) S.moved = new Map();          // a fresh layout: nothing is away from its place
   S.drawn = new Set(g.nodes);
 
   const nodeItems = g.nodes.map(id => {
@@ -203,7 +201,7 @@ function renderGraph(keepPositions) {
     network.once('stabilizationIterationsDone', () => {
       $('#progress').hidden = true;
       // The force layout runs once, to place the nodes. After that nothing moves by itself: nodes stay put unless
-      // the user drags one, or selects a node whose far neighbours are brought next to it.
+      // the user drags one; the neighbours of a selected node are borrowed onto a ring around it and go back afterwards.
       network.setOptions({ physics: { enabled: false } });
       S.firstRender = false;
     });
@@ -272,7 +270,8 @@ function initExplore(quiet) {
   const total = computeGraph(readOpts()).nodes.length;
   S.mode = total > EXPLORE_THRESHOLD ? 'explore' : 'all';
   resetExploreState();
-  if (S.mode === 'explore' && !quiet) toast(`${total.toLocaleString()} nodes, so this opened in schema view. Right-click a node and choose Expand to bring in its neighbours, ${getLimit()} per relation at a time.`);
+  // said only where the graph is on screen: in another stage it would be about something the user is not looking at
+  if (S.mode === 'explore' && !quiet && (!OntoDesk.stageNow || OntoDesk.stageNow() === 'onto')) toast(`Large file: showing classes and properties only. Right-click a node to expand it.`);
 }
 function resetExploreState() {
   S.visible = new Set(S.base); S.exp = new Map(); S.addedBy = new Map(); S.manual = new Set(); S.viaEdge = new Set();
@@ -340,10 +339,10 @@ function afterExpand(x, taken) {
   if (!taken.length) { toast('Nothing more to show around ' + displayName(x) + '.'); return; }
   const remaining = groupStatus(x).reduce((s, g) => s + g.total - g.shown, 0);
   toast(`Added ${taken.length} node${taken.length === 1 ? '' : 's'} around ${displayName(x)}`
-    + (remaining ? ` · ${remaining.toLocaleString()} still hidden; click a "+ more" box or expand again.` : '.'));
+    + (remaining ? `. ${remaining.toLocaleString()} more hidden.` : '.'));
 }
 function expandNode(x) {
-  if (!S || S.mode !== 'explore') { toast('Everything is already drawn. Switch to Schema view to explore step by step.'); return; }
+  if (!S || S.mode !== 'explore') { toast('Everything is already drawn.'); return; }
   const taken = [];
   for (const key of groupKeys(x)) taken.push(...expandGroup(x, key));
   afterExpand(x, taken);
@@ -364,12 +363,12 @@ function collapseNode(x) {
     const anchored = (S.adj.get(c) || []).some(en => !en.e.isType && en.other !== x && S.visible.has(en.other) && !toRemove.has(en.other));
     if (!anchored) { S.visible.delete(c); removed.push(c); }
   }
-  if (S.selected && S.selected.type === 'node' && removed.includes(S.selected.key)) { S.selected = null; removeSatellites(); renderOverview(); clearSourceHighlight(); }
+  if (S.selected && S.selected.type === 'node' && removed.includes(S.selected.key)) { S.selected = null; removeSatellites(); restoreMoved(); renderOverview(); clearSourceHighlight(); }
   syncGraph();
   refreshDetailsIf(x);
   const kept = toRemove.size - removed.length;
   toast(`Collapsed ${displayName(x)}: hid ${removed.length} node${removed.length === 1 ? '' : 's'}`
-    + (kept > 0 ? `; kept ${kept} that are still linked to other visible nodes.` : '.'));
+    + (kept > 0 ? `; ${kept} stay, linked elsewhere.` : '.'));
 }
 function computePlaceholders() {
   if (!S || S.mode !== 'explore') return [];

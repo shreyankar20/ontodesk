@@ -69,12 +69,12 @@ function start() {
     readOnly = !readOnly;
     try { localStorage.setItem('ontodesk.readOnly', readOnly ? '1' : '0'); } catch (_) { /* the switch still works for this visit */ }
     paintRo(); renderBar();
-    toast(readOnly ? 'Read-only is on: the files can be looked at, not changed.' : 'Read-only is off: changes are allowed.');
+    toast(readOnly ? 'Read-only is on.' : 'Read-only is off.');
   });
   // call before anything that changes a file; false means: stop, the user has been told why
   const allowed = () => {
     if (!readOnly) return true;
-    toast('Read-only is on. Turn it off with the "Read-only: on" button in the toolbar to make changes.', true);
+    toast('Read-only is on. Turn it off in the toolbar.', true);
     roBtn.classList.remove('nudge'); void roBtn.offsetWidth; roBtn.classList.add('nudge');
     return false;
   };
@@ -90,7 +90,11 @@ function start() {
   const openTwin = h('button', { class: 'btn', type: 'button', hidden: true }, 'Open editable copy');
   // Save, Discard, Update, Export and History are all in the Changes view (one place); the toolbar only has
   // the switch, Undo / Redo for the last edit, and the button that opens Changes.
-  const bar = h('span', { class: 'editbar', id: 'editBar', hidden: true }, roBtn, undoBtn, redoBtn, dirtyBtn);
+  // in a workspace that is a Git repository the saved file is the real file: one button saves, Git does the rest
+  const quickBtn = h('button', { class: 'btn primary', type: 'button', hidden: '' }, 'Save');
+  const bar = h('span', { class: 'editbar', id: 'editBar', hidden: true }, roBtn, undoBtn, redoBtn, quickBtn, dirtyBtn);
+  // a repository, and no file tied to an actual file somewhere else
+  const gitMode = () => !!(R.gitOn && R.gitOn()) && R.files().filter(f => f.source === 'workspace').every(f => !f.sync || !f.sync.state || f.sync.state === 'none');
   const editOrder = [], redoOrder = [];          // files of the edits made in this visit, newest last
   // first in the actions row of the header: editing on the left, the view buttons stay on the right
   const actions = $('#actions');
@@ -114,9 +118,19 @@ function start() {
       draft.conflicts.length ? `${draft.conflicts.length} need review` : null,
       open ? `${open} to check` : null,
       waiting ? 'update available' : null].filter(Boolean).map(x => ' · ' + x).join('');
-    dirtyBtn.title = 'Everything about saving in one place: unsaved changes side by side with the saved file, and Save, Discard, Update, Export and History per file (Ctrl+S)';
+    dirtyBtn.title = 'Unsaved changes beside the saved file, with Save, Discard, Update, Export and History per file (Ctrl+S)';
     dirtyBtn.classList.toggle('dirty', total > 0 || draft.conflicts.length > 0 || waiting);
     dirtyBtn.hidden = false; dirtyBtn.disabled = false;
+    const git = gitMode();
+    quickBtn.hidden = true;                           // saving is not offered without the edits in view
+    if (git) {
+      const held = draft.conflicts.length + open;      // something to look at before saving
+      dirtyBtn.textContent = total ? `Review and save · ${total}` : held ? `Review · ${held} to check` : 'Saved';
+      dirtyBtn.title = total ? 'See your edits beside the saved file, then save them (Ctrl+S)' : 'Nothing to save';
+      dirtyBtn.disabled = busy || (!total && !held);
+      dirtyBtn.classList.toggle('primary', total > 0);
+      dirtyBtn.classList.toggle('dirty', false);
+    } else dirtyBtn.classList.remove('primary');
     undoBtn.hidden = redoBtn.hidden = false;
     undoBtn.disabled = busy || !total;
     redoBtn.disabled = busy || !(redoOrder.length || draft.canRedo);
@@ -146,7 +160,7 @@ function start() {
       return true;
     } catch (err) {
       if (err.code === 'stale') {
-        toast('The file changed since it was loaded. It has been reloaded; please try again.', true);
+        toast('The file had changed and was reloaded. Try again.', true);
         await R.reloadView({ reselect: key });
         await refreshDraft();
       } else if (err.code === 'conflicts') {
@@ -227,7 +241,7 @@ function start() {
   undoBtn.addEventListener('click', async () => {
     if (!allowed()) return;
     const fid = fileToUndo();
-    if (!fid) { toast('Several files have unsaved changes. Open Changes to discard per file, or select a term of the file whose last change you want to undo.', true); return; }
+    if (!fid) { toast('Several files have changes. Pick a term of the file to undo in.', true); return; }
     if (await run(() => post('/api/undo', { file: fid }))) {
       if (editOrder[editOrder.length - 1] === fid) editOrder.pop();
       redoOrder.push(fid);
@@ -908,8 +922,8 @@ function start() {
     await R.refreshFiles(); await refreshDraft(); renderBar();
     if (R.state().nodes.has(to)) R.selectNode(to, { focus: true });
     const left = done.files.length - changed.length;
-    toast(`Renamed in ${changed.length} file${changed.length === 1 ? '' : 's'}` + (changed.length > 1 ? ' (Undo takes it back one file at a time)' : '')
-      + (left ? `. ${left} file${left === 1 ? '' : 's'} could not be edited and still use the old name.` : '.'), left > 0);
+    toast(`Renamed in ${changed.length} file${changed.length === 1 ? '' : 's'}`
+      + (left ? `. ${left} file${left === 1 ? '' : 's'} still use the old name.` : '.'), left > 0);
   });
   async function deleteTerm(d) {
     if (await applyOps([{ op: 'delete', s: d.id }])) toast('Deleted ' + disp(d.id) + '. Use Undo to bring it back.');
@@ -1127,7 +1141,7 @@ function start() {
           }
         } else if (n) body.push(h('p', { class: 'chg-note' }, 'The edits cancel each other out: saving would leave the file as it is.'));
       }
-      blocks.push(['unsaved', `Save writes ${n === 1 ? 'it' : 'them'} to the workspace copy.`, [save, drop], body, {}]);
+      blocks.push(['unsaved', gitMode() ? `Save writes ${n === 1 ? 'it' : 'them'} to the file.` : `Save writes ${n === 1 ? 'it' : 'them'} to the workspace copy.`, [save, drop], body, {}]);
     }
 
     // 2. and 3. against the actual file
@@ -1163,6 +1177,8 @@ function start() {
     // the name and the line stay in view while the blocks of this file scroll past
     // how much is waiting at each step: terms with unsaved edits, and terms that differ from the actual file
     const counts = { unsaved: st ? (st.terms || []).length : 0, differ: t && !t.identical ? t.terms.length + (t.more || 0) : 0 };
+    if (gitMode()) return h('section', { class: 'hub-file' }, h('div', { class: 'hub-top' }, h('div', { class: 'hub-head' }, h('div', { class: 'hub-name' }, h('strong', {}, f.name)))),
+      built.length ? h('div', { class: 'hub-blocks' }, built) : null);
     return h('section', { class: 'hub-file' }, h('div', { class: 'hub-top' }, head, hubTrack(f, n, choose, counts)),
       built.length ? h('div', { class: 'hub-blocks' }, built) : null);
   }
@@ -1201,7 +1217,8 @@ function start() {
       changesDlg.showModal();
     }
     await R.refreshFiles();
-    const files = R.files().filter(f => f.source === 'workspace' && !f.error)
+    const git = gitMode();
+    const files = R.files().filter(f => f.source === 'workspace' && !f.error && (!git || f.dirty))      // in a repository: only files with edits
       .sort((a, b) => (b.id === hubFocus) - (a.id === hubFocus) || (b.dirty > 0) - (a.dirty > 0) || a.name.localeCompare(b.name));
     const states = await Promise.all(files.map(f => (f.dirty ? api('/api/changes?file=' + encodeURIComponent(f.id)).catch(() => null) : null)));
     // how each file stands against its actual file: only asked for where the two differ
@@ -1212,6 +1229,7 @@ function start() {
       await R.refreshFiles();
       if (R.state()) await R.reloadView({});
       await refreshDraft();
+      if (R.gitRefresh && gitMode()) await R.gitRefresh();
       if (changesDlg.open) openHub(hubFocus);
     };
     const dirtyNow = files.filter(f => f.dirty);
@@ -1238,6 +1256,20 @@ function start() {
       count(stateIs('ontologyChanged'), 'has a changed actual file', 'have a changed actual file'),
       count(stateIs('workspaceChanged'), 'is not exported', 'are not exported'),
       count(stateIs('bothChanged', 'differs'), 'differs from its actual file', 'differ from their actual files')].filter(Boolean);
+    if (git) {
+      const edits = files.reduce((sum, f) => sum + (f.dirty || 0), 0), blocked = states.some(s => s && (s.conflicts || []).length);
+      chgBody.replaceChildren(...[
+        h('h2', {}, 'Review and save'),
+        files.length ? h('p', { class: 'hub-sum' }, `${edits} edit${edits === 1 ? '' : 's'} in ${files.length} file${files.length === 1 ? '' : 's'}. Check them, then save. Commit in Git afterwards.`)
+          : h('p', { class: 'hub-sum fine' }, 'Everything is saved.'),
+        files.length ? h('div', { class: 'hub-list' }, files.map((f, i) => fileSection(f, states[i], exchanges[i], after))) : null,
+        h('div', { class: 'foot' }, R.gitOpen ? h('span', { class: 'left' }, h('button', { class: 'btn', type: 'button', onclick: () => { changesDlg.close(); R.gitOpen(); } }, 'Open Git')) : null,
+          h('button', { class: 'btn', type: 'button', onclick: () => changesDlg.close() }, files.length ? 'Not now' : 'Close'),
+          // one Save for everything shown above; where an edit could not be kept, the file's own button says what happens
+          edits && !blocked ? h('button', { class: 'btn primary', type: 'button', onclick: e2 => { e2.currentTarget.disabled = true; saveEverything(); } }, `Save ${edits} edit${edits === 1 ? '' : 's'}`) : null)
+      ].filter(Boolean));
+      return;
+    }
     chgBody.replaceChildren(...[
       h('h2', {}, 'Changes'),
       h('p', { class: 'hub-sum' + (waiting.length ? '' : ' fine') }, waiting.length ? waiting.join(' · ') : (files.length ? 'Everything is saved' + (connected.length ? ' and matches the actual files.' : '.') : '')),
@@ -1248,13 +1280,31 @@ function start() {
     ].filter(Boolean));
   }
   dirtyBtn.addEventListener('click', () => openHub(target() ? target().id : null));
+  async function saveEverything() {
+    if (!allowed()) return;
+    await R.refreshFiles();
+    const dirty = R.files().filter(f => f.source === 'workspace' && !f.error && f.dirty);
+    if (!dirty.length) return;
+    const failed = [];
+    for (const f of dirty) {
+      try { await post('/api/save', { file: f.id, force: false }); } catch (err) { failed.push(`${f.name}: ${err.message}`); }
+    }
+    await R.refreshFiles();
+    if (R.state()) await R.reloadView({});
+    await refreshDraft();
+    const st = R.gitRefresh ? await R.gitRefresh() : null;
+    const n = st && st.changed ? st.changed.length : 0;
+    if (failed.length) { toast('Not saved: ' + failed.join(' · '), true); openHub(); }
+    else { if (changesDlg.open) changesDlg.close(); toast('Saved.' + (n ? ` ${n} file${n === 1 ? '' : 's'} to commit in Git.` : '')); }
+  }
+  R.renderEditBar = renderBar;
   R.openChangesFor = f => openHub(f.id);
 
   // ---------- keyboard ----------
   document.addEventListener('keydown', e => {
     if (bar.hidden || !(e.ctrlKey || e.metaKey) || litDlg.open || relDlg.open) return;
     const k = e.key.toLowerCase();
-    if (k === 's') { e.preventDefault(); openHub(); return; }                 // saving is done in Changes
+    if (k === 's') { e.preventDefault(); openHub(); return; }                 // saving is done with the edits in view
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     if (k === 'z' && !e.shiftKey && !undoBtn.disabled) { e.preventDefault(); undoBtn.click(); }
     else if ((k === 'z' && e.shiftKey) || k === 'y') { if (!redoBtn.disabled) { e.preventDefault(); redoBtn.click(); } }

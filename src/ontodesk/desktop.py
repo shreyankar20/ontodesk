@@ -101,6 +101,28 @@ def self_check(report: str) -> int:
             found[name] = "ok"
         except Exception as err:                         # whatever keeps a driver from loading is what the report is for
             found[name] = f"FAILED: {type(err).__name__}: {err}"
+    try:                                                 # reading a document for terms: the PDF reader, and the grammar of both languages on a sentence each
+        import pdfplumber                                # noqa: F401
+        import pypdf                                     # noqa: F401
+
+        from ontodesk.core import termscan
+        block = lambda text: {"kind": "text", "text": text, "level": None, "page": 1, "section": "", "strong": []}        # noqa: E731
+        got = termscan.scan([block("A hold request is a request by a member to reserve an item that is on loan. The hold request lapses after a week."),
+                             block("Unter einer Fernleihe versteht man die Ausleihe eines Mediums aus einer anderen Bibliothek im Auftrag eines Mitglieds.")])["terms"]
+        names = {t["name"].lower() for t in got if t["definition"]}
+        found["documents"] = "ok" if {"hold request", "fernleihe"} <= names else f"FAILED: defined terms found were {sorted(names)}"
+    except Exception as err:
+        found["documents"] = f"FAILED: {type(err).__name__}: {err}"
+    try:                                                 # text in a picture: a few words are drawn and read back, with the Latin-script model
+        from PIL import Image, ImageDraw, ImageFont
+
+        from ontodesk.core import ocr
+        img = Image.new("RGB", (900, 140), "white")
+        ImageDraw.Draw(img).text((30, 40), "Fernleihe der Mitglieder", fill="black", font=ImageFont.load_default(size=44))
+        got = " ".join(b["text"] for b in ocr.read(img))
+        found["text recognition"] = "ok" if ocr.used_latin() and "Fernleihe" in got and "Mitglieder" in got else f"FAILED: read {got!r}" + ("" if ocr.used_latin() else " (the Latin-script model is not in this build)")
+    except Exception as err:
+        found["text recognition"] = f"FAILED: {type(err).__name__}: {err}"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         if bundled.archive() is None:
             found["fuseki"] = "FAILED: not included in this build"

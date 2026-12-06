@@ -1,9 +1,13 @@
-"""Reading a file for terms with the assistant.
+"""Reading a file for terms, with or without the assistant.
 
-The app gives the model little at a time: for a sheet the column names with a few of their values (never the
-whole table), for a text one piece after the other. The model names the terms it sees and drafts a definition.
-The app then compares each with the vocabulary: already there, the same thing under another name, the same name
-with another meaning, or new. Nothing is added: the result is a list the user goes through."""
+As much as possible is done before a model is asked. A document is read into its headings, paragraphs and tables,
+parsed for its noun phrases, and searched for the definitions it gives itself (see `termscan`). Terms the document
+defines need no model at all. The model, when one is on, gets only the phrases that are left, each with one or two
+sentences it stands in, and answers per phrase: a term or not, and what it means. For a sheet it gets the column
+names with a few of their values, never the rows.
+
+The app then compares each term with the vocabulary: already there, the same thing under another name, the same
+name with another meaning, or new. Nothing is added: the result is a list the user goes through."""
 
 from __future__ import annotations
 
@@ -11,13 +15,19 @@ import difflib
 import re
 import threading
 
-from ontodesk.core import assistant, docs, termfind, vocab
+from ontodesk.core import assistant, docs, nlp, termfind, termscan, vocab
 from ontodesk.core.store import ApiError, now_iso
 
 SAMPLE_VALUES = 5
 COLUMNS_PER_ASK = 20
-CANDIDATES = 60               # how many candidate terms of a text are handed to the model
-PER_ASK = 10
+CANDIDATES = 120              # at most this many phrases of a document are put to the model
+PER_ASK = 10                  # phrases per question for a model on this computer
+PER_ASK_LARGE = 20            # and for a service outside, whose models take more at once
+SHORT_WORDS = 3000            # up to this many words a document is handed to an outside model whole, once per question
+SHORT_CHARS = 24000
+PER_IN_TEXT = 60              # phrases per question when the text goes with it
+EVIDENCE = 2                  # sentences shown to the model per phrase
+EVIDENCE_CHARS = 220
 NOTE = "Suggested by the assistant"
 _job = {"thread": None, "stop": False, "state": {"status": "none"}}
 
@@ -28,7 +38,7 @@ _SYSTEM = (
     "with capital first letter, abbreviations spelled out when you are sure what they stand for. "
     "A definition is one plain sentence of at most 25 words that says what the term means in general. "
     "Never invent facts about the organisation. If you cannot tell what something means, keep its name as it is, "
-    'leave the definition empty and set "unsure" to true. Answer with JSON only.')
+    'leave the definition empty and set "unsure" to true. Write in the language of the text you are given. Answer with JSON only.')
 _FORM = ('Answer in this form: {"terms": [{"name": "...", "definition": "...", "also": ["other names or abbreviations seen"], '
          '"from": "where you saw it", "unsure": false}]}')
 
@@ -47,6 +57,30 @@ def _ask_candidates(cands: list[dict]) -> str:
     return ("These phrases were found in a document, each with a sentence it stands in.\n" + "\n".join(lines) +
             "\n\nFor each phrase that is a business term, give its name and a definition taken from how the document uses it. Leave out phrases that are everyday "
             "words, headings, or names of people. Keep the abbreviation in \"also\". In \"from\" give the number of the phrase.\n" + _FORM)
+
+
+def _ask_phrases(cands: list[dict]) -> str:
+    """A question about phrases the app found itself: the model only judges and defines, and answers by number."""
+    lines = []
+    for i, c in enumerate(cands):
+        seen = " | ".join(e["text"][:EVIDENCE_CHARS] for e in c["evidence"][:EVIDENCE]) or "(no sentence)"
+        lines.append(f"{i + 1}. {c['name']}" + (f" ({', '.join(c['also'][:2])})" if c["also"] else "") + f" :: {seen}")
+    return ("Phrases found in one document, each with sentences it stands in:\n" + "\n".join(lines) +
+            "\n\nFor every number: \"keep\" is true when the phrase is a term of the subject matter, false when it is an everyday word, a piece of a longer term, "
+            "a name of a person or organisation, or a slip of the reader. For a kept phrase write its definition from what the sentences say; where they do not say "
+            "what it is, leave the definition empty.\n"
+            'Answer in this form, one entry per number: {"terms": [{"n": 1, "keep": true, "definition": "..."}]}')
+
+
+def _ask_in_text(text: str, cands: list[dict]) -> str:
+    """A short document given whole, once, with the phrases found in it as a list: the model judges and defines each
+    from the text, and answers by number."""
+    lines = [f"{i + 1}. {c['name']}" + (f" ({', '.join(c['also'][:2])})" if c["also"] else "") for i, c in enumerate(cands)]
+    return ("A document:\n<<<\n" + text[:SHORT_CHARS] + "\n>>>\n\nPhrases found in it:\n" + "\n".join(lines) +
+            "\n\nFor every number: \"keep\" is true when the phrase is a term of the subject matter, false when it is an everyday word, a piece of a longer term, "
+            "a name of a person or organisation, a value filled into a form, or a slip of the reader. For a kept phrase write its definition from what the document "
+            "says; where the document does not say what it is, leave the definition empty.\n"
+            'Answer in this form, one entry per number: {"terms": [{"n": 1, "keep": true, "definition": "..."}]}')
 
 
 def _key(text: str) -> str:
@@ -88,8 +122,8 @@ def _merge(found: list[dict]) -> list[dict]:
             continue
         hit["also"] = [a for a in dict.fromkeys([*hit["also"], *([t["name"]] if _key(t["name"]) != _key(hit["name"]) else []), *t["also"]]) if _key(a) != _key(hit["name"])][:8]
         if not hit["definition"] and t["definition"]:
-            hit["definition"], hit["unsure"] = t["definition"], t["unsure"]
-        if t["from"] and t["from"] not in hit["from"]:
+            hit["definition"], hit["unsure"], hit["origin"] = t["definition"], t["unsure"], t.get("origin", "")
+        if t["from"] and t["from"] not in hit["from"] and not hit.get("evidence"):
             hit["from"] = (hit["from"] + "; " + t["from"]).strip("; ")[:160]
     return list(by.values())
 
@@ -180,44 +214,144 @@ def compare(found: list[dict], use_model: bool = True) -> list[dict]:
 
 # ---------------------------------------------------------------- the job
 
-def _run(kind: str, payload, name: str, state: dict) -> None:
-    found: list[dict] = []
+def _as_term(c: dict, definition: str = "", origin: str = "") -> dict:
+    """A phrase of the scan in the form of the review list."""
+    first = c["evidence"][0] if c["evidence"] else None
+    where = "" if first is None else " · ".join(x for x in (f"p. {first['page']}" if first.get("page") else "", first.get("section") or "") if x)
+    definition = definition or c["definition"]
+    return {"name": c["name"], "definition": definition, "also": list(c["also"]), "from": (where + ": " if where else "") + (first["text"][:160] if first else ""),
+            "unsure": not definition, "origin": origin or c["origin"], "evidence": c["evidence"], "why": c["why"], "sure": c["sure"], "score": c["score"],
+            "broader": c.get("broader"), "page": first.get("page") if first else None, "count": c["count"]}
+
+
+def _read_document(payload, state: dict, use_model: bool) -> list[dict]:
+    """The terms of a document: what it defines itself, then what the model makes of the other phrases."""
     try:
-        cols = None
-        if kind == "table":
-            cols = [{"name": c, "sample": payload["facts"][c]["sample"][:SAMPLE_VALUES], "distinct": payload["facts"][c]["distinct"], "length": payload["facts"][c]["length"]} for c in payload["columns"]]
-            asks = [_ask_table(cols[i:i + COLUMNS_PER_ASK]) for i in range(0, len(cols), COLUMNS_PER_ASK)]
-        else:
-            # lines that already read "Term: meaning" need no model; the rest are phrases found by rules, defined in small groups
-            try:
-                found += [{"name": t["label"], "definition": t["definition"], "also": list(t["alt"]), "from": "a glossary line", "unsure": False} for t in vocab._from_text(payload)["terms"]]
-            except ApiError:
-                pass
-            known = {_key(f["name"]) for f in found}
-            cands = [c for c in termfind.candidates(payload, CANDIDATES) if _key(c["name"]) not in known]
-            state["candidates"] = len(cands)
-            asks = [cands[i:i + PER_ASK] for i in range(0, len(cands), PER_ASK)]
-        state["total"] = len(asks) + 1
+        state["doing"] = "Reading the document"
+        scan = termscan.scan(payload)
+    except nlp.Missing:
+        return _read_text_plainly(docs.as_text(payload), state, use_model)
+    cands = scan["terms"]
+    state.update({"language": scan["language"], "words": scan["words"], "candidates": len([c for c in cands if not c["weak"]])})
+    found = [_as_term(c) for c in cands if c["definition"]]
+    state["defined"] = len(found)
+    open_ones = [c for c in cands if not c["definition"]]
+    if not use_model:
+        return found + [_as_term(c) for c in open_ones if not c["weak"]]
+    local = assistant.settings()["mode"] == "local"
+    if local:                                        # a small model on this computer is slow and keeps too much: it is not given the weak tail
+        open_ones = [c for c in open_ones if not c["weak"]]
+    # no more phrases than the document can hold: about one for every ten words, and of the weak ones at most as many as the others
+    strong = [c for c in open_ones if not c["weak"]]
+    open_ones = (strong + [c for c in open_ones if c["weak"]][:len(strong)])[:min(CANDIDATES, max(25, scan["words"] // 10))]
+    # a short document is cheaper to hand over once, with the phrases as a bare list, than phrase by phrase with its
+    # sentences: the sentences of a hundred phrases are several times the text itself
+    whole = docs.as_text(payload) if not local and scan["words"] <= SHORT_WORDS else ""
+    per = PER_ASK if local else PER_IN_TEXT if whole else PER_ASK_LARGE
+    asks = [open_ones[i:i + per] for i in range(0, len(open_ones), per)]
+    state.update({"total": len(asks) + 1, "asked": len(open_ones), "found": len(found), "whole": bool(whole)})
+    judged: dict[str, dict] = {}
+    try:
         for i, ask in enumerate(asks):
             if _job["stop"]:
                 state["status"] = "stopped"
                 break
-            state.update({"done": i, "doing": f"Reading part {i + 1} of {len(asks)}"})
-            if kind == "table":
-                found += _tidy(assistant.chat(_SYSTEM, ask).get("terms"), cols)
-            else:
-                got = _tidy(assistant.chat(_SYSTEM, _ask_candidates(ask)).get("terms"))
-                for t in got:                        # the sentence it was found in says more than the number the model gave back
-                    hit = next((c for c in ask if _key(c["name"]) == _key(t["name"])), None) or next((c for n, c in enumerate(ask) if t["from"].strip(". ") == str(n + 1)), None)
-                    if hit:
-                        t["from"] = hit["context"][:120]
-                        t["also"] = list(dict.fromkeys([*t["also"], *hit["also"]]))
-                found += got
-            state["found"] = len(_merge([dict(f) for f in found]))
+            state.update({"done": i, "doing": f"Asking the model about phrases {i * per + 1} to {i * per + len(ask)} of {len(open_ones)}"})
+            try:
+                question = _ask_in_text(whole, ask) if whole else _ask_phrases(ask)
+                got = assistant.chat(_SYSTEM, question, max_tokens=60 * len(ask) + 200).get("terms")
+            except ApiError as err:
+                if err.code != "llm_answer":
+                    raise
+                try:                                 # an answer that was not in the form asked for: once more, then this group goes without the model
+                    got = assistant.chat(_SYSTEM, question, max_tokens=60 * len(ask) + 200).get("terms")
+                except ApiError as again:
+                    if again.code != "llm_answer":
+                        raise
+                    state["skipped"] = state.get("skipped", 0) + len(ask)
+                    continue
+            for row in got if isinstance(got, list) else []:
+                try:
+                    c = ask[int(row.get("n")) - 1]
+                except (AttributeError, TypeError, ValueError, IndexError):
+                    continue
+                judged[c["key"]] = {"keep": row.get("keep") is not False, "definition": " ".join(str(row.get("definition") or "").split())[:400]}
+            state["found"] = len(found) + sum(1 for j in judged.values() if j["keep"])
+    except ApiError as err:                          # the model failed part-way: what is there still stands
+        state.update({"status": "failed", "error": err.detail})
+    # what the model kept, with its definition; what it was never asked about stays, when the scan thought well of it
+    for c in open_ones:
+        j = judged.get(c["key"])
+        if j is None:
+            if not c["weak"]:
+                found.append(_as_term(c))
+        elif j["keep"]:
+            found.append({**_as_term(c, j["definition"], "assistant" if j["definition"] else ""), "sure": True})
+    state["left_out"] = sum(1 for j in judged.values() if not j["keep"])
+    return found
+
+
+def _read_text_plainly(text: str, state: dict, use_model: bool) -> list[dict]:
+    """Without the language parts: glossary lines, and phrases found by plain rules, defined by the model in small groups."""
+    found: list[dict] = []
+    try:
+        found += [{"name": t["label"], "definition": t["definition"], "also": list(t["alt"]), "from": "a glossary line", "unsure": False, "origin": "document"} for t in vocab._from_text(text)["terms"]]
+    except ApiError:
+        pass
+    known = {_key(f["name"]) for f in found}
+    cands = [c for c in termfind.candidates(text, 60) if _key(c["name"]) not in known]
+    state["candidates"] = len(cands)
+    if not use_model:
+        return found + [{"name": c["name"][:1].upper() + c["name"][1:], "definition": "", "also": c["also"], "from": c["context"][:160], "unsure": True, "origin": ""} for c in cands]
+    asks = [cands[i:i + PER_ASK] for i in range(0, len(cands), PER_ASK)]
+    state["total"] = len(asks) + 1
+    for i, ask in enumerate(asks):
+        if _job["stop"]:
+            state["status"] = "stopped"
+            break
+        state.update({"done": i, "doing": f"Reading part {i + 1} of {len(asks)}"})
+        got = _tidy(assistant.chat(_SYSTEM, _ask_candidates(ask)).get("terms"))
+        for t in got:                                # the sentence it was found in says more than the number the model gave back
+            hit = next((c for c in ask if _key(c["name"]) == _key(t["name"])), None) or next((c for n, c in enumerate(ask) if t["from"].strip(". ") == str(n + 1)), None)
+            if hit:
+                t["from"] = hit["context"][:120]
+                t["also"] = list(dict.fromkeys([*t["also"], *hit["also"]]))
+            t["origin"] = "assistant" if t["definition"] else ""
+        found += got
+        state["found"] = len(_merge([dict(f) for f in found]))
+    return found
+
+
+def _run(kind: str, payload, name: str, state: dict, use_model: bool = True) -> None:
+    found: list[dict] = []
+    try:
+        if kind == "table":
+            cols = [{"name": c, "sample": payload["facts"][c]["sample"][:SAMPLE_VALUES], "distinct": payload["facts"][c]["distinct"], "length": payload["facts"][c]["length"]} for c in payload["columns"]]
+            asks = [_ask_table(cols[i:i + COLUMNS_PER_ASK]) for i in range(0, len(cols), COLUMNS_PER_ASK)]
+            state["total"] = len(asks) + 1
+            for i, ask in enumerate(asks):
+                if _job["stop"]:
+                    state["status"] = "stopped"
+                    break
+                state.update({"done": i, "doing": f"Reading part {i + 1} of {len(asks)}"})
+                found += [{**t, "origin": "assistant" if t["definition"] else ""} for t in _tidy(assistant.chat(_SYSTEM, ask).get("terms"), cols)]
+                state["found"] = len(_merge([dict(f) for f in found]))
+        else:
+            # the file is read here, not before the job starts: a scan takes a few seconds a page
+            state["doing"] = "Reading the file"
+            blocks = docs.blocks_of(name, payload)
+            words = sum(len(b["text"].split()) + sum(len(c.split()) for r in b.get("rows") or [] for c in r) for b in blocks)
+            if not words:
+                raise ApiError(422, "empty", "That file has no text.")
+            pages = max((b["page"] or 0 for b in blocks), default=0)
+            scanned = len({b["page"] for b in blocks if b.get("scan")})
+            pictures = sum(1 for b in blocks if b.get("picture"))
+            state.update({"about": f"{words:,} words" + (f", {pages} pages" if pages else ""), "scanned": scanned, "pictures": pictures})
+            found = _read_document(blocks, state, use_model)
         found = _merge(found)
         if state["status"] == "running":
-            state.update({"done": len(asks), "doing": "Comparing with your vocabulary"})
-            found = compare(found)
+            state.update({"done": max(0, state.get("total", 1) - 1), "doing": "Comparing with your vocabulary"})
+            found = compare(found, use_model=use_model)
             state["status"] = "done"
         else:
             found = compare(found, use_model=False)
@@ -227,29 +361,32 @@ def _run(kind: str, payload, name: str, state: dict) -> None:
     except Exception as err:                         # noqa: BLE001  (a job must end with a message, whatever went wrong)
         state.update({"status": "failed", "error": str(err).splitlines()[0][:300]})
     order = {"clash": 0, "same": 1, "new": 2, "there": 3}
-    state.update({"terms": sorted(found, key=lambda f: (order.get(f["match"]["kind"], 9), f["name"].lower())), "doing": None, "finished": now_iso(), "done": state.get("total", 0)})
+    state.update({"terms": sorted(found, key=lambda f: (order.get(f["match"]["kind"], 9), -(f.get("score") or 0), f["name"].lower())), "doing": None, "finished": now_iso(), "done": state.get("total", 0)})
 
 
-def start(name: str, data: bytes) -> dict:
-    """Read a file (or pasted text) for terms. Runs in the background."""
+def start(name: str, data: bytes, plain: bool = False) -> dict:
+    """Read a file (or pasted text) for terms. Runs in the background. `plain` reads without the assistant: what the
+    document itself says, and the phrases that look like terms."""
     if _job["thread"] and _job["thread"].is_alive():
-        raise ApiError(409, "running", "The assistant is still reading. Stop it first.")
+        raise ApiError(409, "running", "A file is still being read. Stop it first.")
     s = assistant.settings()
-    if s["mode"] == "off" or not s["model"]:
-        raise ApiError(409, "llm_off", "Switch the assistant on and choose a model first.")
     low = name.lower()
-    if low.endswith((".csv", ".tsv", ".xlsx", ".xlsm")):
+    table = low.endswith((".csv", ".tsv", ".xlsx", ".xlsm"))
+    if not plain or table:
+        if s["mode"] == "off" or not s["model"]:
+            raise ApiError(409, "llm_off", "Switch the assistant on and choose a model first.")
+    if table:
         kind, payload = "table", vocab._from_table(name, data)
         about = f"{len(payload['columns'])} columns, {len(payload['rows'])} rows"
     else:
-        kind, payload = "text", docs.text_of(name, data)
-        if not payload.strip():
+        if not data.strip():
             raise ApiError(422, "empty", "That file has no text.")
-        about = f"{len(payload.split()):,} words"
-    state = {"status": "running", "file": name, "kind": kind, "about": about, "model": s["model"], "done": 0, "total": 1, "doing": "Starting", "found": 0, "terms": [],
-             "error": None, "started": now_iso(), "finished": None, "candidates": 0}
+        kind, payload = "text", data                 # read inside the job
+        about = f"{max(1, len(data) // 1024):,} KB"
+    state = {"status": "running", "file": name, "kind": kind, "about": about, "model": "" if plain else s["model"], "plain": plain, "done": 0, "total": 1, "doing": "Starting", "found": 0, "terms": [],
+             "error": None, "started": now_iso(), "finished": None, "candidates": 0, "defined": 0, "asked": 0, "left_out": 0, "scanned": 0, "pictures": 0, "skipped": 0, "whole": False, "outside": (not plain) and s["mode"] in assistant.EXTERNAL}
     _job.update({"stop": False, "state": state})
-    _job["thread"] = threading.Thread(target=_run, args=(kind, payload, name, state), daemon=True, name="ontodesk-assist")
+    _job["thread"] = threading.Thread(target=_run, args=(kind, payload, name, state, not plain), daemon=True, name="ontodesk-assist")
     _job["thread"].start()
     return state
 
@@ -275,7 +412,10 @@ def apply(items: list[dict], source: str = "") -> dict:
         if it.get("action") == "alt" and it.get("iri"):
             alts.append(it)
         elif it.get("action") == "add":
-            new.append({"label": it.get("name"), "definition": it.get("definition") or "", "alt": it.get("also") or [], "source": source, "note": NOTE})
+            page = it.get("page")
+            where = ", ".join(x for x in (source, f"p. {page}" if isinstance(page, int) and page > 0 else "") if x)
+            # what the document says itself is taken as it is; everything else is marked as suggested, to be looked at
+            new.append({"label": it.get("name"), "definition": it.get("definition") or "", "alt": it.get("also") or [], "source": where, "note": None if it.get("origin") == "document" else NOTE})
     out = vocab.bring_in(new, None, source) if new else {"added": 0, "skipped": 0}
     named = 0
     have = {t["iri"]: t for t in vocab.listing()["terms"]}

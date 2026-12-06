@@ -30,6 +30,8 @@ jobs:
           python-version: "3.12"
       - name: Fetch Fuseki and make its Java runtime
         run: uv run python packaging/fetch_fuseki.py
+      - name: Fetch the text recognition model
+        run: uv run python packaging/fetch_ocr.py
       - name: Build
         if: runner.os != 'Linux'
         run: uv run --extra build --extra data --extra snowflake --extra databricks python packaging/build.py

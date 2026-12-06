@@ -22,28 +22,32 @@
     </div>
     <span class="tb-stage" id="railNow" hidden></span>
     </div>
-    <div class="search">
+    <div class="search" id="searchBox">
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2"/></svg>
-      <input id="search" type="search" placeholder="Search terms, classes, properties  ( / )" autocomplete="off" disabled>
+      <input id="search" type="search" placeholder="Search the ontology: classes, properties, individuals  ( / )" autocomplete="off" disabled>
       <div id="searchResults" class="results" hidden></div>
     </div>
+    <div class="search" id="vsearchBox" hidden>
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2"/></svg>
+      <input id="vsearch" type="search" placeholder="Search the vocabulary: names, definitions, other names, sources  ( / )" autocomplete="off" aria-label="Search the vocabulary">
+    </div>
     <div class="tb-r">
+    <button id="readChip" class="read-chip" type="button" hidden></button>
     <input type="file" id="file" accept=".ttl,.turtle,.n3,.nt,text/turtle" multiple hidden>
     <div class="files-wrap">
-      <button id="filesBtn" class="btn" type="button" aria-expanded="false" aria-controls="filesPanel">Files <span class="ws-name" id="filesWs" hidden></span><span class="count" id="filesCount">0</span></button>
+      <button id="filesBtn" class="btn" type="button" aria-expanded="false" aria-controls="filesPanel"><svg class="tb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 9.7v8.8A1.5 1.5 0 0 1 19.5 20h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><span class="tb-lbl">Files</span> <span class="ws-name" id="filesWs" hidden></span><span class="count" id="filesCount">0</span></button>
       <div id="filesPanel" class="files-panel" hidden>
-        <div class="fp-head"><div class="fp-title"><b>Files</b><div class="ws-wrap" id="wsWrap" hidden><button class="ws-btn" type="button" id="wsBtn" aria-haspopup="menu" aria-expanded="false" title="Each workspace holds its own set of files, with their history. Switch, or make a new one."></button><div class="ws-menu" id="wsMenu" role="menu" hidden></div></div></div><span>Tick several to view them together as one merged graph. Saving, Update, Export and History are in the Changes button of the toolbar.</span><span id="wsWhere" hidden></span></div>
+        <div class="fp-head"><div class="fp-title"><b>Files</b><div class="ws-wrap" id="wsWrap" hidden><button class="ws-btn" type="button" id="wsBtn" aria-haspopup="menu" aria-expanded="false" title="Switch workspace, or make a new one"></button><div class="ws-menu" id="wsMenu" role="menu" hidden></div></div></div><span>Tick several to view them as one graph.</span><span id="wsWhere" hidden></span></div>
         <div id="filesList" class="fp-list"></div>
         <div class="fp-foot">
-          <button class="btn" type="button" id="openFile" title="Open a Turtle file. You work on a copy in the workspace; a file with the same name is replaced and its earlier content kept as a version.">Open file…</button>
-          <button class="fp-clear" type="button" id="clearBtn" title="Clear the history of all files, or the whole workspace. The actual ontology files are never touched.">Clear…</button>
+          <button class="btn" type="button" id="openFile" title="Open a Turtle file as a copy in the workspace">Open file…</button>
           <button class="btn primary" type="button" id="viewSelected">View selected</button>
         </div>
       </div>
     </div>
     <button id="dataBtn" class="btn" type="button" hidden>Data</button>
-    <button id="gitBtn" class="btn" type="button" title="Work together through a Git repository">Git</button>
-    <button id="assistBtn" class="btn assist-btn" type="button" title="The assistant"><span class="adot" aria-hidden="true"></span>Assistant</button>
+    <button id="gitBtn" class="btn" type="button" title="Work together through a Git repository"><svg class="tb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="5.5" r="2.2"/><circle cx="6.5" cy="18.5" r="2.2"/><circle cx="17.5" cy="8.5" r="2.2"/><path d="M6.5 7.7v8.6M17.5 10.7c0 3.6-4.6 3.3-8.6 4.9"/></svg><span class="tb-lbl">Git</span></button>
+    <button id="assistBtn" class="btn assist-btn" type="button" title="The assistant"><span class="aico"><svg class="tb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5l1.7 4.8a2 2 0 0 0 1.2 1.2l4.8 1.7-4.8 1.7a2 2 0 0 0-1.2 1.2L11 18.9l-1.7-4.8a2 2 0 0 0-1.2-1.2l-4.8-1.7 4.8-1.7a2 2 0 0 0 1.2-1.2z"/><path d="M19 3v3.4M20.7 4.7h-3.4"/></svg><span class="adot" aria-hidden="true"></span></span><span class="tb-lbl">Assistant</span><span class="acloud" title="Text the assistant reads is sent to a service outside this computer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.25 18.5z"/></svg><span>outside</span></span></button>
     </div>
   </header>
 
@@ -54,7 +58,7 @@
       <button type="button" role="tab" data-stage="vocab" class="words" aria-selected="false" title="Vocabulary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h10a4 4 0 0 1 4 4v10H9a4 4 0 0 1-4-4zM9 10h6M9 14h4"/></svg><span class="lbl">Vocabulary</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-vocab"></span></button>
       <button type="button" role="tab" data-stage="tax" class="words" aria-selected="false" title="Taxonomy"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v5M12 9H6v4M12 9h6v4M6 13v3M18 13v3"/><circle cx="12" cy="4" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg><span class="lbl">Taxonomy</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-tax"></span></button>
       <div class="grp" aria-hidden="true">Model</div>
-      <button type="button" role="tab" data-stage="onto" class="model" aria-selected="false" title="Ontology"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l5 9 5-8"/><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/></svg><span class="lbl">Ontology</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-onto"></span></button>
+      <button type="button" role="tab" data-stage="onto" class="model" aria-selected="false" title="Ontology"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.2 4.8 18.2h14.4zM12 13v-5.6M12 13l-5.4 4M12 13l5.4 4" stroke-width="1.5"/><circle cx="12" cy="4.6" r="2" fill="currentColor" stroke="none"/><circle cx="4.8" cy="18.4" r="2" fill="currentColor" stroke="none"/><circle cx="19.2" cy="18.4" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="13" r="2.2" fill="currentColor" stroke="none"/></svg><span class="lbl">Ontology</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-onto"></span></button>
       <button type="button" role="tab" data-stage="rules" class="model" aria-selected="false" title="Rules"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="lbl">Rules</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-rules"></span></button>
       <div class="grp" aria-hidden="true">Data</div>
       <button type="button" role="tab" data-stage="map" class="data" aria-selected="false" title="Mapping"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="6" height="14" rx="1"/><path d="M9 9h5l3 3-3 3H9M17 12h4"/></svg><span class="lbl">Mapping</span><span class="dot" aria-hidden="true"></span><span class="n" id="rail-map"></span></button>
@@ -182,10 +186,11 @@
       </section>
       <section class="stage" id="stage-check" data-stage="check" aria-label="Check" hidden>
         <div class="stage-page check-page">
-          <div class="home-head"><h1>Check</h1><p>What the app finds in the open files: checks of the model, shapes, and the reasoner. Click a term to see it in the ontology.</p></div>
-            <div class="details pane" id="qualityPane" aria-label="Checks">
+          <div class="home-head"><h1>Check</h1><p>Problems found in the open files. Click a term to go to it.</p></div>
+            <div class="details pane nofile" id="qualityPane" aria-label="Checks">
               <div class="q-head"><div id="qSummary" class="q-tabs" role="tablist" aria-label="Parts of the quality report"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun">Re-run</button></span></div>
-              <div id="qList"><p class="hint">Open a file to check it.</p></div>
+              <div id="qList"></div>
+              <div class="q-nofile" id="qEmpty"><strong>Nothing to check yet</strong><span>Open an ontology file and its checks appear here.</span><button class="btn primary" type="button" id="qOpen">Open a file</button></div>
             </div>
         </div>
       </section>

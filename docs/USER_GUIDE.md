@@ -17,8 +17,8 @@ for example in a container, it receives a copy only; Export then asks once where
 - Tick one or more files and click **View selected** to change what is shown.
 - Opening a file with the same name replaces the copy; the earlier content is kept as a version.
 - **Delete** moves the file to the workspace trash.
-- **Workspace** at the top of the panel shows which workspace you are in. A workspace holds its own set of files with their history, unsaved edits and export locations. Use the menu to switch, to make a **New workspace…**, or to rename or delete the one you are in. Switching closes the open graph; unsaved edits wait in the workspace you left. The app starts in the workspace you used last. The first workspace cannot be deleted, only cleared.
-- **Clear…** offers three choices. *One file* lists every file with two buttons: **Clear history** removes its earlier versions, **Remove file** takes it out of the workspace with everything kept about it. *History of all files* removes the earlier versions of every file and term and leaves the files as they are. *Whole workspace* also removes the working copies, which are moved to the workspace trash. Each choice states what will be removed and needs a second click. The actual files are never touched.
+- **Workspace** at the top of the panel shows which workspace you are in. A workspace holds its own set of files with their history, unsaved edits and export locations. Use the menu to switch, to make a **New workspace…**, or to rename or delete the one you are in. Switching closes the open graph; unsaved edits wait in the workspace you left. The app starts in the workspace you used last. The first workspace cannot be deleted.
+- To drop the earlier versions the app keeps of a file, open **Changes → History** and press **Clear history…**. The file stays as it is.
 
 ## 2. The screen
 
@@ -45,7 +45,7 @@ Type in the search box (or press `/`), or click a row in the Browser, or click a
 
 ![A selected class](images/05-selected.png)
 
-- The selected node gets a bright ring, its neighbours are arranged around it, and everything else fades.
+- The selected node gets a bright ring, its neighbours are arranged around it, and everything else fades. The neighbours go back to their place when you select something else.
 - The Inspector shows its definition, types, labels and relations.
 - The Source pane jumps to its lines and marks them.
 - Click an empty spot in the graph to clear the selection.
@@ -140,6 +140,16 @@ Update and Export work on the file you opened. When the app only received a copy
 the file belongs and remembers it; **change…** next to the file's path picks another place. When the app cannot
 reach files on your computer, connect a folder (see [RUN.md](RUN.md)) or use **Download a copy**.
 
+### In a workspace that is a Git repository
+
+There the file you save is the real file, so saving is shorter:
+
+- **Review and save · N** in the toolbar (or Ctrl+S) opens your edits beside the saved file. Nothing is written
+  before you have seen it.
+- There, **Save N edits** writes them all to the files, or save and discard term by term. The message then says how
+  many files wait to be committed in **Git**.
+- Export, Update and the app's own History are not offered: Git does that with commits, pull and its history.
+
 ## 7. Go back to an earlier version
 
 - **A whole file:** Changes → **History** → pick a version → **Switch to this version**.
@@ -230,6 +240,13 @@ A class with data lists its pulled instances in the Inspector, under **Instances
 about the data is under **Data** in the top bar. In the SPARQL tab,
 choose **Data store** to query the model and the data together.
 
+### A workspace opened on another computer
+
+Mappings are kept in the workspace folder; connections are kept on each computer and are never copied. So when a
+workspace folder is opened on another computer, or after the app was installed again, its mappings have no source.
+The Mapping page says so at the top, with the name of the source they were made for. Add that source under **Data
+sources**, pick it in the notice, and press **Use for N mappings**. Data that was already loaded stays.
+
 ## 11. Work together with Git
 
 Press **Git** in the top bar. The app uses the Git installed on your computer and its sign-in. If your SSH key has a
@@ -292,28 +309,148 @@ set with the first term and stays as it is.
   first. A term that is already there is skipped. Imported terms are drafts.
 - **Find duplicates** lists terms that look like one term: the same name, a name that is another term's other name,
   or names that differ by a letter or two. Choose the one to keep; the others become its other names.
-- Tick several terms to mark them reviewed or approved, or to delete them.
+
+**The list** is a table: name, definition, source and status.
+
+- Click a column heading to sort by it; click again for the other direction.
+- The list shows 50 terms a page; choose 100 or 200 at the bottom, where you also move between pages.
+- The search field in the top bar searches the vocabulary while you are in this stage: names, definitions, other names and sources. Press `/` to go to it, Escape to clear it. In the other stages it searches the ontology.
+- Pick a term to open it beside the table; the × closes it and gives the table the whole width again.
+- The chips filter by status, and by **No definition**, **Suggested** and **Possible duplicate**. With more than one
+  source, a list of sources filters by source. **Show all** clears every filter.
+- Double-click a definition, or press F2 on a row, to change it where it stands. Enter saves, Escape leaves it.
+- Arrow keys move through the list, Space ticks a row, Enter goes to the definition on the right.
+
+**Several terms at once:** tick them, or tick the box in the heading for the whole page; **Select all that match**
+takes every page. Then mark them draft, reviewed or approved, merge them into one term, or delete them.
+
+**Export…** writes the vocabulary to a file, downloaded or saved in a folder you choose:
+
+- **Excel workbook**: every term on a row (name, definition, other names, source, status, who set it and when), and
+  beside it the class or property of the ontology that carries the same name, with its address and file. The
+  sheet **Open items** lists terms without a definition, possible duplicates and terms not yet reviewed.
+- **CSV**: the same rows as plain text. **SKOS (Turtle)**: the vocabulary as it is kept.
+- All terms, what the table shows at the moment (its tab, filters and search), or the ticked terms.
+
+The workbook can **come back**. Change names, definitions, other names, sources or statuses in Excel, add rows for new
+terms, and choose the workbook in **Import…**. The app shows each change, old beside new, ticked; nothing is applied
+until you press **Apply**. A row is known by its Address, so a term that was renamed is still the same term. The
+status rules hold here too: a row that cannot be applied is named with its reason, and the others still go in.
+
+The ontology columns are for reading. Until terms are added to an ontology by the app, a term and a class are tied
+only by carrying the same name, and the column **Linked by** says so.
+
+**Status** has conditions:
+
+| Status | Meaning | Needs |
+|---|---|---|
+| Draft | collected, not checked | nothing |
+| Reviewed | someone checked the name and the definition | a definition |
+| Approved | agreed | a definition, and not looking like another term |
+
+- A term that does not meet the conditions is left as it is, and the message says how many and why.
+- Changing the name or the definition of an approved term makes it reviewed again.
+- Who set the status, and when, is kept with the term (the name is the one Git knows) and shows under **Status**.
 
 ## Assistant
 
 The **Assistant** button in the top bar switches on a language model that helps where reading is needed. It is off
 until you switch it on, and the app works fully without it. It only suggests: nothing is added until you accept it.
 
+The line at the top of the window says which service is in use, with its model, or why the chosen one is not ready.
+The services are listed on the left: the one in use is marked **In use**, and others you have entered a key or a model
+for are marked **set up**. Choosing a service switches to it.
+
 - **On this computer** uses a model service on your own computer (the usual one is Ollama; install it, or in Docker
   start the optional service with `docker compose --profile assistant up -d`). Nothing leaves the computer. The app
   shows how much memory the computer has and which size of model fits, lists the models the service has, and can have
   it download another. Without a graphics card, expect about a minute for a sheet and a few minutes for a document.
-- **Other address** uses a service you name that speaks the OpenAI chat format, for example one your organisation
-  runs. What the app sends then goes to that service.
+- **Anthropic**, **OpenAI** and **Google** use that company's service with your own key. Paste the key, press
+  **Save**, and pick a model from the list the service offers (any name can also be typed).
+- **Gateway** uses an address you give that speaks the OpenAI chat format: a gateway your organisation runs, LiteLLM,
+  OpenRouter or Azure. Give the address (it usually ends in `/v1`), the key, and how the gateway takes the key.
+- With any of these four, the text the assistant reads (column names with a few values, sentences of documents, your
+  terms and the note about your organisation) is sent to that service. The screen says so, and the button in the top
+  bar is marked **outside**. Use them only for content you may share with that service.
+- **The key** is kept in a file on this computer that only you can read, outside the workspace, so it never reaches
+  Git. It is not shown again; **Forget the key** removes it. The file is not encrypted. In Docker the key can be
+  given as `ONTODESK_LLM_KEY` instead of being typed. Each service keeps its own key and model.
+- **Test** asks the model one small question, which shows whether the key and the model work.
 - **About your organisation** is a short note (a few sentences and your abbreviations) that is given to the model
   with every question. It is what keeps the model from guessing.
 
-In **Vocabulary → Import…**, **Read with the assistant** reads a file for terms. Of a sheet the model sees the column
-names and a few values of each, never the rows. Of a document the app first finds the phrases that look like terms,
-and the model defines them from the sentence they stand in. The result is a list: **New**, **Already there under
-another name** (add the name to the existing term, or keep them apart), and **Same name, another meaning**. Change
-what is wrong, untick what you do not want, and press **Add**. Added terms are drafts marked **suggested** until you
-review them.
+### Reading a document for terms
+
+In **Vocabulary → Import…** choose a PDF, Word or PowerPoint file. Most of the reading is done on your computer,
+before any model is asked:
+
+1. **The file is read with its structure**: headings, paragraphs, lists, tables (with or without lines around the
+   cells), bold and italic text, and for a PDF the page of each piece. Columns are read one after the other, and
+   page headers, footers and page numbers are left out. **Scanned pages and pictures** with text in them are read
+   too, on this computer; they take a few seconds each, and what comes from them is marked "read from a scan" or
+   "read from a picture" so you can check the spelling.
+2. **The grammar is read**, in English and German: which words are nouns and what belongs to them. That gives the
+   phrases of the document ("overdue fee", "gebende Zweigstelle"), counted under their base form, so a singular
+   and its plural are one phrase.
+3. **Definitions the document gives itself are taken as they stand**: "X means …", "X is a … that …", "Unter X
+   versteht man …", a line "X: …", a table of terms and meanings, a name in quotes such as (the "Supplier").
+   Other names come from an abbreviation with its long form and from "also known as" / "auch … genannt".
+4. **Each phrase gets a score**: how often it stands for itself and not only inside a longer phrase, how unusual
+   its words are in ordinary language, and where it stands (a heading, bold, a table header, a definition). Names of
+   organisations, places and people are left out.
+
+In the Import window, drop the file or click to choose it, pick how to read it, and press **Read**.
+
+**On this computer** stops there: you get the terms the document defines, with their definitions, and the likely
+phrases without one. **With the assistant** then asks the model about the phrases the document does not define, a
+group at a time, each with one or two sentences it stands in. The model says whether a phrase is a term and what it
+means. It never gets the whole text, and never the terms the document defines itself.
+
+The result is a list to go through:
+
+- **from the document** marks a definition in the document's own words; **drafted** one the assistant wrote. Check
+  drafted ones.
+- The line under each term opens the **evidence**: the sentences it stands in, with page and section, and why it
+  was picked. "a kind of …" shows what the document says it is a kind of.
+- The likely terms are ticked. **Tick: all / the likely ones / only those the document defines / none** sets the
+  ticks at once.
+- **New**, **Already there under another name** (add the name to the existing term, or keep them apart), and **Same
+  name, another meaning** say how each compares with your vocabulary.
+
+Change what is wrong and press **Add**. Added terms are drafts; what was not in the document's own words is marked
+**suggested** until you review it. The source of each term is the file, with its page.
+
+**Presentations** are read slide by slide in the order things stand on the slide, with the speaker's notes and the
+words of diagrams and charts; footers and slide numbers are left out, and what comes from a hidden slide says so.
+
+**Sheets** (Excel, CSV) are read for what they are made of. Every visible sheet of a workbook is read, and a title
+above the heading row does not throw the columns off.
+
+- **A glossary** (a column of names beside one of meanings), chosen by itself, opens a view where you say which
+  column holds what.
+- **A form** (labels beside what was filled in): the labels are offered as terms; what was filled in is not taken
+  for a definition.
+- **Any other sheet**: its headings are offered as terms; a column of descriptions is read like a text, cell by
+  cell; a column that repeats a few values (a status, a type) gives each value as a term, as a kind of what the
+  column is called. A column of people is left out.
+- The evidence of a term names the sheet, the column and the row.
+- Every row and column is looked at. Only a very long column of descriptions is sampled (5,000 cells, spread from
+  the first row to the last); when that happens, or when a sheet is larger than the app reads, the list of files
+  and the review say so.
+
+### Several documents at once
+
+Choose or drop several files (documents, presentations, sheets) in the Import window and press **Read**. The window closes and the reading goes on
+in the background while you work anywhere in the app.
+
+- A **chip in the top bar** shows how far it is: "Reading 2 of 5 · 40%". Click it for the list of files, where you
+  can stop the reading, take a waiting file out, or add more files.
+- When it is done the chip reads "**N terms to review**". Click it for one list for the whole batch. A term found
+  in several files is one row; its evidence names each file, and where two documents define it differently both
+  definitions are shown, with **use this** beside the other one.
+- The list can be narrowed to one file. What you add leaves the list; the rest waits, also after the app is closed.
+- A file that was read before (the same content) is not read again.
+- Closing the app stops a reading. Files that were finished are kept; **Read the rest** takes up the others.
 
 ## 12. Keep things safe
 

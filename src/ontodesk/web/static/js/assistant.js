@@ -1,4 +1,4 @@
-/* The assistant: a language model on this computer (or at an address the user gives) that the app can ask.
+/* The assistant: a language model on this computer, or at a service the user chooses, that the app can ask.
    This file holds its switch and settings. It is off until switched on, and nothing it proposes is applied
    without the user's yes. */
 (function () {
@@ -6,6 +6,7 @@
 
 function startAssistant() {
   const R = window.OntoDesk;
+  const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter(k => k != null && k !== false));      // nothing for null, never the word
   const send = (path, method, body) => api(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const btn = $('#assistBtn');
   const body = h('div', { class: 'body' });
@@ -22,42 +23,86 @@ function startAssistant() {
     return st;
   }
   const ready = () => !!(st && st.settings.mode !== 'off' && st.settings.model && st.reachable);
+  const SERVICES = [['off', 'Off'], ['local', 'On this computer'], ['anthropic', 'Anthropic'], ['openai', 'OpenAI'], ['gemini', 'Google'], ['gateway', 'Gateway']];
+  const nameOf = k => (SERVICES.find(x => x[0] === k) || [k, k])[1];
   function paintButton() {
-    const on = st && st.settings.mode !== 'off';
+    const on = st && st.settings.mode !== 'off', ext = !!on && st.settings.external;
     btn.classList.toggle('on', ready());
     btn.classList.toggle('warn', !!on && !ready());
-    btn.title = !st ? 'The assistant' : !on ? 'The assistant is off. Click to switch it on.' : ready() ? `The assistant is on: ${st.settings.model}` : 'The assistant is on, but not ready. Click to see why.';
+    btn.classList.toggle('ext', ext && ready());
+    btn.title = !st ? 'The assistant' : !on ? 'The assistant is off. Click to switch it on.'
+      : ready() ? `The assistant is on: ${st.settings.model}` + (ext ? `. Text it reads is sent to ${st.settings.mode === 'gateway' ? 'the gateway' : nameOf(st.settings.mode)}.` : '')
+        : 'The assistant is on, but not ready. Click to see why.';
   }
   R.assistant = { ready, refresh, open: () => open(), state: () => st };
 
   function paint(error, note) {
     const s = st.settings, c = st.computer;
     let mode = s.mode;
-    const seg = h('div', { class: 'as-seg', role: 'group', 'aria-label': 'Assistant' }, [['off', 'Off'], ['local', 'On this computer'], ['other', 'Other address']].map(([k, l]) =>
-      h('button', { type: 'button', 'aria-pressed': String(k === mode), onclick: async () => { if (k === mode) return; await save({ mode: k, url: k === 'other' ? (s.mode === 'other' ? s.url : '') : '' }); } }, l)));
+    // which service is in use, said in one line; then the services as a list, the one in use marked
+    const ok = ready(), sv = st.saved || {};
+    const ABOUT = { off: 'The app works fully without it.', local: 'A model on this computer. Nothing leaves it.', anthropic: 'Claude models, with your own key.', openai: 'GPT models, with your own key.',
+      gemini: 'Gemini models, with your own key.', gateway: 'A company gateway, or any address in the OpenAI format.' };
+    const banner = mode === 'off' ? h('div', { class: 'as-now off' }, h('b', {}, 'The assistant is off.'), ' Choose a service below to switch it on.')
+      : ok ? h('div', { class: 'as-now on' }, h('span', { class: 'as-tick', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, `In use: ${nameOf(mode)} · ${s.model}`), s.external ? ' Text it reads is sent outside this computer.' : ' Nothing leaves this computer.'))
+        : h('div', { class: 'as-now warn' }, h('span', { class: 'as-tick', 'aria-hidden': 'true' }, '!'), h('span', {}, h('b', {}, `${nameOf(mode)} is chosen, but not ready.`), ' ' + (st.error || (s.model ? 'The service does not answer.' : 'Choose a model.'))));
+    const seg = h('div', { class: 'as-cards', role: 'radiogroup', 'aria-label': 'Service' }, SERVICES.map(([k, l]) => {
+      const mine = k === mode, set = k !== 'off' && sv[k] && (sv[k].hasKey || sv[k].model);
+      const badge = mine ? h('span', { class: 'as-badge ' + (k === 'off' || ok ? 'use' : 'warn') }, k === 'off' ? 'Off' : ok ? 'In use' : 'Not ready') : set ? h('span', { class: 'as-badge set', title: 'A key or a model is saved for this service' }, 'set up') : null;
+      return h('button', { type: 'button', role: 'radio', class: 'as-card' + (mine ? ' on' : ''), 'aria-checked': String(mine), onclick: async () => { if (!mine) await save({ mode: k }); } },
+        h('span', { class: 'as-radio', 'aria-hidden': 'true' }), h('span', { class: 'as-cardtext' }, h('strong', {}, l), h('span', {}, !mine && set && sv[k].model ? sv[k].model : ABOUT[k])), badge);
+    }));
     const comp = c.memoryGb == null ? c.advice
       : `This computer: ${c.memoryGb} GB of memory, ${c.graphics ? c.graphics.name + (c.graphics.memoryGb ? ` (${c.graphics.memoryGb} GB)` : '') : 'no graphics card a model can use'}. ${c.advice}` + (c.slow ? ' Without a graphics card, answers take longer: about a minute for a sheet.' : '');
-    const parts = [h('h2', {}, 'Assistant'),
-      h('p', { class: 'chg-note' }, 'A language model that reads files for terms and drafts definitions. It only suggests: nothing is added until you accept it. Off, the app works fully without it.'),
-      seg];
+    const head = [h('h2', {}, 'Assistant'),
+      h('p', { class: 'chg-note' }, 'A language model that reads files for terms and drafts definitions. It only suggests: nothing is added until you accept it.'), banner];
+    const parts = [];
     if (mode !== 'off') {
-      const url = text(s.url, { placeholder: mode === 'local' ? st.localUrl : 'https://…/v1' });
-      const key = h('input', { type: 'password', autocomplete: 'off', placeholder: s.hasKey ? 'saved; leave empty to keep it' : 'if the service needs one' });
+      const local = mode === 'local', gateway = mode === 'gateway', ext = !local;
+      const url = text(s.url, { placeholder: local ? st.localUrl : 'https://…/v1' });
+      const key = h('input', { type: 'password', autocomplete: 'off', placeholder: s.keyFrom === 'environment' ? 'given to the app from outside; type one to use another'
+        : s.hasKey ? 'saved; leave empty to keep it' : gateway ? 'if the gateway needs one' : 'your key' });
+      const auth = h('select', {}, h('option', { value: 'bearer' }, 'Authorization: Bearer (usual)'), h('option', { value: 'api-key' }, 'api-key (Azure)'));
+      auth.value = s.auth || 'bearer';
       const fits = m => (m.sizeGb == null ? '' : ` · ${m.sizeGb} GB` + (m.fits ? '' : ' · too large for this computer'));
-      const model = st.models.length ? h('select', {}, [h('option', { value: '' }, 'Choose a model…'), ...st.models.map(m => h('option', { value: m.name }, m.name + fits(m)))]) : text(s.model, { placeholder: 'name of the model' });
-      model.value = s.model || '';
-      const saveBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => save({ mode, url: url.value, model: model.value, key: key.value || null }) }, 'Save');
+      // a dropdown of what the service offers; "Type a name…" swaps it for a text field
+      const TYPE = '\u0000type';
+      const names = st.models.map(m => m.name);
+      let model = text(s.model, { placeholder: 'name of the model' });
+      const holder = h('span', { class: 'as-model' });
+      if (names.length) {
+        const sel = h('select', {}, [h('option', { value: '' }, 'Choose a model…'),
+          ...(s.model && !names.includes(s.model) ? [h('option', { value: s.model }, s.model + ' (not in the list)')] : []),
+          ...st.models.map(m => h('option', { value: m.name }, m.name + (m.title && m.title !== m.name ? ` · ${m.title}` : '') + fits(m))),
+          ...(local ? [] : [h('option', { value: TYPE }, 'Type a name…')])]);
+        sel.value = s.model || '';
+        sel.addEventListener('change', () => { if (sel.value !== TYPE) return; model = text('', { placeholder: 'name of the model' }); put(holder, model); model.focus(); });
+        model = sel;
+      }
+      else if (ext && !gateway) {                      // no list yet: it comes from the service, once the key is in
+        model = h('select', { disabled: '' }, h('option', { value: s.model || '' }, s.hasKey ? 'No models listed: check the key' : 'Paste your key above: the models then appear here'));
+      }
+      holder.append(model);
+      // the key is saved as soon as it is pasted or typed, so the list of models fills without another click
+      const keyIn = () => { if (key.value.trim() && (!gateway || url.value.trim())) save(now()); };
+      key.addEventListener('change', keyIn);
+      key.addEventListener('paste', () => setTimeout(keyIn, 0));
+      const now = () => ({ mode, model: model.value, key: key.value || null, ...(local || gateway ? { url: url.value } : {}), ...(gateway ? { auth: auth.value } : {}) });
+      const saveBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => save(now()) }, 'Save');
       const testBtn = h('button', { class: 'btn', type: 'button' }, 'Test');
       testBtn.addEventListener('click', async () => {
         testBtn.disabled = true; testBtn.textContent = 'Asking the model…';
-        try { await send('/api/assistant', 'PUT', { mode, url: url.value, model: model.value, key: key.value || null }); const r = await send('/api/assistant/test', 'POST'); await refresh(); paint(null, `The model ${r.model} answered.`); }
+        try { await send('/api/assistant', 'PUT', now()); const r = await send('/api/assistant/test', 'POST'); await refresh(); paint(null, `The model ${r.model} answered.`); }
         catch (err) { await refresh(); paint(err.message); }
       });
-      parts.push(mode === 'local' ? h('p', { class: 'as-comp' }, comp) : null,
-        st.reachable === false ? h('p', { class: 'err' }, st.error) : null,
-        h('div', { class: 'row' }, field(mode === 'local' ? 'Address of the model service' : 'Address (a service that speaks the OpenAI chat format)', url, mode === 'local' && c.inDocker ? 'In Docker, the model service is another container or another computer: give its address.' : null),
-          mode === 'other' ? field('Key', key) : null),
-        field('Model', model, st.reachable && !st.models.length ? 'The service has no model yet. Download one below.' : null));
+      const forget = ext && s.keyFrom === 'setting' ? h('button', { class: 'btn link', type: 'button', onclick: () => save({ mode, forgetKey: true }) }, 'Forget the key') : null;
+      parts.push(local ? h('p', { class: 'as-comp' }, comp)
+        : h('p', { class: 'as-out' }, h('b', {}, 'Outside this computer. '), `Text from the files you let the assistant read (column names with a few values, sentences of documents, your terms and the note below) is sent to ${gateway ? 'the gateway you give' : nameOf(mode)}. Use it only for content you may share with that service.`),
+        local || gateway ? field(local ? 'Address of the model service' : 'Address of the gateway (it must speak the OpenAI chat format)', url,
+          local && c.inDocker ? 'In Docker, the model service is another container or another computer: give its address.' : gateway ? 'For example a company gateway, LiteLLM, OpenRouter or Azure. The address usually ends in /v1.' : null) : null,
+        ext ? h('div', { class: 'row' }, field('Key', key, 'Kept on this computer only, outside the workspace. Never shown again.'), gateway ? field('How the gateway takes the key', auth) : null) : null,
+        forget,
+        field('Model', holder, local && st.reachable && !st.models.length ? 'The service has no model yet. Download one below.' : ext && st.reachable && st.models.length ? `${st.models.length} models offered by the service.` : null));
       if (mode === 'local') {
         const name = text('', { placeholder: 'for example llama3.1:8b' });
         const p = st.pull;
@@ -76,7 +121,8 @@ function startAssistant() {
       parts.push(h('p', { class: 'as-comp' }, comp), error ? h('p', { class: 'err' }, error) : null,
         h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close')));
     }
-    body.replaceChildren(...parts.filter(Boolean));
+    const all = parts.filter(Boolean), foot = all.find(x => x.classList && x.classList.contains('foot'));
+    put(body, ...head, h('div', { class: 'as-two' }, seg, h('div', { class: 'as-right' }, ...all.filter(x => x !== foot))), foot);
   }
   async function save(change) {
     try { st = await send('/api/assistant', 'PUT', change); paintButton(); paint(null, change.model ? 'Saved.' : null); if (R.refreshShell) R.refreshShell(); }
@@ -87,10 +133,10 @@ function startAssistant() {
     timer = setInterval(async () => { if (!dlg.open) { clearInterval(timer); return; } await refresh(); paint(); if (!st.pull.running) clearInterval(timer); }, 1500);
   }
   async function open() {
-    body.replaceChildren(h('h2', {}, 'Assistant'), h('p', { class: 'chg-note' }, 'Loading…'));
+    put(body, h('h2', {}, 'Assistant'), h('p', { class: 'chg-note' }, 'Loading…'));
     if (!dlg.open) dlg.showModal();
     await refresh();
-    if (!st) { body.replaceChildren(h('h2', {}, 'Assistant'), h('p', { class: 'err' }, 'The settings could not be read.'), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'))); return; }
+    if (!st) { put(body, h('h2', {}, 'Assistant'), h('p', { class: 'err' }, 'The settings could not be read.'), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'))); return; }
     paint();
     if (st.pull.running) watch();
   }

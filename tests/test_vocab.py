@@ -98,7 +98,7 @@ def test_terms_come_in_from_a_spreadsheet_a_skos_file_and_glossary_text(ws, clie
 
     text = "Glossary\n\nOverdue fee: a charge for returning an item late.\n- Reservation – asking for an item that is out on loan\nA guest pass means a card for one day.\nThis line is not a glossary line\n"
     r = post(client, "/api/vocab/import/text", {"text": text})
-    assert [(t["label"], t["definition"][:8]) for t in r["terms"]] == [("Overdue fee", "a charge"), ("Reservation", "asking f"), ("A guest pass", "a card f")]
+    assert [(t["label"], t["definition"][:8]) for t in r["terms"]] == [("Overdue fee", "A charge"), ("Reservation", "Asking f"), ("Guest pass", "A card f")]
     assert post(client, "/api/vocab/import", {"terms": r["terms"], "source": "Lending policy"}, 201)["added"] == 3
     got = client.get("/api/vocab").json()
     assert len(got["terms"]) == 6 and all(t["status"] == "draft" for t in got["terms"])
@@ -134,3 +134,90 @@ def test_a_table_of_records_is_not_taken_for_a_list_of_terms(ws, client):
     # the earlier sheet, with a name and a long text per row, is still read as a list of terms
     rows = ["Control;Step;Text"] + [f"C-23;{n};{n} is the step in which the invoice is handled by the responsible team before posting" for n in ("Capture", "Coding", "Approval", "Posting", "Payment run")]
     assert client.post("/api/vocab/import/read", files={"file": ("steps.csv", "\n".join(rows).encode(), "text/csv")}, headers=H).json()["looks"] == "glossary"
+
+
+def test_a_status_has_conditions_and_says_who_set_it_and_when(ws, client):
+    post(client, "/api/vocab/terms", {"label": "Loan", "definition": "The lending of one item for a period."}, 201)
+    post(client, "/api/vocab/terms", {"label": "Fee"}, 201)
+    post(client, "/api/vocab/terms", {"label": "Late fee", "definition": "A charge for a late return."}, 201)
+    post(client, "/api/vocab/terms", {"label": "Late fees", "definition": "Charges for late returns."}, 201)
+    got = client.get("/api/vocab").json()
+    by = {t["label"]: t for t in got["terms"]}
+    assert [t["label"] for t in got["terms"] if t["duplicate"]] == ["Late fee", "Late fees"] and got["sources"] == []
+    # reviewed needs a definition; approved also needs the term not to look like another one
+    r = post(client, "/api/vocab/status", {"iris": [t["iri"] for t in got["terms"]], "status": "approved"})
+    assert r["changed"] == 1 and sorted((x["label"], x["why"][:22]) for x in r["refused"]) == [("Fee", "it has no definition"), ("Late fee", "it may be the same as "), ("Late fees", "it may be the same as ")]
+    r = post(client, "/api/vocab/status", {"iris": [by["Late fee"]["iri"], by["Fee"]["iri"]], "status": "reviewed"})
+    assert r["changed"] == 1 and [x["label"] for x in r["refused"]] == ["Fee"]
+    loan = next(t for t in client.get("/api/vocab").json()["terms"] if t["label"] == "Loan")
+    assert loan["status"] == "approved" and loan["note"].startswith("Approved") and " on 20" in loan["note"]
+    r = client.put("/api/vocab/terms", json={"iri": by["Fee"]["iri"], "status": "reviewed"}, headers=H)
+    assert r.status_code == 422 and r.json()["code"] == "not_ready" and "no definition" in r.json()["detail"]
+    # an approved term that is changed is reviewed again; a source alone does not change what was agreed
+    same = client.put("/api/vocab/terms", json={"iri": loan["iri"], "source": "Lending policy"}, headers=H).json()
+    assert same["status"] == "approved" and same["moved"] == ""
+    moved = client.put("/api/vocab/terms", json={"iri": loan["iri"], "definition": "The lending of an item."}, headers=H).json()
+    assert moved["status"] == "reviewed" and moved["moved"] == "Changed after it was approved" and "Changed after it was approved" in moved["note"]
+    assert "skos:changeNote" in (ws / "vocabulary.ttl").read_text() and client.get("/api/vocab").json()["sources"] == ["Lending policy"]
+    # anything can go back to draft
+    assert post(client, "/api/vocab/status", {"iris": [loan["iri"]], "status": "draft"}) == {"changed": 1, "refused": []}
+
+
+def test_the_vocabulary_goes_out_as_a_workbook_and_comes_back_with_what_was_changed(ws, client, tmp_path):
+    import io
+    openpyxl = pytest.importorskip("openpyxl")
+    (ws / "library.ttl").write_text('@prefix ex: <https://example.org/library#> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n'
+                                    'ex:Loan a owl:Class ; rdfs:label "Loan"@en .\nex:overdueFee a owl:DatatypeProperty .\n')
+    for label, definition, alt in (("Loan", "The lending of one item for a period.", []), ("Overdue fee", "A charge for a late return.", ["Late fee"]), ("Branch", "", [])):
+        post(client, "/api/vocab/terms", {"label": label, "definition": definition, "alt": alt}, 201)
+    terms = {t["label"]: t for t in client.get("/api/vocab").json()["terms"]}
+    post(client, "/api/vocab/status", {"iris": [terms["Loan"]["iri"]], "status": "approved"})
+
+    r = client.post("/api/vocab/export", json={"kind": "xlsx"})
+    assert r.status_code == 200 and 'filename="vocabulary.xlsx"' in r.headers["content-disposition"]
+    wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Terms", "Open items", "Read me"]
+    rows = [[c.value or "" for c in row] for row in wb["Terms"].iter_rows()]
+    head, by = rows[0], {row[0]: dict(zip(rows[0], row)) for row in rows[1:]}
+    assert head[0] == "Name" and head[-1] == "Address" and set(by) == {"Branch", "Loan", "Overdue fee"}
+    assert by["Loan"]["Status"] == "approved" and by["Loan"]["Status set"].startswith("Approved") and by["Overdue fee"]["Also called"] == "Late fee"
+    # the ontology beside it: the class and the property that carry the same name
+    assert by["Loan"]["Ontology kind"] == "class" and by["Loan"]["Ontology term"] == "https://example.org/library#Loan" and by["Loan"]["Ontology file"] == "library.ttl" and by["Loan"]["Linked by"] == "the same name"
+    assert by["Overdue fee"]["Ontology kind"] == "data property" and by["Branch"]["Ontology term"] == ""
+    assert [[c.value for c in row] for row in wb["Open items"].iter_rows(min_row=2)] == [["Branch", "No definition", terms["Branch"]["iri"]]]
+    # some terms only, as CSV; and the vocabulary as it is kept
+    part = client.post("/api/vocab/export", json={"kind": "csv", "iris": [terms["Loan"]["iri"]]}).content.decode("utf-8-sig").splitlines()
+    assert len(part) == 2 and part[1].startswith("Loan,The lending of one item")
+    assert b"skos:Concept" in client.post("/api/vocab/export", json={"kind": "ttl"}).content
+    store.LOCAL_FILES = True
+    try:
+        saved = post(client, "/api/vocab/export/save", {"kind": "xlsx", "folder": str(tmp_path)})
+        assert saved["name"] == "vocabulary.xlsx" and (tmp_path / "vocabulary.xlsx").is_file()
+        assert client.post("/api/vocab/export/save", json={"kind": "xlsx", "folder": str(tmp_path)}, headers=H).status_code == 409      # not over a file that is there
+    finally:
+        store.LOCAL_FILES = False
+
+    # someone changes the workbook: a definition, a name, a status, and adds a row
+    sheet = wb["Terms"]
+    col = {name: i + 1 for i, name in enumerate(head)}
+    line = {sheet.cell(row=i, column=1).value: i for i in range(2, sheet.max_row + 1)}
+    sheet.cell(row=line["Branch"], column=col["Definition"]).value = "A place where items are lent."
+    sheet.cell(row=line["Branch"], column=col["Status"]).value = "reviewed"
+    sheet.cell(row=line["Overdue fee"], column=col["Name"]).value = "Overdue charge"
+    sheet.cell(row=line["Loan"], column=col["Status"]).value = "sorted"                      # not a status
+    sheet.append(["Hold request", "A request to reserve an item.", "", "Lending policy", "approved"])
+    sheet.append(["Courier run", "", "", "", "reviewed"])                                     # reviewed needs a definition
+    out = io.BytesIO()
+    wb.save(out)
+    got = client.post("/api/vocab/import/read", files={"file": ("vocabulary.xlsx", out.getvalue(), "application/octet-stream")}, headers=H).json()
+    assert got["kind"] == "reimport" and got["same"] == 0 and [n["label"] for n in got["new"]] == ["Hold request", "Courier run"]
+    changed = {c["name"]: c["fields"] for c in got["changed"]}
+    assert changed == {"Branch": {"definition": ["", "A place where items are lent."], "status": ["draft", "reviewed"]}, "Overdue fee": {"label": ["Overdue fee", "Overdue charge"]}}
+    assert len(got["problems"]) == 1 and "Loan" in got["problems"][0] and "sorted" in got["problems"][0]
+    done = post(client, "/api/vocab/reimport", {"new": got["new"], "changed": got["changed"]}, 201)
+    assert done["added"] == 2 and done["updated"] == 2 and [x["name"] for x in done["refused"]] == ["Courier run"] and "Added as a draft" in done["refused"][0]["why"]
+    after = {t["label"]: t for t in client.get("/api/vocab").json()["terms"]}
+    assert after["Branch"]["status"] == "reviewed" and after["Overdue charge"]["iri"] == terms["Overdue fee"]["iri"]                 # another name, the same term
+    assert after["Hold request"]["status"] == "approved" and after["Hold request"]["source"] == "Lending policy" and after["Courier run"]["status"] == "draft" and after["Loan"]["status"] == "approved"
+    # an ordinary sheet is still read as a sheet
+    assert client.post("/api/vocab/import/read", files={"file": ("terms.csv", b"term;definition\nShelf;A board for books.", "text/csv")}, headers=H).json()["kind"] == "table"

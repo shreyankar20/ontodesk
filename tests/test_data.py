@@ -437,3 +437,24 @@ def test_a_scan_suggests_the_lists_of_values_and_makes_mappings_from_the_ticked_
     m = next(x for x in client.get("/api/data/mappings").json()["mappings"] if x["class"] == LIB + "Currency")
     assert [(i["table"], i["keys"]) for i in m["inputs"]] == [("invoices", ["currency"]), ("payments", ["curr"])] and not m.get("lastLoad")
     assert client.post(f"/api/data/mappings/{m['id']}/load", headers=H).json()["lastLoad"]["written"] == 6   # the list, each value once
+
+
+def test_mappings_made_for_a_source_this_computer_lacks_can_be_pointed_at_one_it_has(ws, client):
+    """Mappings live in the workspace folder, connections on one computer: on another computer the source is missing."""
+    import json
+    sid = add_file(client, "items.csv", "code;name\nA;Alder\nB;Birch\n")
+    made = client.post("/api/data/mappings", json={"mapping": {"source": sid, "class": "https://example.org/Item", "table": "items", "key": "code"}}, headers=H).json()
+    assert made["sourceName"] == "items.csv" and made["sourceType"] == "file"                  # the name of its source is kept with the mapping
+    assert client.get("/api/data/mappings").json()["missing"] == []
+    # the same workspace folder on another computer: the mapping is there, the connection is not
+    path = ws / ".ontodesk" / "mappings.json"
+    data = json.loads(path.read_text())
+    data[made["id"]]["source"] = "gone000000"
+    path.write_text(json.dumps(data))
+    got = client.get("/api/data/mappings").json()
+    assert got["missing"] == [{"id": "gone000000", "name": "items.csv", "type": "file", "count": 1}]
+    assert got["mappings"][0]["sourceMissing"] is True and got["mappings"][0]["sourceName"] == "items.csv"
+    assert client.post("/api/data/mappings/source", json={"old": "gone000000", "new": "nope"}, headers=H).status_code == 404
+    assert client.post("/api/data/mappings/source", json={"old": "gone000000", "new": sid}, headers=H).json() == {"changed": 1}
+    got = client.get("/api/data/mappings").json()
+    assert got["missing"] == [] and got["mappings"][0]["sourceMissing"] is False and got["mappings"][0]["source"] == sid

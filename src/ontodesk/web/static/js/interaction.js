@@ -65,32 +65,50 @@ function exploreButtons(d) {
 }
 
 
-// Bring the neighbours of a node close to it. In a large graph a connected node can sit a long way off; it is moved
-// onto a ring around the selected node, in the direction it came from, and the view is fitted to the group.
+// Selecting a node puts its neighbours on a ring around it and fits the view to the group, in every file alike.
+// The neighbours are only borrowed: they go back to their place when the selection moves on, so the layout does
+// not drift with every click. At most MAX are moved, which keeps a click quick in a large graph.
+const GATHER_MAX = 90;
+// The library's own call to move a node asks for a redraw of the whole graph for every node moved; thirty
+// neighbours meant thirty redraws, which is what made a click drag in a large file. The place is set on the node
+// itself and the graph is drawn once, by `quietDraw`.
+function placeNode(id, x, y) {
+  const n = network.body.nodes[id];
+  if (n) { n.x = x; n.y = y; }
+}
+function restoreMovedNow(except = null) {
+  if (!S || !S.moved || !network) return;
+  const here = network.getPositions();
+  for (const [id, p] of [...S.moved]) {
+    if (id === except) continue;                      // the node now selected stays under the pointer; it returns later
+    if (here[id]) placeNode(id, p.x, p.y);
+    S.moved.delete(id);
+  }
+}
+function restoreMoved() { return quietDraw(() => restoreMovedNow()); }
 function gatherNeighbours(key) { return quietDraw(() => gatherNeighboursNow(key)); }
 function gatherNeighboursNow(key) {
   if (!network || !nodesDS.get(key)) return false;
-  const ids = network.getConnectedNodes(key).map(String).filter(id => !id.startsWith('lit:'));
+  restoreMovedNow(key);
+  const ids = [...new Set(network.getConnectedNodes(key).map(String))].filter(id => !id.startsWith('lit:') && id !== String(key));
   if (!ids.length) return false;
   const pos = network.getPositions([key, ...ids]);
   const c = pos[key];
   if (!c) return false;
-  const NEAR = 420, MAX = 90;
   const dist = id => (pos[id] ? Math.hypot(pos[id].x - c.x, pos[id].y - c.y) : 0);
-  const far = ids.filter(id => dist(id) > NEAR).sort((a, b) => dist(a) - dist(b)).slice(0, MAX);
-  if (!far.length) return false;
-  // once something has to be brought in, lay out all the neighbours together: the ones already close are
-  // usually piled on top of each other, and a mix of moved and unmoved nodes is hard to read
-  const all = ids.length <= MAX ? ids : far;
+  const all = ids.filter(id => pos[id]).sort((a, b) => dist(a) - dist(b)).slice(0, GATHER_MAX);
+  if (!all.length) return false;
   const byAngle = all.map(id => [Math.atan2(pos[id].y - c.y, pos[id].x - c.x), id]).sort((a, b) => a[0] - b[0]);
   // room for each name along the ring; two alternating radii keep neighbouring names apart
   const radius = Math.max(190, Math.min(430, (byAngle.length * 52) / (2 * Math.PI)));
   const step = (Math.PI * 2) / byAngle.length;
+  if (!S.moved) S.moved = new Map();
   byAngle.forEach(([angle, id], i) => {
     // few nodes: keep the direction each came from; many: spread them evenly so they do not pile up
     const a = byAngle.length < 6 ? angle : -Math.PI + i * step;
-    const r = radius + (i % 2) * 64;
-    network.moveNode(id, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r);
+    const r = radius + (byAngle.length < 6 ? 0 : (i % 2) * 64);
+    if (!S.moved.has(id)) S.moved.set(id, { x: pos[id].x, y: pos[id].y });
+    placeNode(id, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r);
   });
   network.fit({ nodes: [key, ...all], minZoomLevel: 0.62, maxZoomLevel: 1.1, animation: glide(450) });
   return true;
@@ -286,14 +304,14 @@ async function selectNode(key, { focus = false, fromSource = false, nb = null, k
   const drawn = nodesDS && nodesDS.get(key);
   removeSatellites();
   if (drawn) {
-    const gathered = gatherNeighbours(key);       // neighbours brought close and the view fitted to them
+    const gathered = gatherNeighbours(key);       // neighbours on a ring around it, the view fitted to them
     highlightSelection(S.selected, true);
     if (!gathered && focus) {
       const around = nb ? nb.warm.filter(id => nodesDS.get(id)) : [];
       if (around.length) network.fit({ nodes: [key, ...around], maxZoomLevel: 1.15, animation: glide(500) });
       else network.focus(key, { scale: Math.max(network.getScale(), 0.85), animation: glide(450) });
     }
-  } else resetStyles();
+  } else { restoreMoved(); resetStyles(); }
   syncBrowserSelection(key);
   renderDetailsStub(key);
   let d;
@@ -320,7 +338,7 @@ async function selectEdge(eid) {
   if (!e || String(eid).startsWith('le:') || String(eid).startsWith('pe:')) return;
   const token = ++S.token;
   S.selected = { type: 'edge', id: eid };
-  removeSatellites();
+  removeSatellites(); restoreMoved();
   applyHighlight([e.from, e.to], { neighbors: false, hotEdges: [eid] });
   renderEdgeDetails(e);
   try {
@@ -331,24 +349,24 @@ async function selectEdge(eid) {
 function clearSelection() {
   if (!S) return;
   S.token++; S.selected = null;
-  removeSatellites(); resetStyles();
+  removeSatellites(); restoreMoved(); resetStyles();
   renderOverview();
   clearSourceHighlight();
 }
 function highlightGroup(keys, label) {
   const drawn = keys.filter(k => nodesDS.get(k));
   if (!drawn.length) {
-    toast(S.mode === 'explore' ? 'None of those are on screen yet. Double-click their class (or a related node) to bring them in.' : 'None of those nodes are currently drawn.');
+    toast(S.mode === 'explore' ? 'Not on screen yet. Expand their class to bring them in.' : 'Not drawn at the moment.');
     return;
   }
-  S.token++; removeSatellites();
+  S.token++; removeSatellites(); restoreMoved();
   applyHighlight(drawn, { neighbors: drawn.length <= 25 });
   if (drawn.length > 1) network.fit({ nodes: drawn, animation: glide(450) });
   toast(`Highlighted ${drawn.length} ${label}. Click empty canvas to clear.`);
 }
 function highlightPredicate(p) {
   const ids = edgesDS.getIds({ filter: e => e.pred === p || e.inversePred === p });
-  if (!ids.length) { toast('No drawn edges use this property (rdf:type edges may be switched off).'); return; }
+  if (!ids.length) { toast('No drawn edge uses this property.'); return; }
   S.token++; removeSatellites();
   applyHighlight(nodesDS.get(p) ? [p] : [], { neighbors: false, hotEdges: ids });
   toast(`Highlighted ${ids.length} edge${ids.length === 1 ? '' : 's'} using ${displayName(p)}.`);

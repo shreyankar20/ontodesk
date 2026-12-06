@@ -43,12 +43,12 @@ instances in a graph engine, and loads them from where they are maintained.
 
 ### The four pieces
 
-| Piece | What it is | What it holds |
-|---|---|---|
-| **Data source** | A CSV or Excel file, PostgreSQL or Snowflake | The real data, maintained there. OntoDesk only reads it |
-| **Mapping** | A small recipe saved with the workspace | Which table fills which class, which column is the key, which columns become which properties |
-| **Graph engine** | Apache Jena Fuseki, or a store built into the app | A copy of the rows, converted to graph statements |
-| **Turtle file** | Your ontology | The model only: classes and properties |
+| Piece                  | What it is                                        | What it holds                                                                                 |
+| ---------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **Data source**  | A CSV or Excel file, PostgreSQL or Snowflake      | The real data, maintained there. OntoDesk only reads it                                       |
+| **Mapping**      | A small recipe saved with the workspace           | Which table fills which class, which column is the key, which columns become which properties |
+| **Graph engine** | Apache Jena Fuseki, or a store built into the app | A copy of the rows, converted to graph statements                                             |
+| **Turtle file**  | Your ontology                                     | The model only: classes and properties                                                        |
 
 ```
 data source ──read──▶ OntoDesk ──write──▶ graph engine
@@ -108,14 +108,15 @@ was last loaded, stamped with the time and the sources; export again after a ref
 
 ## Documentation
 
-| File | What it contains |
-|---|---|
-| [docs/RUN.md](docs/RUN.md) | The commands to start, stop, build and test the app |
-| [docs/FEATURES.md](docs/FEATURES.md) | What the app can do, and its limits |
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | A tour of the screen for a new user, with pictures |
-| [docs/DESIGN.md](docs/DESIGN.md) | How the repository is organised and how the parts work together |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up, test and propose a change |
-| [CHANGELOG.md](CHANGELOG.md) | What each version contains |
+| File                                              | What it contains                                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [docs/RUN.md](docs/RUN.md)                         | The commands to start, stop, build and test the app                                      |
+| [docs/FEATURES.md](docs/FEATURES.md)               | What the app can do, and its limits                                                      |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md)           | A tour of the screen for a new user, with pictures                                       |
+| [docs/DESIGN.md](docs/DESIGN.md)                   | How the repository is organised and how the parts work together                          |
+| [docs/TERM_EXTRACTION.md](docs/TERM_EXTRACTION.md) | How terms are found in PDF and Word files, step by step, with the scoring and its limits |
+| [CONTRIBUTING.md](CONTRIBUTING.md)                 | How to set up, test and propose a change                                                 |
+| [CHANGELOG.md](CHANGELOG.md)                       | What each version contains                                                               |
 
 ## Licence
 

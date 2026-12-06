@@ -5,6 +5,7 @@
 ```bash
 uv run --extra desktop ontodesk-desktop                     # start the app in its own window
 uv run python packaging/fetch_fuseki.py                     # fetch Fuseki and make its Java runtime (once)
+uv run python packaging/fetch_ocr.py                        # fetch the model that reads text in pictures (once)
 uv run --extra build --extra data --extra snowflake --extra databricks python packaging/build.py   # build the program (result in dist/)
 ```
 

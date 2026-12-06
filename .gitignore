@@ -245,3 +245,6 @@ data/fuseki/*
 !data/fuseki/configuration/
 data/fuseki/configuration/*
 !data/fuseki/configuration/ontodesk.ttl
+
+# the text recognition model, fetched by packaging/fetch_ocr.py
+src/ontodesk/data/assets/ocr/

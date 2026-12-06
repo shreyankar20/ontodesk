@@ -69,9 +69,7 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 | Export | Writes the workspace file to the actual ontology file, after a comparison and a confirmation |
 | Download | A copy of any workspace file |
 | Trash | A deleted file is moved to the workspace trash folder |
-| Clear history | Remove the earlier versions of one file, or of all files, and of their terms; current contents and unsaved edits stay |
-| Remove one file | Take one working copy out of the workspace together with its history, unsaved edits and export location |
-| Clear workspace | Remove all working copies, history and unsaved edits. The working copies go to the trash folder; the actual files are not touched |
+| Clear history | Remove the earlier versions of one file and of its terms, from Changes → History; current contents and unsaved edits stay |
 | Workspaces | Keep separate sets of files, each with its own history, unsaved edits and export locations. Create, switch, rename and delete them; the app reopens the one used last |
 
 ## Instance data outside the files
