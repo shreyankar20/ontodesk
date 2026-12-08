@@ -1,7 +1,7 @@
 # OntoDesk
 
 [![Tests](https://github.com/shreyankar20/ontodesk/actions/workflows/tests.yml/badge.svg)](https://github.com/shreyankar20/ontodesk/actions/workflows/tests.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Browse, check, query and edit Turtle ontologies, as a desktop app or in the browser.
 
@@ -120,4 +120,4 @@ was last loaded, stamped with the time and the sources; export again after a ref
 
 ## Licence
 
-[Apache License 2.0](LICENSE)
+[MIT License](LICENSE)

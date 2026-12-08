@@ -33,4 +33,4 @@ Both run automatically on every pull request.
 
 ## Licence
 
-By contributing you agree that your contribution is licensed under the Apache License 2.0.
+By contributing you agree that your contribution is licensed under the MIT License.
