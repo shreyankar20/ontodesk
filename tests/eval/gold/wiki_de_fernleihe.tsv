@@ -1,0 +1,118 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Fernleihe	defined	
+gebende Fernleihe	defined	aktive Fernleihe|AFL
+nehmende Fernleihe	defined	passive Fernleihe|PFL
+Leihverkehr	term	
+Leihverkehrsordnung	term	LVO
+Ortsleihe	term	
+Bibliothek	term	
+Ausleihe	term	
+Dokumentenlieferdienst	term	
+Dokumentenlieferung	term	
+Bibliotheksverbund	term	
+Verbundkatalog	term	
+Online-Fernleihe	term	
+Leihfrist	term	
+wissenschaftliche Bibliothek	term	
+öffentliche Bibliothek	term	
+Universitätsbibliothek	term	
+Bestand	term	
+Aufsatzkopie	term	
+Bestellung	term	
+Fernleihbestellung	term	
+Benutzer	term	
+Loseblattsammlung	term	
+Fernleihkopie	optional	
+Benutzungsbedingung	optional	
+Stadtbücherei	optional	
+Bücherei	optional	
+Medium	optional	Medien
+Entleihbarkeit	optional	
+Bestellschein	optional	Internationaler Bestellschein
+überregionaler Leihverkehr	optional	
+weltweiter Leihverkehr	optional	
+deutscher Leihverkehr	optional	
+Zeitschriftenjahrgang	optional	
+audiovisuelles Material	optional	audiovisuelle Materialien
+Exemplar	optional	
+Endnutzer	optional	
+Nutzer	optional	angemeldeter Nutzer
+Gebühr	optional	pauschale Gebühr
+Regelwerk	optional	
+Verwaltungsvorschrift	optional	
+Verfahrensrichtlinie	optional	
+IFLA	optional	
+Kultusministerkonferenz	optional	
+Österreichische Fernleiheordnung	optional	ÖFLO
+Vereinigung Österreichischer Bibliothekarinnen und Bibliothekare	optional	
+Subito	optional	
+Staats- und Universitätsbibliothek Hamburg	optional	
+Hofbibliothek	optional	
+Fernbibliothek	optional	
+Kopie	optional	
+Aufsatz	optional	
+Buch	optional	
+Dienstleistung	optional	
+Service	optional	
+Kosten	optional	
+Versand	optional	
+Zustellung	optional	
+elektronische Form	optional	
+Unterhaltungsroman	optional	
+Bastelanleitung	optional	
+Kochbuch	optional	
+Reiseführer	optional	
+Literatur	optional	
+Sprachkurs	optional	
+DVD	optional	
+Hörbuch	optional	
+CD	optional	
+Atlas	optional	Atlanten
+Bildband	optional	
+Band	optional	
+Format	optional	
+Verlustgefahr	optional	
+Versandproblem	optional	
+Material	optional	
+Eingang	optional	
+Interessent	optional	
+Dauer	optional	
+Faktor	optional	
+Anzahl	optional	
+Arbeitsbelastung	optional	
+Alternative	optional	
+Artikel	optional	
+Empfehlung	optional	
+Bedingung	optional	
+Fortbildung	optional	
+Ausbildung	optional	
+wissenschaftliche Aus- und Fortbildung	optional	
+Fertigkeit	optional	praktische Fertigkeit
+Hintergrund	optional	
+Raum	optional	
+Erfüllung	optional	
+Semester	optional	digitales Semester
+Bedarf	optional	
+COVID-19-Pandemie	optional	
+Fernleih-Vorläufer	optional	
+akademische Bibliothek	optional	
+fremde Bibliothek	optional	
+besitzende Bibliothek	optional	
+gebende Bücherei	optional	
+lokale öffentliche Bibliothek	optional	
+traditionelle Fernleihe	optional	
+klassische Fernleihbestellung	optional	
+Verordnungscharakter	optional	
+Gesetzcharakter	optional	
+universitäres Umfeld	optional	
+Dachverband	optional	internationaler Dachverband
+wertvolles Buch	optional	
+Ausleihe außer Haus	optional	
+Erfüllung einer Bestellung	optional	
+Kopie eines Aufsatzes	optional	
+Versand eines Artikels	optional	
+Abwicklung	optional	
+Bedeutung	optional	
+Regel	optional	

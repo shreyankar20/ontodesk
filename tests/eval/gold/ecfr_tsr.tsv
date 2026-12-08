@@ -1,0 +1,188 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+acquirer	defined	
+attorney general	defined	
+billing information	defined	
+caller identification service	defined	
+cardholder	defined	
+cash-to-cash money transfer	defined	
+money transfer provider	defined	
+cash reload mechanism	defined	
+charitable contribution	defined	
+commission	defined	Federal Trade Commission
+credit	defined	
+credit card	defined	
+credit card sales draft	defined	
+credit card system	defined	
+customer	defined	
+debt relief service	defined	
+donor	defined	
+established business relationship	defined	
+free-to-pay conversion	defined	
+investment opportunity	defined	
+material	defined	
+merchant	defined	
+merchant agreement	defined	
+negative option feature	defined	
+outbound telephone call	defined	
+person	defined	
+preacquired account information	defined	
+prize	defined	
+prize promotion	defined	
+remotely created payment order	defined	
+seller	defined	
+state	defined	
+telemarketer	defined	
+telemarketing	defined	
+upselling	defined	upsell
+external upsell	defined	
+internal upsell	defined	
+chance	defined	
+further solicitation	term	
+remittance transfer	term	
+electronic fund transfer	term	
+general-use prepaid card	term	general-use prepaid debit card
+payment intermediary	term	
+remotely created check	term	
+telemarketing transaction	term	
+telemarketing call	term	
+credit card transaction	term	
+credit card payment	term	
+unsecured creditor	term	
+debt collector	term	
+creditor	term	
+debtor	term	
+financial institution	term	
+consumer	term	
+telephone call	term	
+check clearing system	term	
+payee	term	
+solicitation	term	
+initial transaction	term	
+sweepstakes	term	
+game of chance	term	
+payment order	term	
+debit card	term	
+debt	term	
+cash-to-cash transaction	term	
+business organization	optional	
+agent	optional	payee's agent
+authority	optional	
+organization	optional	
+payment	optional	
+money	optional	
+goods or services	optional	
+goods	optional	good
+service	optional	
+chief legal officer	optional	
+data	optional	
+account	optional	
+checking account	optional	
+savings account	optional	
+share account	optional	
+utility bill	optional	
+mortgage loan account	optional	
+telephone subscriber	optional	subscriber
+telephone number	optional	
+calling party	optional	
+name	optional	
+device	optional	
+telephone	optional	
+transfer	optional	
+value	optional	thing of value
+cash	optional	
+location	optional	
+normal course of business	optional	
+transaction	optional	
+Electronic Signatures in Global and National Commerce Act	optional	
+Electronic Fund Transfer Act	optional	EFTA
+Regulation E	optional	
+gift card	optional	
+Truth in Lending Act	optional	
+authorization code	optional	
+personal identification number	optional	
+security measure	optional	
+fund	optional	funds
+swipe reload process	optional	
+method	optional	
+donation	optional	
+gift	optional	
+right	optional	
+card	optional	
+plate	optional	
+coupon book	optional	
+credit device	optional	
+property	optional	
+labor	optional	
+record	optional	
+evidence	optional	
+procedure	optional	
+operator	optional	
+program	optional	
+terms of payment	optional	
+reduction	optional	
+balance	optional	
+interest rate	optional	
+fee	optional	
+relationship	optional	
+purchase	optional	
+rental	optional	
+lease	optional	
+financial transaction	optional	
+inquiry	optional	
+application	optional	
+product	optional	
+offer	optional	purported offer
+agreement	optional	
+provision	optional	
+initial period	optional	
+obligation	optional	
+affirmative action	optional	
+representation	optional	implied representation
+income	optional	
+profit	optional	
+appreciation	optional	
+choice	optional	
+conduct	optional	
+written contract	optional	contract
+silence	optional	
+failure	optional	
+acceptance	optional	
+individual	optional	
+group	optional	
+unincorporated association	optional	
+limited partnership	optional	
+general partnership	optional	
+partnership	optional	
+corporation	optional	
+business entity	optional	
+charge	optional	
+account number	optional	
+item	optional	specific item
+purported prize	optional	
+payment instruction	optional	
+Regulation CC	optional	
+Availability of Funds and Collection of Checks	optional	
+Automated Clearinghouse Network	optional	ACH Network|Automated Clearinghouse|ACH
+Regulation Z	optional	
+consideration	optional	
+territory	optional	
+possession	optional	
+plan	optional	
+campaign	optional	
+interstate telephone call	optional	
+sale	optional	solicitation of sales
+mailing	optional	
+catalog	optional	
+written description	optional	
+illustration	optional	
+business address	optional	
+written material	optional	
+order	optional	
+call	optional	
+continuation	optional	
+subsequent solicitation	optional	
+definition	optional	
+term	optional	
+information	optional	

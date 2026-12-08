@@ -1,0 +1,133 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by reading the document. Not yet checked by a second person.
+# Terms that stand only in the page's "See also" list are optional, as the guide says (corrected 2026-12-08).
+library classification	defined	
+call number	term	
+subject heading	term	
+classification system	term	library classification system
+classification scheme	term	library classification scheme
+notation	term	
+faceted classification	term	faceted system|faceted classification scheme
+enumerative classification	term	enumerative system
+hierarchical classification	term	
+universal scheme	term	universal classification system
+national scheme	term	
+specific classification scheme	term	
+subject access	term	
+cataloging	term	library cataloging|descriptive cataloging
+cataloger	term	catalog librarian
+technical services	term	
+closed stack	term	closed stacks
+shelf location	term	shelf arrangement
+classified catalog	term	classified catalogs
+main entry	term	main entries
+added entry	term	added entries
+subject catalog	term	
+library material	term	library materials
+library collection	term	
+bibliographic classification	term	
+knowledge organization	optional	organization of knowledge
+facet	term	facets
+synthesis	term	
+mnemonics	term	
+expressiveness	term	
+hospitality	term	
+brevity	term	
+subject browsing	term	
+library and information science	term	
+scientific classification	term	
+catalog	term	
+index	term	indexes
+thesaurus	term	thesauri
+class	term	
+subject classification system	term	subject classification
+book classification	term	
+document classification	optional	
+subject indexing	optional	
+information retrieval	optional	
+decimal classification	term	
+Dewey Decimal Classification	optional	DDC|Dewey classification
+Library of Congress Classification	optional	LCC
+Universal Decimal Classification	optional	UDC
+Colon Classification	optional	CC
+Bliss bibliographic classification	optional	
+Cutter Expansive Classification	optional	
+Nippon Decimal Classification	optional	NDC
+Chinese Library Classification	optional	CLC
+Korean Decimal Classification	optional	KDC
+Regensburger Verbundklassifikation	optional	RVK
+Harvard-Yenching Classification	optional	
+Garside classification	optional	
+Gladstone Library Classification	optional	
+Book Industry Standards and Communications	optional	BISAC
+Moys Classification Scheme	optional	
+NLM Classification	optional	
+Iconclass	optional	
+British Catalogue of Music Classification	optional	
+Dickinson classification	optional	
+Swedish library classification system	optional	SAB
+New Classification Scheme for Chinese Libraries	optional	
+Library of Congress Subject Headings	optional	
+Paris Bookseller's classification	optional	
+Pinakes	optional	
+Russian Library-Bibliographical Classification	optional	BBK
+Liu's Classification	optional	
+library	optional	
+librarian	optional	
+document	optional	
+book	optional	
+shelf	optional	shelves
+subject	optional	
+classification	optional	
+categorization	optional	
+library management	optional	
+hierarchy	optional	
+enumeration	optional	
+numeral	optional	
+symbol	optional	
+public library	optional	
+private library	optional	
+academic library	optional	research library|research libraries
+law library	optional	
+library professional	optional	
+information source	optional	
+collection	optional	
+knowledge system	optional	
+vocabulary term	optional	
+subject category	optional	broad subject category|subject categories
+printed material	optional	printed materials
+manuscript	optional	
+work	optional	
+topic	optional	
+resource	optional	
+concept	optional	
+relationship	optional	
+attribute	optional	
+code	optional	
+user	optional	
+usability	optional	
+simplicity	optional	
+consistency	optional	
+physical ordering	optional	
+systematic order	optional	
+tree structure	optional	hierarchical tree structure
+attribute-value system	optional	
+geographic division	optional	
+major class	optional	major classes
+electronic material	optional	electronic materials
+sound and video recording	optional	video recording
+scientific knowledge	optional	
+knowledge	optional	
+field of knowledge	optional	fields of knowledge
+printing revolution	optional	
+Library of Alexandria	optional	
+library science	optional	
+authority control	optional	
+material	optional	materials
+item	optional	
+system	optional	
+location	optional	
+stack	optional	stacks
+order	optional	
+orthogonal facet	optional	

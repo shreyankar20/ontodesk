@@ -1,0 +1,173 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by reading the document. Not yet checked by a second person.
+personenbezogene Daten	defined	
+Verarbeitung	defined	
+Einschränkung der Verarbeitung	defined	
+Profiling	defined	
+Pseudonymisierung	defined	
+Dateisystem	defined	
+Verantwortlicher	defined	
+Auftragsverarbeiter	defined	
+Empfänger	defined	
+Verletzung des Schutzes personenbezogener Daten	defined	
+genetische Daten	defined	
+biometrische Daten	defined	
+Gesundheitsdaten	defined	
+besondere Kategorien personenbezogener Daten	defined	besondere Kategorie personenbezogener Daten
+Aufsichtsbehörde	defined	
+internationale Organisation	defined	
+Einwilligung	defined	
+Datengeheimnis	defined	
+betroffene Person	term	
+öffentliche Stelle	term	
+natürliche Person	term	
+juristische Person	term	
+Straftat	term	
+Ordnungswidrigkeit	term	
+öffentliche Sicherheit	term	
+Rechtsvorschrift	term	
+Rechtsgrundlage	term	Rechtsgrundlage der Verarbeitung
+Datensicherheit	term	
+Datenschutzkontrolle	term	
+Aussonderungsprüffrist	term	
+Verschlüsselung	term	
+Anonymisierung	term	
+automatisierte Einzelentscheidung	term	
+Datenschutzbeauftragter	term	Datenschutzbeauftragte
+Bundesbeauftragter	term	Bundesbeauftragte
+Speicherdauer	term	
+Benachrichtigung	term	
+Widerruf	term	Widerruf der Einwilligung
+Verarbeitungszweck	term	Zweck der Verarbeitung
+Übermittlung	term	
+Auskunft	term	
+Berichtigung	term	
+Löschung	term	
+Datenverarbeitung	term	
+Verarbeitungsvorgang	term	
+geeignete Garantie	term	Garantie
+Rechtsgut	term	
+Datenschutzvorschrift	term	
+automatisierte Verarbeitung	term	automatische Verarbeitung
+Anwendungsbereich	term	
+Begriffsbestimmung	term	
+Standortdaten	optional	
+Online-Kennung	optional	
+Kennnummer	optional	
+Kennung	optional	
+Gesichtsbild	optional	
+daktyloskopische Daten	optional	
+Gesundheitszustand	optional	
+Gesundheitsdienstleistung	optional	
+Willensbekundung	optional	
+Dritter	optional	
+Behörde	optional	
+Mitgliedstaat	optional	
+Unionsrecht	optional	
+Geldbuße	optional	
+Erziehungsmaßregel	optional	
+Zuchtmittel	optional	
+Strafe	optional	
+Maßnahme	optional	
+Identifizierung	optional	
+Offenlegung	optional	
+Vernichtung	optional	
+Verlust	optional	
+Veränderung	optional	
+Zugang	optional	
+Sicherheit	optional	
+Gesundheit	optional	
+Stelle	optional	
+Einrichtung	optional	
+Person	optional	
+Daten	optional	
+Zweck	optional	
+Rechtsfolge	optional	
+Rechtmäßigkeit	optional	
+Erklärung	optional	
+schriftliche Erklärung	optional	
+Ersuchen	optional	
+Sachverhalt	optional	
+Entscheidung	optional	
+freie Entscheidung	optional	
+Verhütung	optional	
+Ermittlung	optional	
+Aufdeckung	optional	
+Verfolgung	optional	
+Ahndung	optional	
+Vollstreckung	optional	
+Abwehr	optional	
+Gefahr	optional	
+Schutz	optional	
+Untersuchungsauftrag	optional	
+Richtlinie	optional	
+Übereinkunft	optional	
+Staat	optional	
+Sammlung	optional	
+Markierung	optional	
+Speicherung	optional	
+Analyse	optional	
+Probe	optional	biologische Probe
+Merkmal	optional	
+Eigenschaft	optional	genetische Eigenschaft
+Information	optional	
+Physiologie	optional	
+Kategorie	optional	
+Datenschutz	optional	
+Kontaktdaten	optional	
+Speicherfrist	optional	
+Kriterium	optional	
+Angabe	optional	
+Recht	optional	
+Interesse	optional	öffentliches Interesse|berechtigtes Interesse
+Kenntnisnahme	optional	
+Fachaufgabe	optional	
+Form	optional	
+Weisung	optional	
+Tätigkeit	optional	
+Verfahren	optional	technisches Verfahren|automatisiertes Verfahren
+Vorschrift	optional	
+Teil	optional	
+Aufgabe	optional	
+Aufgabenerfüllung	optional	
+Sexualleben	optional	
+sexuelle Orientierung	optional	
+Herkunft	optional	ethnische Herkunft
+politische Meinung	optional	
+Gewerkschaftszugehörigkeit	optional	
+Überzeugung	optional	weltanschauliche Überzeugung
+verdeckte Maßnahme	optional	
+Verfahrensregelung	optional	
+Sensibilisierung	optional	
+Beschränkung des Zugangs	optional	
+Zerstörung	optional	
+Schädigung	optional	
+Grundsatz	optional	allgemeiner Grundsatz
+technische und organisatorische Maßnahme	optional	organisatorische Maßnahme
+Strafgesetzbuch	optional	
+Jugendgerichtsgesetz	optional	
+Vorgang	optional	
+Vorgangsreihe	optional	
+Erheben	optional	
+Erfassen	optional	
+Organisation	optional	
+Ordnen	optional	
+Anpassung	optional	
+Arbeitsleistung	optional	
+Aspekt	optional	persönlicher Aspekt
+Erreichbarkeit	optional	
+Name	optional	
+Umstand	optional	
+Folge	optional	
+Verweigerung	optional	
+Zuordnung	optional	
+Hinzuziehung	optional	
+Identität	optional	
+Verarbeitungsvorgänge Beteiligte	optional	
+verantwortliche Stelle	optional	
+Rechtsgüter der betroffenen Personen	optional	
+Benachrichtigung betroffener Personen	optional	
+Verarbeitung personenbezogener Daten	optional	
+Verarbeitung auf Weisung des Verantwortlichen	optional	
+Recht der betroffenen Person	optional	Rechte der betroffenen Person

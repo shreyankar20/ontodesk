@@ -146,6 +146,12 @@ def _node(o, ns: str, g: Graph) -> str:
 
 def _write(g: Graph, ns: str) -> None:
     """The whole file, terms in the order of their addresses, each with its statements in a fixed order."""
+    wsmod.atomic_write(_path(), as_text(g, ns).encode("utf-8"))
+    store.WORKSPACE.files(max_age=0)
+
+
+def as_text(g: Graph, ns: str) -> str:
+    """A vocabulary as Turtle, written the way the file is kept."""
     scheme = _scheme(g) or URIRef(ns.rstrip("/#") or ns)
     g.add((scheme, RDF.type, SKOS.ConceptScheme))
     lines = [f"@prefix : <{ns}> ."] + [f"@prefix {p}: <{b}> ." for p, b in _PREFIXES.items() if p in ("skos", "dcterms", "vs")]
@@ -166,8 +172,7 @@ def _write(g: Graph, ns: str) -> None:
         if f"{p}:" in "\n".join(body):
             text += f"@prefix {p}: <{_PREFIXES[p]}> .\n"
     text += "\n" + "\n\n".join(body) + "\n"
-    wsmod.atomic_write(_path(), text.encode("utf-8"))
-    store.WORKSPACE.files(max_age=0)
+    return text
 
 
 def _slug(label: str) -> str:
@@ -286,6 +291,11 @@ def remove(iris: list[str]) -> dict:
         for iri in iris:
             s = URIRef(iri)
             if (s, RDF.type, SKOS.Concept) in g:
+                above = [o for o in g.objects(s, SKOS.broader) if isinstance(o, URIRef) and o != s]
+                for child in list(g.subjects(SKOS.broader, s)):      # its narrower terms move up to where it stood
+                    for o in above[:1]:
+                        if o != child:
+                            g.add((child, SKOS.broader, o))
                 g.remove((s, None, None))
                 g.remove((None, None, s))            # nothing may still point at it (broader, narrower, related)
                 gone += 1
@@ -403,6 +413,7 @@ def merge(keep: str, drop: list[str]) -> dict:
                 if p not in _KNOWN and o != k:
                     g.add((k, p, o))
             g.remove((d, None, None))
+        g.remove((k, SKOS.broader, k))               # two terms of which one stood under the other: the kept one does not stand under itself
         ns, scheme = _start(g, None)
         _set(g, k, _clean(kept), scheme)
         _write(g, ns)
@@ -494,7 +505,9 @@ def _from_skos(data: bytes) -> dict:
         g.parse(data=data.decode("utf-8-sig"), format="turtle")
     except Exception as err:
         raise ApiError(422, "bad_file", f"That file cannot be read as Turtle: {str(err).splitlines()[0][:200]}") from err
-    terms = [{k: v for k, v in _term(g, s).items() if k in ("label", "definition", "alt", "source")} for s in _concepts(g)]
+    label = {str(s): _term(g, s)["label"] for s in _concepts(g)}
+    terms = [{**{k: v for k, v in _term(g, s).items() if k in ("label", "definition", "alt", "source")},
+              "broader": next((label[b] for b in _term(g, s)["broader"] if b in label), "")} for s in _concepts(g)]      # the tree comes along, by name
     if not terms:
         raise ApiError(422, "empty", "That file holds no SKOS concepts.")
     return {"kind": "terms", "terms": terms}
@@ -574,4 +587,9 @@ def bring_in(terms: list[dict], ns: str | None = None, source: str = "") -> dict
             added += 1
         if added:
             _write(g, ns)
-        return {"added": added, "skipped": skipped}
+    placed = 0
+    pairs = [(str(raw.get("label") or ""), str(raw["broader"])) for raw in terms if raw.get("broader")]
+    if pairs:                                        # a file that came with its tree: the terms are placed as it says
+        from ontodesk.core import taxonomy
+        placed = taxonomy.link_by_names(pairs)
+    return {"added": added, "skipped": skipped, **({"placed": placed} if placed else {})}

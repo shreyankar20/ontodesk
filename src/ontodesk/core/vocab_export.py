@@ -66,13 +66,17 @@ def rows(iris: list[str] | None = None) -> list[dict]:
         want = set(iris)
         terms = [t for t in terms if t["iri"] in want]
     names = _ontology_names()
+    from ontodesk.core import promote
+    linked = promote.links()                         # terms that were added to an ontology by the app: the class points back at its term
     out = []
     for t in terms:
-        hit = next((names[k] for k in [vocab._key(t["label"]), *(vocab._key(a) for a in t["alt"])] if k in names), None)
+        made = linked.get(t["iri"])
+        hit = ({"kind": {"class": "class", "object": "object property", "data": "data property", "individual": "individual"}[made["kind"]], "iri": made["iri"], "label": t["label"], "file": made["file"]}
+               if made else next((names[k] for k in [vocab._key(t["label"]), *(vocab._key(a) for a in t["alt"])] if k in names), None))
         out.append({"Name": t["label"], "Definition": t["definition"], "Also called": "; ".join(t["alt"]), "Source": t["source"], "Status": t["status"], "Status set": t.get("note") or "",
-                    "Broader term": "; ".join(by_iri[b]["label"] for b in t.get("broader") or [] if b in by_iri), "Suggested": "yes" if t["suggested"] else "",
+                    "Broader term": "; ".join(by_iri[b]["label"] for b in (t.get("broader") or [])[:1] if b in by_iri), "Suggested": "yes" if t["suggested"] else "",
                     "Possible duplicate": "yes" if t.get("duplicate") else "", "Ontology kind": hit["kind"] if hit else "", "Ontology term": hit["iri"] if hit else "",
-                    "Ontology label": hit["label"] if hit else "", "Ontology file": hit["file"] if hit else "", "Linked by": "the same name" if hit else "", "Address": t["iri"]})
+                    "Ontology label": hit["label"] if hit else "", "Ontology file": hit["file"] if hit else "", "Linked by": "made from this term" if made else "the same name" if hit else "", "Address": t["iri"]})
     return out
 
 
@@ -119,12 +123,26 @@ def workbook(iris: list[str] | None = None) -> bytes:
     for i, width in enumerate((30, 36, 48), 1):
         todo.cell(row=1, column=i).font = Font(bold=True)
         todo.column_dimensions[get_column_letter(i)].width = width
+    from ontodesk.core import taxonomy
+    lines = taxonomy.outline({r["Address"] for r in data} if iris else None)      # the trees of the terms in this file
+    if lines:                                        # the taxonomy: each tree from its top down, a term indented under its broader term
+        deep = max(x["level"] for x in lines)
+        trees = wb.create_sheet("Trees")
+        trees.append([f"Level {i}" for i in range(1, deep + 1)] + ["Status", "Definition", "Path", "Address"])
+        for x in lines:
+            trees.append([x["label"] if i == x["level"] else "" for i in range(1, deep + 1)] + [x["status"], x["definition"], x["path"], x["iri"]])
+        for i in range(1, deep + 5):
+            trees.cell(row=1, column=i).font = Font(bold=True)
+            trees.column_dimensions[get_column_letter(i)].width = 26 if i <= deep else (12, 60, 60, 48)[i - deep - 1]
+        trees.freeze_panes = "A2"
     about = wb.create_sheet("Read me")
     for line in ([f"Vocabulary exported on {now_iso()[:10]}: {len(data)} terms."],
                  ["Change Name, Definition, Also called (separate names with ;), Source or Status, and import the workbook again in the app."],
                  ["The app shows what changed before it applies anything. A row is known by its Address: do not change that column."],
                  ["A row without an Address is taken as a new term. Status is draft, reviewed or approved."],
-                 ["The ontology columns are for reading: they name the class or property that carries the same name. Changing them changes nothing."]):
+                 ["The ontology columns are for reading: they name the class or property that carries the same name. Changing them changes nothing."],
+                 ["Broader term names the term a term stands under. Change the name there (or empty the cell) to move the term; the app shows the move before it applies it."],
+                 ["The Trees sheet shows the taxonomy of the terms in this file, each tree from its top down. It is for reading."]):
         about.append(line)
     about.column_dimensions["A"].width = 120
     out = io.BytesIO()
@@ -141,21 +159,25 @@ def as_csv(iris: list[str] | None = None) -> bytes:
     return ("﻿" + out.getvalue()).encode("utf-8")       # with the mark Excel needs to read umlauts
 
 
-def build(kind: str, iris: list[str] | None = None) -> tuple[str, bytes, str]:
-    """(file name, content, media type) of an export: `xlsx`, `csv`, or `ttl` (the vocabulary as it is kept)."""
+def build(kind: str, iris: list[str] | None = None, broader: bool = False) -> tuple[str, bytes, str]:
+    """(file name, content, media type) of an export: `xlsx`, `csv`, or `ttl` (SKOS for other tools). `iris` narrows
+    it to some terms; with `broader`, the terms above them come along, so that none stands under a missing term."""
+    if iris and broader:
+        from ontodesk.core import taxonomy
+        iris = taxonomy.with_broader(iris)
     if kind == "csv":
         return "vocabulary.csv", as_csv(iris), "text/csv; charset=utf-8"
     if kind == "ttl":
-        path = vocab._path()
-        if not path.is_file():
+        if not vocab._path().is_file():
             raise ApiError(404, "not_found", "There is no vocabulary yet.")
-        return vocab.FILE, path.read_bytes(), "text/turtle; charset=utf-8"
+        from ontodesk.core import taxonomy
+        return vocab.FILE, taxonomy.for_other_tools(iris).encode("utf-8"), "text/turtle; charset=utf-8"
     if kind != "xlsx":
         raise ApiError(422, "bad_request", "The export is xlsx, csv or ttl.")
     return "vocabulary.xlsx", workbook(iris), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def save(folder: str, kind: str, iris: list[str] | None = None, replace: bool = False) -> dict:
+def save(folder: str, kind: str, iris: list[str] | None = None, replace: bool = False, broader: bool = False) -> dict:
     """Write the export into a folder the user chose."""
     try:
         here = Path(folder).expanduser()
@@ -166,7 +188,7 @@ def save(folder: str, kind: str, iris: list[str] | None = None, replace: bool = 
         raise ApiError(400, "bad_path", "Choose a folder first.") from None
     if not here.is_dir():
         raise ApiError(404, "not_found", f"{here} is not a folder.")
-    name, content, _ = build(kind, iris)
+    name, content, _ = build(kind, iris, broader)
     path = here / name
     if path.exists() and not replace:
         raise ApiError(409, "exists", f"{name} is already in that folder.")
@@ -212,10 +234,12 @@ def compare(name: str, data: bytes) -> dict:
     if not sheet or not {"Name", "Status", "Address"} <= set(sheet[0]):
         raise ApiError(422, "bad_file", "That is not a workbook exported from the vocabulary: its first sheet needs the columns Name, Status and Address.")
     head = sheet[0]
-    at = {c: head.index(c) for c in ("Name", "Definition", "Also called", "Source", "Status", "Address") if c in head}
+    at = {c: head.index(c) for c in ("Name", "Definition", "Also called", "Source", "Status", "Broader term", "Address") if c in head}
     cell = lambda r, c: r[at[c]].strip() if c in at and at[c] < len(r) else ""       # noqa: E731
     have = {t["iri"]: t for t in vocab.listing()["terms"]}
     by_name = {vocab._key(t["label"]): t for t in have.values()}
+    label_of = {t["iri"]: t["label"] for t in have.values()}
+    in_sheet = {vocab._key(" ".join(cell(r, "Name").split())) for r in sheet[1:]}      # names the workbook itself brings, also new ones
     new, changed, problems, same, seen = [], [], [], 0, set()
     for n, r in enumerate(sheet[1:], 2):
         label = " ".join(cell(r, "Name").split())
@@ -227,6 +251,12 @@ def compare(name: str, data: bytes) -> dict:
             continue
         alt = sorted({" ".join(a.split()) for a in re.split(r"[;\n]", cell(r, "Also called")) if a.strip()}, key=str.lower)
         row = {"label": label, "definition": cell(r, "Definition"), "alt": alt, "source": cell(r, "Source"), "status": status}
+        up = " ".join(cell(r, "Broader term").split()) if "Broader term" in at else None      # None: the workbook has no such column, the tree is left alone
+        if up and vocab._key(up) not in by_name and vocab._key(up) not in in_sheet:
+            problems.append(f"Row {n} ({label}): its broader term “{up}” is not a term. The term stays where it is.")
+            up = None
+        if up is not None:
+            row["broader"] = up
         iri = cell(r, "Address")
         old = have.get(iri) or (by_name.get(vocab._key(label)) if not iri else None)
         if iri and old is None:
@@ -244,6 +274,9 @@ def compare(name: str, data: bytes) -> dict:
                 fields[k] = [old[k], row[k]]
         if sorted(a.lower() for a in alt) != sorted(a.lower() for a in old["alt"]):
             fields["alt"] = ["; ".join(old["alt"]), "; ".join(alt)]
+        was = next((label_of[b] for b in old.get("broader") or [] if b in label_of), "")
+        if up is not None and vocab._key(up) != vocab._key(was):
+            fields["broader"] = [was, up]
         if fields:
             changed.append({"row": n, "iri": old["iri"], "name": old["label"], "fields": fields, **row})
         else:
@@ -273,4 +306,16 @@ def apply(new: list[dict], changed: list[dict]) -> dict:
                     refused.append({"name": row["label"], "why": f"Added as a draft: {got['refused'][0]['why']}."})
         except ApiError as err:
             refused.append({"name": row.get("label"), "why": err.detail})
+    # where a term stands, once every term of the workbook is there: by name, with the guard against a ring
+    from ontodesk.core import taxonomy
+    by_name = {vocab._key(t["label"]): t["iri"] for t in vocab.listing()["terms"]}
+    for row in [*(changed or []), *(new or [])]:
+        if "broader" not in row or (row in (changed or []) and "broader" not in (row.get("fields") or {})):
+            continue
+        me, up = by_name.get(vocab._key(row.get("label") or "")), row.get("broader") or ""
+        target = by_name.get(vocab._key(up)) if up else None
+        if me is None or (up and target is None):
+            continue
+        got = taxonomy.move([me], target)
+        refused += [{"name": x["label"], "why": f"Not moved under {up}: {x['why']}."} for x in got["refused"]]
     return {"added": added, "updated": updated, "refused": refused}

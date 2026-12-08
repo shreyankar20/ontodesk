@@ -718,6 +718,13 @@ def _pdf(data: bytes, progress=None) -> list[dict]:
 
 # ---------------------------------------------------------------- HTML and plain text
 
+_VOID = {"br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"}
+# what belongs to the page and not to its text: navigation, side boxes, footers, lists of references, edit links
+_PAGE_FURNITURE = re.compile(r"(?:^|[\s_-])(?:nav|navbar|navbox|navigation|menu|sidebar|footer|breadcrumbs?|toc|reflist|references?|citations?|footnotes?|noprint|metadata|catlinks|editsection|hatnote|cookie|banner)(?:$|[\s_-])", re.I)
+_OPENS = re.compile(r"^\s*(?:\(?(?:\d{1,3}|[a-z]{1,2}|[ivxlc]{1,5})[.)]\s*)?$", re.I)      # nothing yet in the paragraph, or only its number
+_CITE_MARK = re.compile(r"^\s*\[[^\]]{1,20}\]\s*$")      # "[12]", "[a]", "[citation needed]": a raised mark in square brackets
+
+
 class _Html(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -727,6 +734,8 @@ class _Html(HTMLParser):
         self.kind, self.level, self.skip, self.emph = "text", None, 0, 0
         self.rows: list[list[str]] | None = None
         self.row: list[str] | None = None
+        self.open: list[tuple] = []                  # the tags that are open, and whether each is left out
+        self.sup: list[str] | None = None            # the text of a raised mark, kept back until it is known what it is
 
     def flush(self):
         text = _tidy("".join(self.buf))
@@ -735,17 +744,28 @@ class _Html(HTMLParser):
         self.buf, self.strong, self.kind, self.level = [], [], "text", None
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self.skip += 1
+        if tag not in _VOID:
+            a = dict(attrs)
+            out = tag in ("script", "style", "nav", "footer", "aside", "noscript", "svg", "form", "button", "select", "template") \
+                or a.get("role") in ("navigation", "banner", "contentinfo", "note", "search") or bool(_PAGE_FURNITURE.search(" ".join(filter(None, (a.get("class"), a.get("id"))))))
+            self.open.append((tag, out))
+            self.skip += out
+        if self.skip:
+            return
+        if tag == "sup":
+            self.sup = []
         elif re.fullmatch(r"h[1-6]", tag):
             self.flush()
             self.kind, self.level = "heading", int(tag[1])
         elif tag in ("p", "div", "li", "br", "section", "article", "dt", "dd"):
             self.flush()
             self.kind = "item" if tag == "li" else "text"
-        elif tag in ("b", "strong", "em", "i"):
+        elif tag in ("b", "strong") or (tag in ("em", "i", "dfn") and _OPENS.match("".join(self.buf))):
+            # bold sets a name apart. Italics are for titles and stress and say nothing, except where they open a
+            # paragraph or a list entry: that is how a term is set before its meaning ("(a) Acquirer means …").
             self.emph += 1
             self.strong.append("")
+            self.open[-1] = (tag, False, True) if tag not in ("b", "strong") else self.open[-1]
         elif tag == "table":
             self.flush()
             self.rows = []
@@ -755,9 +775,21 @@ class _Html(HTMLParser):
             self.buf = []
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style"):
-            self.skip = max(0, self.skip - 1)
-        elif tag in ("b", "strong", "em", "i"):
+        was_out = counted = False
+        while self.open:                             # close what was left open inside it as well
+            t, out, *italic = self.open.pop()
+            self.skip -= out
+            was_out = was_out or out
+            if t == tag:
+                counted = bool(italic)                # italics that were taken as setting a name apart
+                break
+        if was_out or self.skip:
+            return
+        if tag == "sup" and self.sup is not None:
+            text, self.sup = "".join(self.sup), None
+            if not _CITE_MARK.match(text):           # "[12]" after a sentence is a pointer to a note, not part of the text
+                self.handle_data(text)
+        elif tag in ("b", "strong") or counted:
             self.emph = max(0, self.emph - 1)
         elif tag in ("td", "th") and self.row is not None:
             self.row.append(_tidy("".join(self.buf)))
@@ -775,6 +807,9 @@ class _Html(HTMLParser):
 
     def handle_data(self, data):
         if self.skip:
+            return
+        if self.sup is not None:
+            self.sup.append(data)
             return
         self.buf.append(data)
         if self.emph and self.strong:
@@ -828,6 +863,25 @@ def is_document(name: str) -> bool:
     return name.lower().endswith((".pdf", ".docx", ".pptx", ".html", ".htm"))
 
 
+_MARKER = re.compile(r"^\(?(?:\d{1,3}|[a-z]{1,2}|[ivxlc]{1,5})[.)]$|^[-•–·*]$", re.I)
+
+
+def _lists_from_tables(blocks: list[dict]) -> list[dict]:
+    """A numbered list set with a hanging indent looks like a table of two columns, the numbers and the text. It is a
+    list: each row becomes an item, without its number."""
+    out = []
+    for b in blocks:
+        rows = b.get("rows") or []
+        if b["kind"] == "table" and len(rows) >= 2 and all(len(r) >= 2 and _MARKER.match((r[0] or "").strip()) for r in rows):
+            for r in rows:
+                text = " ".join(c.strip() for c in r[1:] if c and c.strip())
+                if text:
+                    out.append({**{k: v for k, v in b.items() if k not in ("rows", "category")}, "kind": "item", "text": text})
+        else:
+            out.append(b)
+    return out
+
+
 def blocks_of(name: str, data: bytes, progress=None) -> list[dict]:
     """The blocks of a file, in reading order, each with the section it stands in. Unknown kinds are read as plain text.
     `progress(done, total)` is called as the scanned pages of a PDF are read."""
@@ -846,6 +900,8 @@ def blocks_of(name: str, data: bytes, progress=None) -> list[dict]:
             out = _html(data)
         else:
             out = _plain(data.decode("utf-8-sig", "replace"))
+        if not low.endswith((".csv", ".tsv", ".xlsx", ".xlsm")):
+            out = _lists_from_tables(out)
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as err:
         raise ApiError(422, "bad_file", f"{name} could not be read as a {low.rsplit('.', 1)[-1]} file.") from err
     path: list[tuple[int, str]] = []

@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, File, Request, Response, UploadFile
 from pydantic import BaseModel
 
-from ontodesk.core import store, vocab, vocab_export
+from ontodesk.core import promote, store, vocab, vocab_export
 from ontodesk.core.store import ApiError, write_guard
 
 router = APIRouter()
@@ -112,6 +112,7 @@ class ExportBody(BaseModel):
     iris: list[str] | None = None
     folder: str = ""
     replace: bool = False
+    broader: bool = False
 
 
 class ReimportBody(BaseModel):
@@ -122,7 +123,7 @@ class ReimportBody(BaseModel):
 @router.post("/api/vocab/export")
 def vocab_export_file(body: ExportBody) -> Response:
     """The vocabulary as a workbook, as CSV, or as the SKOS file it is kept in. `iris` narrows it to some terms."""
-    name, content, media = vocab_export.build(body.kind, body.iris)
+    name, content, media = vocab_export.build(body.kind, body.iris, body.broader)
     return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
@@ -132,7 +133,7 @@ def vocab_export_save(body: ExportBody, request: Request) -> dict:
     write_guard(request)
     if not store.LOCAL_FILES:
         raise ApiError(403, "no_local_files", "This app was not started with access to files on this machine.")
-    return vocab_export.save(body.folder, body.kind, body.iris, body.replace)
+    return vocab_export.save(body.folder, body.kind, body.iris, body.replace, body.broader)
 
 
 @router.post("/api/vocab/reimport", status_code=201)
@@ -140,3 +141,32 @@ def vocab_reimport(body: ReimportBody, request: Request) -> dict:
     """Apply the rows of an exported workbook that came back changed, as far as the user ticked them."""
     write_guard(request)
     return vocab_export.apply(body.new, body.changed)
+
+
+class PlanBody(BaseModel):
+    iris: list[str] | None = None
+
+
+class PromoteBody(BaseModel):
+    items: list[dict]
+    pairs: list[dict] = []
+    target: dict = {}
+
+
+@router.get("/api/vocab/ontology/links")
+def vocab_ontology_links() -> dict:
+    """How many terms have been added to an ontology: for Home."""
+    return {"linked": promote.linked_count()}
+
+
+@router.post("/api/vocab/ontology/plan")
+def vocab_ontology_plan(body: PlanBody) -> dict:
+    """What adding terms to an ontology would do: the kind proposed for each term, what is there already, where it can go."""
+    return promote.plan(body.iris)
+
+
+@router.post("/api/vocab/ontology", status_code=201)
+def vocab_ontology_write(body: PromoteBody, request: Request) -> dict:
+    """Write the confirmed terms into an ontology file of the workspace, as classes, properties or individuals."""
+    write_guard(request)
+    return promote.write(body.items, body.pairs, body.target)

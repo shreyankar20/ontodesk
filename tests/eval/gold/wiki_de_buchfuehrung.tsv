@@ -1,0 +1,516 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Buchführung	defined	
+Buchhaltung	defined	
+Finanzbuchführung	defined	Finanzbuchhaltung
+Betriebsbuchführung	defined	Betriebsbuchhaltung
+doppelte Buchführung	defined	Doppik|kaufmännische Buchführung
+Ertrag	defined	
+Aufwand	defined	Aufwendung
+Bilanz	defined	
+Aktiva	defined	
+Passiva	defined	
+Eigenkapital	defined	
+derivative Buchführungspflicht	defined	abgeleitete Buchführungspflicht
+originäre Buchführungspflicht	defined	
+Grundsätze ordnungsmäßiger Buchführung	defined	GOB|Grundsatz ordnungsmäßiger Buchführung
+Wahrheit	defined	
+Klarheit	defined	
+Belegpflicht	defined	
+Aktivtausch	defined	
+Passivtausch	defined	
+Bilanzverlängerung	defined	Aktiv-Passiv-Mehrung
+Bilanzverkürzung	defined	Aktiv-Passiv-Minderung
+Buchungssatz	defined	
+Journal	defined	Grundbuch|Zeitbuch|Tagebuch
+Hauptbuch	defined	Sachbuch
+Nebenbuch	defined	
+Konto	defined	
+Soll	defined	Sollseite
+Haben	defined	Habenseite
+T-Konto	defined	
+Bestandskonto	defined	Bestandskonten
+aktives Bestandskonto	defined	Aktivkonto
+passives Bestandskonto	defined	Passivkonto
+Erfolgskonto	defined	Erfolgskonten
+Aufwandskonto	defined	
+Ertragskonto	defined	
+Erfolg	defined	
+Kontenplan	defined	
+Eröffnungsbilanzkonto	defined	EBK
+Schlussbilanzkonto	defined	SBK
+erfolgsneutrale Buchung	defined	
+erfolgswirksame Buchung	defined	
+Saldo	defined	
+Sollsaldo	defined	
+Habensaldo	defined	
+Saldierungsverbot	defined	
+Summen- und Saldenliste	defined	Saldenliste
+Geschäftsfreundebuch	defined	Kontokorrentbuch
+Lagerbuch	defined	
+Lohn- und Gehaltsbuch	defined	
+Anlagebuch	defined	
+Kassenbuch	defined	Bank- und Kassenbuch
+Rechnungsausgangsbuch	defined	
+Jahresabschluss	defined	
+Gewinn- und Verlustrechnung	defined	
+Inventur	defined	
+Kontokorrentrechnung	defined	
+Amerikanisches Journal	defined	
+Kreditor	defined	
+Debitor	defined	
+Belegerfassung	defined	
+Buchführungspflicht	term	Pflicht zur Buchführung
+Geschäftsvorfall	term	Geschäftsfall
+Beleg	term	
+Eigenbeleg	term	
+Buchung	term	
+Gegenbuchung	term	
+Gegenkonto	term	
+Doppelbuchung	term	
+Sollbuchung	term	
+Habenbuchung	term	
+Scheinbuchung	term	
+Kontierung	term	
+Kontenrahmen	term	
+Kontensystem	term	
+Unterkonto	term	Unterkonten
+Hauptbuchkonto	term	Hauptbuchkonten
+Eigenkapitalkonto	term	
+Gewinn- und Verlustkonto	term	GuV-Konto|Gewinn- und Verlust-Konto
+Warenkonto	term	Warenkonten
+Anlagekonto	term	Anlagekonten
+zusammengesetzter Buchungssatz	term	
+Aktivseite	term	
+Passivseite	term	
+Bilanzposition	term	
+Bilanzgliederung	term	
+Bilanzierung	term	
+Eröffnungsbilanz	term	
+Zwischenbilanz	term	
+Handelsbilanz	term	
+Konzernabschluss	term	
+Abschluss	term	
+Abschlussstichtag	term	
+Kapitalflussrechnung	term	
+Gesamtkostenverfahren	term	
+Inventar	term	
+Bestandsaufnahme	term	
+Anfangsbestand	term	
+Schlussbestand	term	
+Endbestand	term	
+Vermögen	term	
+Vermögenswert	term	
+Vermögensgegenstand	term	
+Anlagevermögen	term	
+Kapital	term	
+Fremdkapital	term	
+Schulden	term	
+Verbindlichkeit	term	
+Verbindlichkeiten aus Lieferungen und Leistungen	term	Verbindlichkeiten a. L. L.
+Forderung	term	
+Liquidität	term	
+Gewinn	term	
+Verlust	term	
+Umsatzerlös	term	
+Jahresüberschuss	term	
+Abschreibung	term	
+Vorsteuer	term	VSt
+Umsatzsteuervoranmeldung	term	Umsatzsteuer-Voranmeldung
+Steuererklärung	term	
+Besteuerungsgrundlage	term	
+Außenprüfung	term	
+Betriebsprüfung	term	
+Aufbewahrungspflicht	term	
+Gläubigerschutz	term	
+Rechnungswesen	term	betriebliches Rechnungswesen
+Rechnungslegungsvorschrift	term	
+Einnahmenüberschussrechnung	term	
+Kameralistik	term	
+Selbstkostenrechnung	term	
+Planungsrechnung	term	
+Periodenrechnung	term	
+Erfolgsermittlung	term	
+parallele Buchführung	term	
+Kaufmann	term	Kaufleute
+Istkaufmann	term	
+Kannkaufmann	term	
+Formkaufmann	term	Formkaufleute
+Einzelkaufmann	term	Einzelkaufleute
+Handelsgewerbe	term	
+Handelsregister	term	
+Kapitalgesellschaft	term	
+Personengesellschaft	term	
+Geschäftsjahr	term	
+Wirtschaftsjahr	term	
+offener Posten	term	
+Betriebswirtschaftliche Auswertung	term	
+Eingangsrechnung	term	
+Ausgangsrechnung	term	
+sachverständiger Dritter	term	
+Durchschreibeverfahren	term	
+Buchführungsprogramm	term	
+Handelsgesetzbuch	optional	HGB
+IFRS	optional	International Financial Reporting Standards
+IAS	optional	International Accounting Standards
+US-GAAP	optional	
+Abgabenordnung	optional	AO
+Haushaltsgrundsätzegesetz	optional	HGrG
+Bilanzrechtsmodernisierungsgesetz	optional	BilMoG
+Bilanzrechtsreformgesetz	optional	
+Umsatzsteuergesetz	optional	
+Geschäftsbücherverordnung	optional	GeBüV
+GoBD	optional	Grundsätze zur ordnungsmäßigen Führung und Aufbewahrung von Büchern, Aufzeichnungen und Unterlagen in elektronischer Form sowie zum Datenzugriff
+Grundsätze ordnungsmäßiger DV-gestützter Buchführungssysteme	optional	
+Neues kommunales Finanzmanagement	optional	
+Allgemeines Landesrecht	optional	
+Aktiennovelle	optional	
+Preußisches Einkommensteuergesetz	optional	
+Europäische Union	optional	EU
+EU-Kommission	optional	
+Bundesregierung	optional	
+Venezianische Methode	optional	
+Aufzeichnung	optional	wertmäßige Aufzeichnung
+Zahlenwert	optional	
+Gründung	optional	
+Betrieb	optional	
+Liquidation	optional	
+Spiegelbild	optional	
+Unternehmen	optional	
+Informationsquelle	optional	
+Unternehmer	optional	gewerblicher Unternehmer
+Informationsanforderung	optional	
+Behörde	optional	
+Vorgang	optional	wirtschaftlicher Vorgang|erfolgswirksamer Vorgang
+Wertzuwachs	optional	
+Werteverbrauch	optional	
+Werteverzehr	optional	
+Wertzufluss	optional	
+Periode	optional	
+Schriftstück	optional	
+Berichterstattung	optional	
+Gesetzgeber	optional	
+Oberbegriff	optional	
+Stichtag	optional	
+Kostenerfassung	optional	innerbetriebliche Kostenerfassung
+Preiskalkulation	optional	
+Statistik	optional	betriebswirtschaftliche Statistik
+Vergleichsrechnung	optional	
+Voranschlag	optional	
+Einnahme	optional	
+Ausgabe	optional	
+Synonym	optional	
+Organisationseinheit	optional	
+Methodik	optional	
+Privatwirtschaft	optional	private Wirtschaft
+Kleingewerbetreibender	optional	
+Freiberufler	optional	
+freier Beruf	optional	
+öffentliche Verwaltung	optional	Verwaltung
+Rechnungssystem	optional	doppisches Rechnungssystem
+doppische Haushaltsführung	optional	Haushaltsführung
+staatliche Doppik	optional	
+kommunale Doppik	optional	
+Gebietskörperschaft	optional	
+Gesetzgebung	optional	
+Rechtsgrundlage	optional	
+Haushalts- und Rechnungswesen	optional	Haushaltswesen
+Haushaltssatzung	optional	
+Kommune	optional	
+Kommunalbereich	optional	
+Vermögenslage	optional	
+Schuldenstand	optional	
+Gegenüberstellung	optional	
+Finanzbehörde	optional	
+Finanzamt	optional	
+Finanzverwaltung	optional	
+Besteuerung	optional	
+Gericht	optional	
+Bank	optional	
+Adressat	optional	externer Adressat|unternehmensinterner Adressat
+Transaktion	optional	
+Kapitalgeber	optional	externer Kapitalgeber
+Gesellschaft	optional	
+Gesellschafter	optional	
+Arbeitnehmer	optional	
+Gläubiger	optional	
+Öffentlichkeit	optional	
+Eigeninteresse	optional	
+Vorschrift	optional	gesetzliche Vorschrift
+Handelsrecht	optional	
+Steuerrecht	optional	
+Steuergesetz	optional	
+Handelsgeschäft	optional	
+Kaufmannseigenschaft	optional	
+Eintragung	optional	Eintragung ins Handelsregister
+Gewerbetreibender	optional	
+Geschäftsbetrieb	optional	
+Genossenschaft	optional	
+juristische Person	optional	
+Befreiung	optional	
+börsennotiertes Unternehmen	optional	
+konsolidierter Abschluss	optional	
+Börse	optional	
+Zulassung	optional	
+Abschlusspflicht	optional	
+Maßnahmenkatalog	optional	
+Wahlrecht	optional	
+Wertpapier	optional	
+Zulassungsprozess	optional	
+Verordnung	optional	
+Verpflichtung	optional	
+Land- und Forstwirt	optional	Landwirt|Forstwirt
+Land- und Forstwirtschaft	optional	
+Umsatz	optional	steuerfreier Umsatz
+Kalenderjahr	optional	
+Gewerbebetrieb	optional	
+Rechtsanwalt	optional	
+Steuerberater	optional	
+Arzt	optional	
+Rechtsform	optional	
+Handelsgesellschaft	optional	
+GmbH	optional	
+Steuerberatungssozietät	optional	
+Mitteilung	optional	
+Beschaffenheit	optional	
+Entstehung	optional	
+Abwicklung	optional	
+Finanzbeamter	optional	
+Geschäftsbuch	optional	
+Geldgeber	optional	
+Unterlage	optional	
+Buchführungsunterlage	optional	
+Grundprinzip	optional	Grundprinzipien
+Fälschung	optional	
+Regel	optional	
+Quittung	optional	
+Lohnbeleg	optional	
+Materialentnahmeschein	optional	
+Abschreibungsbeleg	optional	
+Revision	optional	
+Handelsbrief	optional	
+Organisationsgrundsatz	optional	
+Buchungsgrundsatz	optional	
+Grundsatz der Nachprüfbarkeit	optional	Nachprüfbarkeit
+Grundsatz der Klarheit und Übersichtlichkeit	optional	Übersichtlichkeit
+Grundsatz der Vollständigkeit	optional	Vollständigkeit
+Grundsatz der Richtigkeit und Wahrheit	optional	Richtigkeit
+Grundsatz	optional	
+lebende Sprache	optional	
+Abkürzung	optional	
+elektronisches Dokument	optional	
+Buchführungssystem	optional	EDV-gestütztes Buchführungssystem
+EDV-System	optional	
+steuerrelevante Daten	optional	
+Datenzugriff	optional	
+Mitwirkungspflicht	optional	
+Steuerpflichtiger	optional	
+Ausgleichsposten	optional	
+Duplizität	optional	
+Vorjahr	optional	
+Kontenblatt	optional	T-Kontenblatt
+Sozialversicherung	optional	
+Buchen	optional	
+Darstellung	optional	
+Finanzierung	optional	
+Vermögensform	optional	
+Herkunft des Kapitals	optional	Kapitalherkunft
+Finanzierungsquelle	optional	
+Mittel	optional	finanzielle Mittel
+Position	optional	
+Einzelunternehmen	optional	
+Fälligkeit	optional	
+Bargeld	optional	
+Grundstück	optional	
+Kassenbestand	optional	
+Bankguthaben	optional	
+kurzfristige Verbindlichkeit	optional	
+Informationserfordernis	optional	Informationserfordernisse
+Fremdmittel	optional	
+Wert	optional	
+Momentaufnahme	optional	
+Bilanzsystem	optional	
+Buchungslogik	optional	
+Geschäftserfolg	optional	
+Geschäftsverkehr	optional	
+Finanzen	optional	
+Tabelle	optional	
+Spalte	optional	
+Kontendarstellung	optional	
+Lieferantenkonto	optional	
+Kundenkonto	optional	
+Betrag	optional	
+Bestand	optional	
+Gut	optional	
+Geld	optional	
+Kapitalverwendung	optional	
+Maschine	optional	
+Vorrat	optional	
+immaterieller Vermögensgegenstand	optional	
+Lizenz	optional	
+Zahlung	optional	
+Zugang	optional	
+Abgang	optional	
+Rechnung	optional	
+Eigentümer	optional	
+Aktionär	optional	
+Lieferant	optional	
+Kunde	optional	
+Minderung	optional	
+Verbrauch	optional	
+Material	optional	
+Personalkosten	optional	
+Zins	optional	
+Ertragsart	optional	
+Nummer	optional	
+Rohstoff	optional	
+Summe	optional	
+Überweisung	optional	
+Bankkonto	optional	
+Lieferantenschuld	optional	
+Darlehen	optional	
+Lieferantenrechnung	optional	
+Kundenrechnung	optional	
+Handwerkerrechnung	optional	
+Instandhaltungskosten	optional	
+Kasse	optional	
+Erfolgswirksamkeit	optional	positive Erfolgswirksamkeit|negative Erfolgswirksamkeit
+Ziehen von Salden	optional	
+Sollposten	optional	
+Habenposten	optional	
+Einzelposten	optional	
+EDV-Programm	optional	
+Zahlendreher	optional	
+Differenz	optional	
+Ergebnis	optional	
+Buch	optional	
+Rechnungsführung	optional	
+Protokoll	optional	
+Aufbewahrung	optional	
+Sollkonto	optional	
+Habenkonto	optional	
+Datum	optional	
+Verweis	optional	
+Erläuterung	optional	
+Buchungsanweisung	optional	
+Kontenwerk	optional	
+Mutterkonto	optional	Mutterkonten
+Vorsteuerabzug	optional	
+USt	optional	
+Bankbestand	optional	
+Grundregel	optional	
+Warenlager	optional	
+Arbeitsentgelt	optional	
+Abrechnung	optional	
+Zahlungsmittelbestand	optional	
+Fakturierung	optional	
+Aktivposten	optional	
+Passivposten	optional	
+Übersicht	optional	
+Geschichte der Buchführung	optional	
+Zahlzeichen	optional	
+Tontafel	optional	
+Keilschrift	optional	
+Papyrusrolle	optional	
+Loseblattbuchführung	optional	
+Palmblatt	optional	
+Schlussabrechnung	optional	
+Kassenbuchhalter	optional	
+Jahresabschlussbericht	optional	
+Vermögensaufstellung	optional	
+Musterformular	optional	
+Kaufmannsdokument	optional	
+Pergamentrolle	optional	
+Oberkontierer	optional	
+Einzelkonto	optional	Einzelkonten
+Dezimalsystem	optional	
+Zahlensystem	optional	
+Anleihe	optional	
+Steuer	optional	
+Strafe	optional	
+Warenbestandskonto	optional	
+Warenverkaufskonto	optional	Warenverkaufskonten
+Handbuch	optional	
+Lehrbuch	optional	
+Handelsbrauch	optional	
+Kloster	optional	
+Orden	optional	
+Einkommensart	optional	
+monastische Buchführung	optional	
+Hauptbuchhalter	optional	
+Personenkontenbuch	optional	
+Schuldbuch	optional	
+Sachkontenbuch	optional	Capus
+Unkostenbüchlein	optional	
+Geheimbuch	optional	
+Spesen	optional	
+Verbrauchsteuer	optional	
+direkte Steuer	optional	
+Guthabenposten	optional	
+Betriebsvermögen	optional	
+Schuldposten	optional	
+Buchhaltungslehrbuch	optional	
+Warenverkehr	optional	
+Bücherabschluss	optional	
+Wareneingangsbuch	optional	
+Warenausgangsbuch	optional	
+Industriezeitalter	optional	
+Handelswissenschaft	optional	
+Betriebswirtschaftslehre	optional	
+Bilanzierungspflicht	optional	
+Zahlungsunvermögen	optional	
+Aktiengesellschaft	optional	
+Bilanzerstellung	optional	
+Kaufmannschaft	optional	
+Informationsaufzeichnung	optional	
+Informationsverarbeitung	optional	
+Konteneintragung	optional	
+Buchhalter	optional	
+Schreibmaschinentechnik	optional	
+Buchungsautomat	optional	
+Magnetkonto	optional	Magnetkonten
+Magnetkonten-Computer	optional	
+Buchungsdaten	optional	
+elektronische Datenverarbeitung	optional	Datenverarbeitung
+Personal Computer	optional	
+relationale Datenbank	optional	Datenbank
+Zugriffszeit	optional	
+Stammdaten	optional	
+Kontenstammdaten	optional	
+Kontenstamm	optional	
+Auswertung	optional	
+Bericht	optional	
+Abfrage	optional	
+Steuerart	optional	
+Steuersatz	optional	
+Buchführungsorganisation	optional	Organisation der Buchführung
+Effizienz	optional	
+Informations- und Kommunikations-Technik	optional	
+Festkommazahl	optional	
+Gleitkommazahl	optional	
+Grunddaten	optional	
+Grunddatenerfassung	optional	
+Buchhaltungsabteilung	optional	
+Einkauf	optional	
+Verkauf	optional	
+Personalbereich	optional	
+Produktion	optional	
+Buchführungsaufgabe	optional	
+Dienstleister	optional	externer Dienstleister
+Doppelerfassung	optional	
+Datenübertragung	optional	elektronische Datenübertragung
+Mandant	optional	
+Geschäftsprozess	optional	
+Bankauszug	optional	
+Datenbasis	optional	
+Datensicherung	optional	
+Rechenzentrum	optional	
+Webbrowser	optional	
+Internet	optional	
+Nutzungsgebühr	optional	
+Anfangsinvestition	optional	
+Hardware	optional	
+Update	optional	
+Support	optional	
+Jahresabschluss-Bilanz	optional	

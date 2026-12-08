@@ -1,0 +1,124 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+thrust	defined	
+drag	defined	
+lift	defined	
+weight	defined	
+angle of attack	defined	AOA
+critical angle of attack	defined	critical AOA|stalling AOA|CL-MAX critical AOA|maximum AOA
+Newton's Third Law	defined	
+center of lift	term	CL
+center of gravity	term	CG
+relative wind	term	
+chord line	term	
+airfoil	term	
+longitudinal axis	term	
+lateral axis	term	
+flight path	term	
+straight-and-level flight	term	straight-and-level, unaccelerated flight
+level flight	term	
+steady flight	term	
+airspeed	term	
+load factor	term	
+wing loading	term	
+stall	term	stalling
+powerplant	term	
+propeller	term	
+rotor	term	
+rotor blade	term	
+fuselage	term	
+wing	term	
+flight control	term	
+aerodynamics	term	
+aerodynamic force	term	
+force vector	term	
+slow flight	term	low-speed flight
+cruising flight	term	
+high-speed flight	term	
+climb	term	
+glide	term	
+altitude	term	
+airflow	term	
+AOA indicator	term	
+control yoke	term	
+unaccelerated flight	optional	
+aircraft	optional	
+airplane	optional	
+helicopter	optional	
+gyroplane	optional	
+stick	optional	
+nose-high attitude	optional	
+attitude	optional	
+force of gravity	optional	gravity
+velocity	optional	
+equilibrium of forces	optional	equilibrium
+speed regime	optional	slow-speed regime
+flight maneuver	optional	
+stabilized climb	optional	
+engine power	optional	
+engine	optional	
+exhaust gas	optional	
+power	optional	
+thrust setting	optional	
+component of weight	optional	rearward component of weight
+upward component	optional	
+downward component	optional	
+forward component	optional	
+backward component	optional	
+vertical component of thrust	optional	
+downward force	optional	
+upward force	optional	
+forward force	optional	
+retarding force	optional	rearward force
+opposing force	optional	
+unbalanced force	optional	
+force	optional	
+dynamic effect	optional	
+air	optional	
+crew	optional	
+fuel	optional	
+cargo	optional	
+baggage	optional	
+load	optional	combined load
+design	optional	
+pilot	optional	
+flight	optional	
+action	optional	
+reaction	optional	
+constant airspeed	optional	
+constant altitude	optional	
+low airspeed	optional	
+high airspeed	optional	
+speed	optional	
+cruise speed	optional	level cruise speed
+high speed	optional	
+low speed	optional	
+airfoil shape	optional	
+lift force	optional	
+drag force	optional	
+weight vector	optional	
+vector	optional	
+airplane performance	optional	performance
+stability	optional	
+control	optional	
+aerodynamicist	optional	
+steady state	optional	
+normal climb	optional	
+direction of flight	optional	
+acute angle	optional	
+angle	optional	
+principle of lift	optional	principal of lift
+balance	optional	
+vigilance	optional	
+rotation	optional	
+lift-producing airfoil	optional	
+protruding object	optional	
+disruption of airflow	optional	
+formula	optional	
+handbook	optional	
+manual	optional	
+aeronautical text	optional	
+range of speeds	optional	
+negative AOA	optional	
+direction of the thrust	optional	

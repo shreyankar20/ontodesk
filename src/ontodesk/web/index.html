@@ -31,6 +31,10 @@
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2"/></svg>
       <input id="vsearch" type="search" placeholder="Search the vocabulary: names, definitions, other names, sources  ( / )" autocomplete="off" aria-label="Search the vocabulary">
     </div>
+    <div class="search" id="tsearchBox" hidden>
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2"/></svg>
+      <input id="tsearch" type="search" placeholder="Search the taxonomy: names and other names  ( / )" autocomplete="off" aria-label="Search the taxonomy">
+    </div>
     <div class="tb-r">
     <button id="readChip" class="read-chip" type="button" hidden></button>
     <input type="file" id="file" accept=".ttl,.turtle,.n3,.nt,text/turtle" multiple hidden>
@@ -221,6 +225,8 @@
 <script src="/static/js/git.js?v={{assets}}" defer></script>
 <script src="/static/js/assistant.js?v={{assets}}" defer></script>
 <script src="/static/js/vocab.js?v={{assets}}" defer></script>
+<script src="/static/js/taxonomy.js?v={{assets}}" defer></script>
+<script src="/static/js/publish.js?v={{assets}}" defer></script>
 <script src="/static/js/shell.js?v={{assets}}" defer></script>
 </body>
 </html>

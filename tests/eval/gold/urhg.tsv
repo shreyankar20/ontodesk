@@ -1,0 +1,208 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Werk	defined	
+Sammelwerk	defined	
+Datenbankwerk	defined	
+Urheber	defined	
+Miturheber	defined	
+Recht der öffentlichen Wiedergabe	defined	
+Vervielfältigungsrecht	defined	
+Verbreitungsrecht	defined	
+Vermietung	defined	
+Bild- oder Tonträger	defined	Tonträger|Bildträger
+erschienenes Werk	defined	
+Öffentlichkeit	defined	
+öffentliche Wiedergabe	defined	
+Vervielfältigung	defined	
+Urheberrecht	term	
+geschütztes Werk	term	
+Sprachwerk	term	
+Schriftwerk	term	
+Computerprogramm	term	
+Werk der Musik	term	
+pantomimisches Werk	term	
+Werk der bildenden Künste	term	
+Lichtbildwerk	term	
+Filmwerk	term	
+Darstellung wissenschaftlicher oder technischer Art	term	
+Bearbeitung	term	
+Übersetzung	term	
+persönliche geistige Schöpfung	term	
+verwandtes Schutzrecht	term	
+amtliches Werk	term	
+Nutzungsrecht	term	
+ausschließliches Nutzungsrecht	term	ausschließliches Recht
+Vervielfältigungsstück	term	
+Original	term	
+Verleger	term	
+Herausgeber	term	
+Urheberpersönlichkeitsrecht	term	
+Veröffentlichungsrecht	term	
+Urheberschaft	term	Anerkennung der Urheberschaft
+Urheberbezeichnung	term	
+Entstellung	term	Entstellung des Werkes
+Verwertungsrecht	term	
+Ausstellungsrecht	term	
+Vorführungsrecht	term	
+Recht der öffentlichen Zugänglichmachung	term	öffentliche Zugänglichmachung
+Senderecht	term	
+Funksendung	term	
+Verwertung	term	
+Verbreitung	term	
+Veröffentlichung	term	
+Weiterverbreitung	term	
+angemessene Vergütung	term	Vergütung
+Unterlassungsanspruch	term	
+einstweiliger Rechtsschutz	term	
+verbundenes Werk	term	
+Quellenangabe	term	
+Änderungsverbot	term	
+Treu und Glauben	term	
+Einwilligung	term	
+Wiedergabe	term	
+veröffentlichtes Werk	optional	
+Vortragsrecht	optional	
+Aufführungsrecht	optional	
+Werk der Tanzkunst	optional	
+Werk der Baukunst	optional	
+angewandte Kunst	optional	
+selbständiges Werk	optional	
+Rechtsinhaberschaft	optional	
+Nutzungsart	optional	neue Nutzungsart
+Presseverleger	optional	
+Verlegerbeteiligung	optional	
+Datenschutz	optional	
+Register anonymer und pseudonymer Werke	optional	
+anonymes Werk	optional	
+pseudonymes Werk	optional	
+gesamte Hand	optional	
+Zustimmung	optional	
+Berechtigter	optional	
+Deckname	optional	
+Künstlerzeichen	optional	
+Gebrauchsüberlassung	optional	
+Erwerbszweck	optional	
+Veräußerung	optional	
+Schutz	optional	urheberrechtlicher Schutz
+privates Normwerk	optional	Normwerk
+Recht der Wiedergabe durch Bild- oder Tonträger	optional	
+Recht der Wiedergabe von Funksendungen und von öffentlicher Zugänglichmachung	optional	
+Literatur	optional	
+Wissenschaft	optional	
+Kunst	optional	
+Rede	optional	
+Musik	optional	
+Tanzkunst	optional	
+bildende Kunst	optional	
+Baukunst	optional	
+Entwurf	optional	
+Zeichnung	optional	
+Plan	optional	
+Karte	optional	
+Skizze	optional	
+Tabelle	optional	
+plastische Darstellung	optional	
+Darstellung	optional	
+Schöpfung	optional	
+Bearbeiter	optional	
+unwesentliche Bearbeitung	optional	
+Sammlung	optional	
+Daten	optional	
+Element	optional	unabhängiges Element
+Auswahl	optional	
+Anordnung	optional	
+elektronisches Mittel	optional	
+Zugang	optional	
+Bestandteil	optional	
+Gesetz	optional	
+Verordnung	optional	
+Erlass	optional	amtlicher Erlass
+Bekanntmachung	optional	amtliche Bekanntmachung
+Entscheidung	optional	
+Leitsatz	optional	
+amtliches Interesse	optional	
+Kenntnisnahme	optional	allgemeine Kenntnisnahme
+Einschränkung	optional	
+Bestimmung	optional	
+Wortlaut	optional	
+Bedingung	optional	angemessene Bedingung
+Dritter	optional	
+Inhaber	optional	
+Einräumung	optional	
+Herstellung	optional	
+Anzahl	optional	
+Verkehr	optional	
+Schöpfer	optional	
+Anteil	optional	
+Änderung	optional	
+Anspruch	optional	
+Verletzung	optional	
+Leistung	optional	
+Erträgnis	optional	
+Nutzung	optional	
+Umfang	optional	
+Mitwirkung	optional	
+Verzicht	optional	
+Erklärung	optional	
+Vermutung	optional	
+Beweis	optional	
+Gegenteil	optional	
+Bezeichnung	optional	
+Recht	optional	
+Verfahren	optional	
+Verhältnis	optional	
+Beziehung	optional	persönliche Beziehung
+Sicherung	optional	
+Inhalt	optional	wesentlicher Inhalt
+Beschreibung	optional	
+Beeinträchtigung	optional	
+Interesse	optional	berechtigtes Interesse
+körperliche Form	optional	
+unkörperliche Form	optional	
+Form	optional	
+Mehrzahl	optional	
+Mitglied	optional	
+Person	optional	
+Übertragung	optional	
+Vorrichtung	optional	
+Tonfolge	optional	
+Bildfolge	optional	
+Aufnahme	optional	
+Zahl	optional	
+Gebiet	optional	
+Europäische Union	optional	
+Vertragsstaat	optional	
+Abkommen über den Europäischen Wirtschaftsraum	optional	
+Europäischer Wirtschaftsraum	optional	
+Überlassung	optional	
+Übergangsregelung	optional	
+Umsetzung	optional	
+Richtlinie	optional	
+Schlussbestimmung	optional	
+Strafprozessordnung	optional	
+Welturheberrechtsabkommen	optional	
+Evaluierung	optional	
+Inkrafttreten	optional	
+Schuldrecht	optional	
+Urheberrechts-Wissensgesellschafts-Gesetz	optional	
+Gesetz zur Modernisierung des Schuldrechts	optional	
+Vorschrift	optional	aufgehobene Vorschrift
+Maßgabe	optional	
+Ermöglichung	optional	
+Schaffung	optional	
+Ausnahme	optional	
+Urheber verbundener Werke	optional	
+Vermutung der Urheberschaft	optional	
+Inhaber ausschließlicher Nutzungsrechte	optional	
+Einräumung des Nutzungsrechts	optional	
+Nutzung des Werkes	optional	
+Verwertung des Werkes	optional	
+Änderung des Werkes	optional	
+Schöpfer des Werkes	optional	
+Mitglied der Öffentlichkeit	optional	
+Recht zur Vervielfältigung und Verbreitung	optional	
+Inhalt des Urheberrechts	optional	
+gemeinsame Verwertung	optional	
+Sammlung von Werken	optional	
+Schutz des Presseverlegers	optional	

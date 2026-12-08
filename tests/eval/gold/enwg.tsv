@@ -1,0 +1,246 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Abrechnungsinformation	defined	
+Aggregator	defined	
+Ausgleichsleistung	defined	
+Ausspeisekapazität	defined	
+Ausspeisepunkt	defined	
+Betreiber technischer Infrastrukturen	defined	
+technische Infrastruktur	defined	
+Betreiber eines digitalen Energiedienstes	defined	
+Betreiber von Elektrizitätsversorgungsnetzen	defined	
+Betreiber von Elektrizitätsverteilernetzen	defined	
+Betreiber von Energieversorgungsnetzen	defined	
+Betreiber von Fernleitungsnetzen	defined	
+Betreiber von Gasspeicheranlagen	defined	
+Betreiber von Gasversorgungsnetzen	defined	
+Betreiber von Gasverteilernetzen	defined	
+Betreiber von LNG-Anlagen	defined	
+Betreiber von Übertragungsnetzen	defined	
+Betreiber von Übertragungsnetzen mit Regelzonenverantwortung	defined	
+Betreiber von Wasserstoffnetzen	defined	
+Betreiber von Wasserstoffspeicheranlagen	defined	
+Betreiber von Wasserstofftransportnetzen	defined	
+Bilanzkreis	defined	
+Bilanzzone	defined	
+Biogas	defined	
+Datenformat	defined	
+dezentrale Erzeugungsanlage	defined	
+digitaler Energiedienst	defined	
+Direktleitung	defined	
+Eigenanlage	defined	
+Einspeisekapazität	defined	
+Einspeisepunkt	defined	
+Energie	defined	
+Energieanlage	defined	
+Energiederivat	defined	
+Energieeffizienzmaßnahme	defined	
+Energielieferant	defined	
+Energiespeicheranlage	defined	
+Energieversorgungsunternehmen	term	
+Letztverbraucher	term	
+Regelenergie	term	
+Netzbetreiber	term	
+Elektrizitätsversorgungsnetz	term	
+Verteilernetz	term	
+Übertragungsnetz	term	
+Fernleitungsnetz	term	
+Gasversorgungsnetz	term	
+Elektrizitätsverteilernetz	term	
+Gasspeicheranlage	term	
+LNG-Anlage	term	
+Wasserstoffnetz	term	
+Wasserstoffspeicheranlage	term	
+Regelzone	term	
+Verbindungsleitung	term	
+Strommarkt	term	
+Elektrizitätsbinnenmarkt	term	
+Marktkopplung	term	
+Stromhandel	term	grenzüberschreitender Stromhandel
+Regelenergiemarkt	term	
+Spotmarkt	term	
+Transportkunde	term	
+Erzeugungsanlage	term	
+Einspeisung	term	
+Ausspeisung	term	
+Elektrizität	term	
+Erdgas	term	
+Wasserstoff	term	
+Gas	term	
+Energieversorgung	term	leitungsgebundene Energieversorgung
+Verbundnetz	term	
+Elektrizitätsmarkt	term	
+Gaslieferant	term	
+Stromlieferant	term	
+Wasserstofflieferant	term	
+Marktgebietsübergangspunkt	term	
+Buchungspunkt	term	
+Teilnetz	term	
+Fernleitung	term	
+erneuerbare Energiequelle	term	
+Biomasse	term	
+Biomethan	term	
+juristische Person	term	
+Elektrizitätsversorgungsunternehmen	term	
+vorgelagertes Rohrleitungsnetz	term	
+Begriffsbestimmung	term	
+natürliche Person	optional	
+verflüssigtes Erdgas	optional	
+Deponiegas	optional	
+Klärgas	optional	
+Grubengas	optional	
+Wasserelektrolyse	optional	
+Eigenbedarf	optional	
+Finanzinstrument	optional	
+Elektrizitätserzeuger	optional	
+Gasversorgung	optional	
+Wasserstofftransport	optional	
+Einspeisestelle	optional	
+Entnahmestelle	optional	
+Handelstransaktion	optional	
+Elektrizitätsnetz	optional	
+Energiebelieferung	optional	
+Normkubikmeter	optional	
+Transparenz	optional	
+Rahmenbedingung	optional	
+Angleichung	optional	
+Einbindung	optional	
+Aufgabe	optional	
+Vorschrift	optional	
+Gesetz	optional	
+Versorgung	optional	direkte Versorgung
+Verpflichtung	optional	
+Erneuerbare-Energien-Gesetz	optional	
+Kraft-Wärme-Kopplungsgesetz	optional	
+Information	optional	
+Rechnung	optional	
+Rechnungsbetrag	optional	
+Zahlungsaufforderung	optional	
+Ermittlung	optional	
+Organisationseinheit	optional	rechtlich unselbständige Organisationseinheit
+Tätigkeit	optional	
+Verbrauch	optional	
+Erzeugung	optional	
+elektrische Energie	optional	
+Anlage	optional	
+Dienstleistung	optional	
+Bereitstellung	optional	
+Deckung	optional	
+Verlust	optional	
+Ausgleich	optional	
+Differenz	optional	
+Gasbereich	optional	
+Volumen	optional	maximales Volumen
+Stunde	optional	
+Netz	optional	
+Punkt	optional	
+Betrieb	optional	sicherer Betrieb
+Infrastruktur	optional	
+elektromagnetische Beeinflussung	optional	
+Telekommunikationslinie	optional	
+Telekommunikationsgesetz	optional	
+Rohrleitungsanlage	optional	
+leitfähiges Material	optional	
+Steuerleitung	optional	
+Signalleitung	optional	
+Hochspannungsleitung	optional	
+Höchstspannungsleitung	optional	
+Beeinflussungsbereich	optional	
+beeinflussende Anlage	optional	
+Wartung	optional	
+Ausbau	optional	
+Gebiet	optional	
+Importleitung	optional	
+Produktion	optional	inländische Produktion
+Anbindung	optional	
+Rohrleitungsnetz	optional	
+Buchungszone	optional	
+Kapazität	optional	
+Speicherung	optional	
+Verflüssigung	optional	
+Einfuhr	optional	
+Entladung	optional	
+Wiederverdampfung	optional	
+Unternehmen	optional	
+Rechtsnachfolger	optional	
+Regelzonenverantwortung	optional	
+Transport	optional	
+Leitung	optional	
+Elektrizitätsbereich	optional	
+Zusammenfassung	optional	
+Zweck	optional	
+Abweichung	optional	
+Entnahme	optional	
+Durchmischung	optional	
+Abwicklung	optional	
+Teil	optional	
+Methan	optional	synthetisch erzeugtes Methan
+Elektrolyse	optional	
+Strom	optional	
+Methanisierung	optional	
+Kohlendioxid	optional	
+Kohlenmonoxid	optional	
+Richtlinie	optional	
+Weiterverarbeitung	optional	elektronische Weiterverarbeitung
+Veröffentlichung	optional	
+Formatvorgabe	optional	
+Datenkommunikation	optional	
+Parameter	optional	
+System	optional	
+Zugriff	optional	
+Steuerung	optional	
+Beeinflussung	optional	
+Produktionsstandort	optional	
+Kunde	optional	
+Betriebsstätte	optional	
+Tochterunternehmen	optional	
+Gasleitung	optional	
+Übergabe	optional	
+Speicher	optional	
+Gasproduktionsanlage	optional	
+Hub	optional	
+Konversionsanlage	optional	Misch- und Konversionsanlage
+Mischanlage	optional	
+Fortleitung	optional	
+Abgabe	optional	
+Signal	optional	
+Verteileranlage	optional	
+Absperreinrichtung	optional	
+Verbrauchsanlage	optional	
+Instrument	optional	
+Maßnahme	optional	
+Verbesserung	optional	
+Verhältnis	optional	
+Energieaufwand	optional	
+Ergebnis	optional	
+Energieumwandlung	optional	
+Energietransport	optional	
+Energienutzung	optional	
+Nutzung	optional	
+Zeitpunkt	optional	
+Umwandlung	optional	
+Energieform	optional	speicherbare Energieform
+Person	optional	
+Beitrag	optional	
+Verwirklichung	optional	
+Übertragung	optional	
+Verteilung	optional	
+Europäischer Strommarkt	optional	
+Grenzübergangspunkt	optional	
+Übertragung von Elektrizität	optional	
+Verteilung von Elektrizität	optional	
+Verteilung von Gas	optional	
+Fernleitung von Erdgas	optional	
+Speicherung von Erdgas	optional	
+Speicherung von Wasserstoff	optional	
+Erzeugung von Elektrizität	optional	
+Anlage zum Verbrauch elektrischer Energie	optional	
+Gas aus Biomasse	optional	
+Aufgaben der Energieversorgungsunternehmen	optional	
+Ein- und Ausspeisung	optional	
+Ein- und Ausspeisepunkt	optional	
+50Hertz Transmission GmbH	optional	50Hertz Transmission
+Amprion GmbH	optional	Amprion
+TenneT TSO GmbH	optional	TenneT TSO
+TransnetBW GmbH	optional	TransnetBW

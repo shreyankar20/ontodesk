@@ -1,0 +1,153 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+event	defined	
+adverse event	defined	
+computer security incident	defined	incident|security incident
+imminent threat of violation	defined	
+standard operating procedure	defined	SOP
+computer security incident response capability	term	CSIRC|incident response capability
+incident response	term	computer security incident response
+incident response team	term	
+incident response plan	term	
+incident response policy	term	
+incident handling	term	
+malware	term	
+botnet	term	
+firewall	term	
+vulnerability	term	
+threat	term	information security threat
+attacker	term	
+unauthorized access	term	
+acceptable use policy	term	
+computer security policy	term	
+personally identifiable information	term	PII
+information security	term	
+information system	term	Federal information system|agency information system
+security breach	term	
+sensitive data	term	sensitive information
+antivirus software	term	
+security control	optional	
+information sharing	optional	
+escalation point	optional	handoff and escalation point
+handoff	optional	
+severity rating	optional	
+prioritization	optional	
+performance measure	optional	
+incident handling methodology	optional	
+packet flood	optional	
+peer-to-peer file sharing service	optional	peer-to-peer file sharing
+system privilege	optional	
+unauthorized use	optional	
+security requirement	optional	minimum security requirement
+external host	optional	
+web server	optional	
+file share	optional	
+web page	optional	
+email	optional	
+connection attempt	optional	
+connection request	optional	
+system crash	optional	
+natural disaster	optional	
+power failure	optional	
+user	optional	
+server	optional	
+system	optional	
+network	optional	
+law enforcement	optional	
+media	optional	
+outside party	optional	
+incident response organization	optional	
+team structure	optional	
+policy	optional	
+plan	optional	
+procedure	optional	
+guideline	optional	
+organization	optional	
+service	optional	
+scope	optional	
+definition	optional	
+standard security practice	optional	security practice
+violation	optional	
+bulletin	optional	
+software vendor	optional	
+antivirus software maintainer	optional	
+Internet	optional	
+tool	optional	
+computer	optional	
+theft of information	optional	loss or theft of information
+disruption of services	optional	
+legal issue	optional	
+business reason	optional	
+Federal department	optional	
+Federal agency	optional	agency
+law	optional	
+regulation	optional	
+OMB	optional	
+Circular No. A-130	optional	OMB Circular No. A-130
+FISMA	optional	
+Department of Justice	optional	
+Federal Information Processing Standards	optional	FIPS|FIPS 200
+NIST Special Publication 800-53	optional	SP 800-53|NIST SP 800-53
+OMB Memorandum M-07-16	optional	
+NIST	optional	
+Federal information security incident center	optional	information security incident center
+information security incident	optional	
+technical assistance	optional	
+operator	optional	
+legal action	optional	
+guidance	optional	
+policy element	optional	
+plan element	optional	
+procedure element	optional	
+statement of management commitment	optional	management commitment
+purpose	optional	
+objective	optional	
+organizational structure	optional	
+role	optional	
+responsibility	optional	
+level of authority	optional	
+authority	optional	
+equipment	optional	
+suspicious activity	optional	
+external communication	optional	
+channel	optional	
+incident management process	optional	incident management
+reporting form	optional	
+contact form	optional	
+roadmap	optional	
+mission	optional	
+strategy	optional	
+goal	optional	
+senior management approval	optional	management approval
+senior management	optional	
+management support	optional	
+metric	optional	
+effectiveness	optional	
+incident response program	optional	program
+incident response program structure	optional	
+resource	optional	
+technical process	optional	
+technique	optional	
+checklist	optional	
+form	optional	
+breach	optional	
+data	optional	
+information	optional	
+protection	optional	
+defense	optional	
+capability	optional	
+requirement	optional	
+consideration	optional	
+interaction	optional	
+occurrence	optional	observable occurrence
+negative consequence	optional	
+execution of malware	optional	
+situation	optional	
+factual basis	optional	
+future incident	optional	
+structure	optional	
+organizational approach	optional	
+personal and business data	optional	
+attack	optional	
+Federal information	optional	

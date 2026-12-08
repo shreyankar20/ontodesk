@@ -150,7 +150,10 @@ grammar, scoring, evidence and review are the same as for a document.
 - In the Import window a glossary sheet chosen by itself opens the view that asks which column holds what. Any
   other sheet, and any sheet chosen together with other files, is read in the background like a document.
 
-**HTML and plain text.** HTML headings, lists, tables and bold are kept. In plain text, `#` headings, bullets and
+**HTML and plain text.** HTML headings, lists, tables and bold are kept. Navigation, side boxes, footers, forms and
+lists of references are left out (by tag, `role`, or a class such as `nav`, `sidebar`, `footer`, `reference`), and so
+is a raised mark in square brackets (`[12]`). Italics count like bold only where they open a paragraph or a list
+entry, which is how a term is set before its meaning. In plain text, `#` headings, bullets and
 `**bold**` are understood, and a line of the form `Term: meaning` stays a block of its own.
 
 The section path of each block is the last three headings above it.
@@ -213,8 +216,33 @@ dropped.
 | named | `… (the "Supplier")`, `(hereinafter "X")` | `(nachfolgend „X“)`, `(im Folgenden X genannt)` |
 | is | `X is a/the … ` opening a sentence, at least five words after the verb | `X ist ein/eine/der … ` |
 
+Further forms, as laws, standards and articles write them:
+
+| Kind | Pattern (English) | Pattern (German) |
+|---|---|---|
+| means, with a qualifier | `X, for the purposes of this part, means …`, `X, as used in …, is …` | `X im Sinne dieses Gesetzes ist / sind …` |
+| table: entry of a list of definitions | in a section headed Definitions: `“X” a card that …` | in a section headed Begriffsbestimmungen: `„X“ eine Stelle, die …` |
+| line: run-in heading | a name in bold that opens a paragraph or sentence, then a full stop or colon, then what it is: `Private cloud. The infrastructure is …` | the same |
+| is: by its kind | `Xs are Ys that / with / of …`: no article, but a kind of thing (a phrase of its own) that is narrowed down | `Xe sind Ye, die …` |
+| is: named after its description | `… is called / known as / referred to as X` | `… heißt X`, `… wird als X bezeichnet`, `Als X wird … bezeichnet` |
+| named: in brackets after a verb | `… set back on the shelf (reshelving)` | `… in ein Buch eingetragen (Bandkatalog)` |
+
 The definition is the text after the pattern, with a capital first letter and a full stop. For "named", it is the
 text before the brackets. An "is" definition is skipped when X is one everyday word ("the result is a …").
+
+- The headword of a definition is taken whole, as it is written, also where the grammar sees only its nouns:
+  "Einschränkung der Verarbeitung", "holder of a pass".
+- For a run-in heading the definition is the sentence after the name and one more, and it ends where the next
+  bold name begins. "Note.", "Example.", "Hinweis." and one everyday word are not names.
+- For "is called", what is named is the grammatical subject of the verb with all that hangs on it. A sentence that
+  opens with "this", "it", "dies", "das" names nothing. X must be a phrase the grammar saw.
+- What counts a paragraph, a list entry or a footnote is set aside before any pattern is tried: "(a) ", "2. ",
+  "b) ", or a bare number before a capital. "(a) Day pass means …" is read as "Day pass means …".
+- "A room is any …", "Ein Raum ist jeder …": with "a/an" the sentence speaks of the kind of thing as such and
+  defines it, also when the word is an everyday one. "The room is a …" does not.
+- A short form set in bold together with the name ("Software as a Service (SaaS).") becomes another name of the term.
+- A name in brackets counts only right after a verb, so that "Bücher (Bände)" stays another name and not a
+  definition. An abbreviation in brackets is handled as another name.
 
 **Other names:**
 
@@ -231,8 +259,8 @@ text before the brackets. An "is" definition is skipped when X is one everyday w
 - `Ys such as A, B and C`; `Ys wie A, B und C`.
 - From a sheet: each value of a column of kinds is a kind of what the column is called ("Fee waiver" → "Request kind").
 
-A hint is kept only when both terms are in the result. It is shown in the review list and not yet written to the
-file.
+A hint is kept only when both terms are in the result. It is shown in the review list. When the term is accepted,
+the hint is kept with it as a note and shows up as a proposal on the Taxonomy page; nothing is placed by itself.
 
 ## 6. Score and rank
 
@@ -262,6 +290,25 @@ score    = base + boost × (0.45 + min(1, spec(a)))
 Penalties: a phrase whose noun points at the text itself ("section", "day", "Fall") is scaled by 0.4 unless it is
 defined or frequent; so is a single word that stands only in a heading.
 
+**Length and standing.** How much a phrase has to show for itself grows with its length. These apply to a phrase
+that is neither defined nor has another name:
+
+| Case | Scale | Why |
+|---|---|---|
+| never the end of its run of words, and never the whole run | × 0.3 | a piece that lacks the noun the run is about ("userspecific application" from "userspecific application settings") |
+| three words or more as written, seen once, not set apart | × 0.35 | on real documents about one such phrase in fifty is a term |
+| two words, seen once, never the whole run | × 0.35 | |
+| German, two words of ordinary rarity, seen once | × 0.5 | German forms its terms as one word; a describing word and a noun need to come back |
+| one rare word, seen once, standing by itself | × 1.25 | in German usually a compound, and those are the terms |
+
+"As written" counts a hyphenated word as one: "multi-tenant model" is two words. "Set apart" means bold, in a
+heading, heading a table column, a value of a column of kinds, or in a section of definitions, where every term
+stands once by design.
+
+**Sections that are not read for terms:** a section whose heading is References, Notes, Footnotes, Bibliography,
+Sources, Further reading, External links, See also, or Literatur, Einzelnachweise, Quellen, Weblinks, Siehe auch,
+Anmerkungen, Fußnoten. They hold authors, titles and publishers.
+
 The score sorts the result into three bands:
 
 | Band | Condition | In the review list |
@@ -280,9 +327,25 @@ Only when **Read with the assistant** is used.
 - Terms the document defines are **not sent**.
 - The remaining phrases, at most 120 by score, go in groups of 10 (a model on this computer) or 20 (an outside
   service). A model on this computer is not given the weak band: small models are slow and keep too much of it. Each line is the phrase, its other names, and up to two evidence sentences of at most 220 characters.
-- The model answers per number: `{"n": 3, "keep": true, "definition": "…"}`. It is told to drop everyday words,
-  pieces of longer terms, names and reading slips, and to write the definition only from the sentences shown.
-- A dropped phrase leaves the result. A kept one gets the model's definition, marked as drafted.
+- Read with an outside service, a document goes to the model as text, once: a short one (up to 3,000 words) whole,
+  a longer one in parts of that size, cut between blocks and before a heading where a part is more than half full.
+  At most 10 parts of one document (about 30,000 words), and 30 parts for a batch of files; what lies beyond goes
+  the other way, each phrase with its sentences. A phrase is asked about once, with the first part it stands in.
+- How many phrases are asked about grows with the text: about one for every ten words, and no more than 120 for
+  every 3,000 words.
+- A sheet's rows are never handed over as text, and a model on this computer never gets the text: for both, each
+  phrase goes with its sentences.
+- The model answers per number: `{"n": 3, "keep": true, "definition": "…", "quoted": true}`. It is told to drop
+  everyday words, pieces of longer terms, names and reading slips, and to keep a phrase when in doubt.
+- **Definitions.** The model is told to copy the document's words where the document says what a term is, and to
+  write a sentence of its own only where it does not. The app does not take its word for which is which: a
+  definition counts as the document's own ("from the document") when at least 60% of its runs of three words stand
+  in the text as they are; otherwise it is marked "drafted".
+- **Terms the list lacks.** With each part of the text, the model is asked once for up to 25 terms that stand in
+  it and are not in the list. One is taken only if the document contains it as written; it is marked
+  "named by the assistant" and is not ticked.
+- **What the model leaves out** stays at the end of the review list, in a folded group, unticked. Ticking one
+  brings it back.
 - If the model fails part-way, everything found until then stays, and phrases it was not asked about are kept
   when they are at least "possible".
 
@@ -374,7 +437,53 @@ Results on the two policy documents, without a model:
 The same documents as scans (every page a picture, no text in the file) give the same recall and the same
 definitions: English 0.80 with 9 of 9, German 1.00 with 8 of 8.
 
-These documents are small and clean. Figures on real documents will be lower.
+These documents are small and clean. Figures on real documents are lower; they are measured separately.
+
+### On real documents
+
+`tests/eval` measures on public documents: laws, standards, guides, manuals and articles, eleven in English and
+eleven in German. `sources.json` names them with address and checksum; they are fetched into a folder Git ignores.
+`gold/` holds one list of terms per document, drawn up by reading it (`gold/GUIDE.md` says how).
+
+```
+uv run --extra data python -m tests.eval.run            # the working set
+uv run --extra data python -m tests.eval.run --lists    # with what was missed and wrongly offered, by kind
+uv run --extra data python -m tests.eval.run --check    # against the baseline
+```
+
+- **Two sets.** Twelve documents may be looked at while the term finding is improved. Ten are locked: they are run
+  with `--locked` at milestones and show numbers only. A change that helps the first set and not the second was
+  fitted to the test.
+- **Stage by stage.** For every expected term: does it stand in the text the app read, did the app see it as a
+  phrase, is it among the terms offered, and was its definition taken over.
+- **Errors by kind.** A missed term is not read, not seen as a phrase, or ranked out. A wrong proposal is a
+  reference or number, a term with extra words, a piece of a term, an everyday word, or other.
+- **The gate.** `baseline.json` holds the last accepted numbers. A change is kept when the total rises and no
+  document loses more than two points on terms found, right proposals or definitions (or more than one term, where
+  its list is so short that one term is more than two points). `LOG.md` lists what each
+  change did.
+
+Rules alone, no model (working set / locked set):
+
+| | Terms found | Proposals that are right | Definitions taken over |
+|---|---|---|---|
+| Before the definition forms above | 67% / 73% | 59% / 57% | 21% / 8% |
+| With them | 67% / 74% | 59% / 57% | 49% / 24% |
+| With the rules on length and the lists of sources left out | 69% / 74% | 67% / 71% | 50% / 24% |
+| With counters set aside and the two further forms | 70% / 75% | 67% / 72% | 56% / 32% |
+
+The lists were drawn up by one reader each and not yet checked by a second person.
+
+With the assistant (`--model`; a small hosted model; not part of the gate, since it depends on the model and sends
+the documents out), working set / locked set:
+
+| | Terms found | Proposals that are right | Defined terms with a meaning | of these in the document's own words |
+|---|---|---|---|---|
+| Rules alone | 70% / 75% | 67% / 72% | 56% / 32% | all |
+| With the assistant | 82% / 79% | 75% / 73% | 94% / 94% | 103 of 180 / 119 of 159 |
+
+Two to five questions and 15 to 45 seconds per document. Whether a meaning the model wrote itself is right was not
+checked. Two runs of the same model differ by a few points.
 
 ## Limits
 

@@ -22,11 +22,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from ontodesk.core import assist_terms, assistant, docs, nlp, store, termscan, vocab
+from ontodesk.core import taxonomy, assist_terms, assistant, docs, nlp, store, termscan, vocab
 from ontodesk.core.store import ApiError, now_iso
 from ontodesk.versions import workspace as wsmod
 
-VERSION = 5                    # of what a file gives: raised when the reading changes, so kept results are made anew
+VERSION = 6                    # of what a file gives: raised when the reading changes, so kept results are made anew
 MAX_FILES = 30
 ASK_AT_ONCE = 4                # questions to an outside model that are under way together
 KINDS = (".pdf", ".docx", ".pptx", ".html", ".htm", ".txt", ".md", ".csv", ".tsv", ".xlsx", ".xlsm")
@@ -86,7 +86,7 @@ def state() -> dict:
         else:
             part = 0.4 * reading + 0.55 * (answered / asked if asked else 0) + (0.05 if step == "done" else 0)
     try:
-        waiting = len(json.loads((_dir() / "result.json").read_text(encoding="utf-8")).get("terms") or [])
+        waiting = sum(1 for t in json.loads((_dir() / "result.json").read_text(encoding="utf-8")).get("terms") or [] if not t.get("dropped"))      # what the assistant left out waits for no one
     except (OSError, ValueError):
         waiting = 0
     return {**{k: s.get(k) for k in ("status", "step", "plain", "model", "asked", "answered", "leftOut", "skipped", "error", "started", "finished", "doing", "outside")},
@@ -238,7 +238,8 @@ def _scan_file(root: Path, f: dict) -> dict:
     out = {"terms": scan["terms"], "words": scan["words"], "language": scan["language"], "pages": max((b["page"] or 0 for b in blocks), default=0),
            "scanned": len({b["page"] for b in blocks if b.get("scan")}), "pictures": sum(1 for b in blocks if b.get("picture")),
            "notes": [n for b in blocks for n in b.get("notes") or []][:8],
-           "text": docs.as_text(blocks)[:assist_terms.SHORT_CHARS] if scan["words"] <= assist_terms.SHORT_WORDS else ""}
+           # the text in parts that each fit one question; a sheet's rows are never handed to a model as text
+           "parts": [] if f["name"].lower().endswith((".csv", ".tsv", ".xlsx", ".xlsm")) else assist_terms.parts_of(blocks)[:assist_terms.MAX_PARTS]}
     cache.parent.mkdir(parents=True, exist_ok=True)
     wsmod.atomic_write(cache, json.dumps(out, ensure_ascii=False).encode("utf-8"))
     return out
@@ -295,30 +296,41 @@ def _ask_pooled(cands: list[dict]) -> str:
     for i, c in enumerate(cands):
         seen = " | ".join(e["text"][:assist_terms.EVIDENCE_CHARS] for e in c["evidence"][:3]) or "(no sentence)"
         lines.append(f"{i + 1}. {c['name']}" + (f" ({', '.join(c['also'][:2])})" if c["also"] else "") + f" :: {seen}")
-    return ("Phrases found in a set of documents, each with sentences it stands in:\n" + "\n".join(lines) +
-            "\n\nFor every number: \"keep\" is true when the phrase is a term of the subject matter, false when it is an everyday word, a piece of a longer term, "
-            "a name of a person or organisation, a value filled into a form, or a slip of the reader. For a kept phrase write its definition from what the sentences say; "
-            "where they do not say what it is, leave the definition empty.\n"
-            'Answer in this form, one entry per number: {"terms": [{"n": 1, "keep": true, "definition": "..."}]}')
+    return ("Phrases found in a set of documents, each with sentences it stands in:\n" + "\n".join(lines) + "\n\n" + assist_terms._KEEP
+            + assist_terms._DEFINE.format(text="sentences say", it="they do") + assist_terms._ANSWER + "}")
 
 
-def _ask_model(root: Path, terms: list[dict], whole: str) -> tuple[dict, int, str | None]:
-    """The model's word on each phrase that no document defines: several questions under way together.
-    Returns what it said per phrase, how many phrases went without an answer, and what stopped it, if anything."""
+PARTS_AT_MOST = 30             # parts of text put to an outside model for one batch (about 90,000 words); beyond that, phrases go with their sentences
+
+
+def _ask_model(root: Path, terms: list[dict], parts: list[tuple[str, str]]) -> tuple[dict, list[dict], int, str | None]:
+    """The model's word on each phrase that no document defines: several questions under way together. `parts` are
+    (file, text): the documents cut into pieces that each fit one question; a phrase goes with the first piece it
+    stands in, and the model is asked once per piece what the list lacks. Phrases that stand in no piece go with
+    their sentences. Returns what it said per phrase, the terms it names (each with its file), how many phrases went
+    without an answer, and what stopped it, if anything."""
     local = assistant.settings()["mode"] == "local"
-    per = assist_terms.PER_ASK if local else assist_terms.PER_IN_TEXT if whole else assist_terms.PER_ASK_LARGE
-    groups = [terms[i:i + per] for i in range(0, len(terms), per)]
+    with_text, rest = assist_terms.plan([t for _, t in parts], terms) if parts else ([], terms)
+    per = assist_terms.PER_ASK if local else assist_terms.PER_ASK_LARGE
+    seen: set[int] = set()
+    jobs = []                                         # (file, text, phrases, ask for what the list lacks)
+    for at, group in with_text:
+        jobs.append((parts[at][0], parts[at][1], group, at not in seen))
+        seen.add(at)
+    jobs += [("", "", rest[i:i + per], False) for i in range(0, len(rest), per)]
     judged: dict[str, dict] = {}
+    added: list[dict] = []
     skipped, error, answered = 0, None, 0
     _update(root, step="asking", asked=len(terms), answered=0, doing=f"Asking the model about {len(terms)} phrases")
 
-    def ask(group: list[dict]):
-        question = assist_terms._ask_in_text(whole, group) if whole else _ask_pooled(group)
+    def ask(job):
+        _, text, group, more = job
+        question = assist_terms._ask_in_text(text, group, missing=more) if text else _ask_pooled(group)
         for attempt in range(5):
             if _job["stop"]:
                 return None
             try:
-                return assistant.chat(assist_terms._SYSTEM, question, max_tokens=60 * len(group) + 200).get("terms")
+                return assistant.chat(assist_terms._SYSTEM, question, max_tokens=90 * len(group) + 300 + (1500 if more else 0))
             except ApiError as err:
                 if err.code == "llm_busy" and attempt < 4:
                     time.sleep(3 * (attempt + 1))    # the service says it has too much to do: wait, then once more
@@ -330,27 +342,24 @@ def _ask_model(root: Path, terms: list[dict], whole: str) -> tuple[dict, int, st
                     raise
         return None
     with ThreadPoolExecutor(1 if local else ASK_AT_ONCE) as ex:
-        waiting = {ex.submit(ask, g): g for g in groups}
+        waiting = {ex.submit(ask, job): job for job in jobs}
         for fut in as_completed(waiting):
-            group = waiting[fut]
+            file, text, group, _ = waiting[fut]
             try:
                 got = fut.result()
             except ApiError as err:
                 error = error or err.detail
                 _job["stop"] = _job["stop"] or err.code in ("llm_down", "llm_off")      # nothing answers: the questions still waiting are not sent
                 got = None
-            if not isinstance(got, list):
+            if not isinstance(got, dict) or not isinstance(got.get("terms"), list):
                 skipped += len(group)
             else:
-                for row in got:
-                    try:
-                        c = group[int(row.get("n")) - 1]
-                    except (AttributeError, TypeError, ValueError, IndexError):
-                        continue
-                    judged[c["lang"] + "|" + c["key"]] = {"keep": row.get("keep") is not False, "definition": " ".join(str(row.get("definition") or "").split())[:400]}
+                said, new = assist_terms.read_answer(got, group, text, lambda c: c["lang"] + "|" + c["key"], lambda c: " ".join(e["text"] for e in c["evidence"]))
+                judged.update(said)
+                added += [{**a, "file": file, "seen": assist_terms.sentence_with(a["name"], text), "count": text.lower().count(a["name"].lower())} for a in new]
             answered += len(group)
             _update(root, answered=answered)
-    return judged, skipped, error
+    return judged, added, skipped, error
 
 
 def _run(root: Path) -> None:
@@ -399,22 +408,43 @@ def _run(root: Path) -> None:
             words = sum(g["words"] for _, g in per_file)
             strong = [t for t in open_ones if not t["weak"]]
             ask = strong if local else (strong + [t for t in open_ones if t["weak"]][:len(strong)])
-            ask = ask[:max(25, min(assist_terms.CANDIDATES * max(1, len(per_file)), words // 10))]
-            # one short document: the model gets its text once, with the phrases as a list
-            whole = per_file[0][1].get("text") or "" if len(per_file) == 1 and not local else ""
-            judged, skipped, error = _ask_model(root, ask, whole) if ask else ({}, 0, None)
+            # an outside model gets the text itself, once, in parts that each fit a question; a model on this computer never does
+            parts = [] if local else [(n, t) for n, g in per_file for t in g.get("parts") or []][:PARTS_AT_MOST]
+            ask = ask[:max(assist_terms.phrase_limit(words, bool(parts)), 25 if parts else min(assist_terms.CANDIDATES * max(1, len(per_file)), words // 10))]
+            judged, added, skipped, error = _ask_model(root, ask, parts) if ask or parts else ({}, [], 0, None)
+            left = []
             for t in open_ones:
                 j = judged.get(t["lang"] + "|" + t["key"])
                 if j is None:
                     if not t["weak"]:
                         found.append(t)                # not judged: it stays when the scan thought well of it
                 elif j["keep"]:
-                    found.append({**t, "definition": j["definition"], "origin": "assistant" if j["definition"] else "", "sure": True})
+                    found.append({**t, "definition": j["definition"], "origin": j["origin"], "sure": True})
+                elif not t["weak"]:
+                    left.append({**t, "sure": False, "dropped": True})      # shown apart at the end of the list: a person can bring it back
+            # terms the model names that the list lacks: a phrase the scan had but thought little of, or one it never saw
+            key = assist_terms._key
+            have = {key(t["name"]) for t in found} | {key(a) for t in found for a in t["also"]}
+            by_key = {key(t["name"]): t for t in pooled}
+            for a in added:
+                k = key(a["name"])
+                if k in have:
+                    continue
+                have.add(k)
+                t = by_key.get(k)
+                if t is not None:
+                    found.append({**t, "definition": a["definition"], "origin": a["origin"], "sure": False, "added": True})
                 else:
-                    left_out += 1
+                    found.append({"name": a["name"], "definition": a["definition"], "also": [], "origin": a["origin"],
+                                  "evidence": [{"text": a["seen"], "page": None, "section": "", "file": a["file"]}] if a["seen"] else [],
+                                  "why": ["named by the assistant"], "sure": False, "score": 0.0, "broader": None, "count": a["count"], "files": [a["file"]] if a["file"] else [], "added": True})
+            left = [t for t in left if key(t["name"]) not in have]
+            left_out = len(left)
+            found += left
         terms = [{"id": uuid.uuid4().hex[:10], "name": t["name"], "definition": t["definition"], "also": t["also"], "origin": t["origin"], "unsure": not t["definition"],
                   "evidence": t["evidence"], "why": t["why"], "sure": t["sure"], "score": t["score"], "broader": t["broader"], "count": t["count"], "files": t["files"],
-                  "otherDefinitions": t.get("otherDefinitions") or [], "page": next((e.get("page") for e in t["evidence"] if e.get("page")), None)} for t in found]
+                  "otherDefinitions": t.get("otherDefinitions") or [], "page": next((e.get("page") for e in t["evidence"] if e.get("page")), None),
+                  "dropped": bool(t.get("dropped")), "added": bool(t.get("added"))} for t in found]
         with _lock:
             d = _dir(root)
             d.mkdir(parents=True, exist_ok=True)
@@ -461,6 +491,8 @@ def apply(items: list[dict]) -> dict:
             new.append({"label": it.get("name"), "definition": it.get("definition") or "", "alt": it.get("also") or [], "source": source,
                         "note": None if it.get("origin") == "document" else assist_terms.NOTE})
     out = vocab.bring_in(new, None, "") if new else {"added": 0, "skipped": 0}
+    # what a document said a term is a kind of is kept with the term, as a proposal for the taxonomy
+    taxonomy.hint([(str(it.get("name") or ""), str(it.get("broader") or "")) for it in items or [] if it.get("action") == "add" and it.get("broader")])
     named = 0
     have = {t["iri"]: t for t in vocab.listing()["terms"]}
     for it in alts:
@@ -474,7 +506,7 @@ def apply(items: list[dict]) -> dict:
             data = json.loads(path.read_text(encoding="utf-8"))
             data["terms"] = [t for t in data.get("terms") or [] if t.get("id") not in gone]
             wsmod.atomic_write(path, json.dumps(data, ensure_ascii=False).encode("utf-8"))
-            left = len(data["terms"])
+            left = sum(1 for t in data["terms"] if not t.get("dropped"))
         except (OSError, ValueError):
             left = 0
     return {**out, "named": named, "left": left}

@@ -1,0 +1,272 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Anbieter von Telekommunikationsdiensten	defined	
+Anruf	defined	
+Anschlusskennung	defined	
+Anwendungs-Programmierschnittstelle	defined	
+Auskunftsdienst	defined	
+Bestandsdaten	defined	
+Betreiber	defined	
+Betreiberauswahl	defined	
+Betreibervorauswahl	defined	
+digitales Fernsehempfangsgerät	defined	
+drahtlose Breitbandnetze und -dienste	defined	drahtloses Breitbandnetz|drahtloser Breitbanddienst
+drahtloser Zugangspunkt mit geringer Reichweite	defined	
+Endnutzer	defined	
+Frequenzzuteilung	defined	
+Frequenznutzung	defined	
+Frequenzzuweisung	defined	
+funktechnische Störung	defined	
+gemeinsame Frequenznutzung	defined	
+Gerät	defined	
+GEREK	defined	Gremium Europäischer Regulierungsstellen für elektronische Kommunikation
+Gruppe für Frequenzpolitik	defined	
+harmonisierte Frequenz	defined	
+Internetzugangsdienst	defined	
+interpersoneller Telekommunikationsdienst	defined	
+Kennung	defined	
+Kurzwahl-Datendienst	defined	
+Kurzwahldienst	defined	
+Kurzwahl-Sprachdienst	defined	
+Massenverkehrsdienst	defined	
+nachhaltig wettbewerbsorientierter Markt	defined	
+Nationale Teilnehmerrufnummer	defined	Teilnehmerrufnummer
+Netzabschlusspunkt	defined	
+Netz mit sehr hoher Kapazität	defined	
+Nummer	defined	
+Nummernart	defined	
+Nummernbereich	defined	
+nummerngebundener interpersoneller Telekommunikationsdienst	defined	
+Nummernraum	defined	
+Nummernteilbereich	defined	
+nummernunabhängiger interpersoneller Telekommunikationsdienst	defined	
+Nutzer	defined	
+öffentliches Telekommunikationsnetz	defined	
+öffentliches Versorgungsnetz	defined	
+Telekommunikationsdienst	term	öffentlich zugänglicher Telekommunikationsdienst
+Telekommunikationsnetz	term	
+Telekommunikation	term	
+Rufnummer	term	
+Anschluss	term	
+Anschlussinhaber	term	
+Zugangsverpflichtung	term	
+Wettbewerb	term	
+Nichtdiskriminierung	term	Grundsatz der Nichtdiskriminierung
+regulatorische Vorabverpflichtung	term	Vorabverpflichtung
+Verbraucher	term	
+Rundfunk	term	
+digitaler Dienst	term	
+Sprachkommunikation	term	
+Funkdienst	term	
+Funkanlage	term	
+Telekommunikationsendeinrichtung	term	
+Frequenz	term	
+Frequenzbereich	term	
+Funkfrequenz	term	
+Allgemeinzuteilung	term	
+Einzelzuteilung	term	
+Frequenznutzungsrecht	term	
+Festnetz	term	
+Mobilfunknetz	term	
+Netzzugang	term	drahtloser Netzzugang
+Zugang	term	
+Endgerät	term	
+Premium-Dienst	term	
+Nummernplan	term	
+Nummerierungsressource	term	
+Regulierung	term	sektorspezifische Regulierung
+Netzadresse	term	
+Latenz	term	
+elektromagnetische Welle	term	
+Rufnummernbereich	term	
+Diensteanbieter	term	
+juristische Person	term	
+Zugangsnachfrager	term	
+Begriffsbestimmung	term	
+natürliche Person	optional	
+Uplink-Bandbreite	optional	
+Downlink-Bandbreite	optional	
+Bandbreite	optional	
+Ausfallsicherheit	optional	
+Netzleistung	optional	
+Netztopologie	optional	
+Funknavigationsdienst	optional	
+Decoder	optional	digitaler Decoder
+Fernsehgerät	optional	
+Zugangsberechtigung	optional	
+Vertragsverhältnis	optional	
+Sendeanstalt	optional	
+Kartellbehörde	optional	
+Unionsrecht	optional	
+Glasfaserkomponente	optional	
+Verteilerpunkt	optional	
+Leitwegebestimmung	optional	
+Vermittlung	optional	
+Fernsehsignal	optional	
+Zusatzsignal	optional	
+Hörfunkdienst	optional	
+Fernsehdienst	optional	
+Infrastruktur	optional	physische Infrastruktur
+Kennzahl	optional	
+Betreiberkennzahl	optional	
+Markt	optional	
+Adressierung	optional	technische Adressierung
+Zeichenfolge	optional	
+Software-Schnittstelle	optional	
+Investition	optional	effiziente Investition
+Innovation	optional	
+Risiko	optional	
+Investitionsrisiko	optional	
+Diversifizierung	optional	
+Investor	optional	
+Unternehmen	optional	investierendes Unternehmen
+Vereinbarung	optional	kommerzielle Vereinbarung|verbindliche Vereinbarung
+Gesetz gegen Wettbewerbsbeschränkungen	optional	
+Digitale-Dienste-Gesetz	optional	
+Frequenzentscheidung	optional	
+Bundesministerium der Verteidigung	optional	
+Bundeswehr	optional	
+Europäische Union	optional	
+Europäisches Parlament	optional	
+Rat	optional	
+Kommission	optional	
+Europäische Gemeinschaft	optional	
+Behörden und Organisationen mit Sicherheitsaufgaben	optional	
+Sicherheitsaufgabe	optional	
+Umstand	optional	
+Erfüllung	optional	
+Ziel	optional	
+Bereich	optional	
+Grundsatz	optional	
+Bedingung	optional	harmonisierte Bedingung|festgelegte Bedingung
+Gegebenheit	optional	
+geografisches Gebiet	optional	
+Gebiet	optional	
+Interesse	optional	
+Verpflichtung	optional	
+Vorschrift	optional	
+Regelung	optional	abschließende Regelung
+Aufgabe	optional	
+Zuständigkeit	optional	
+hoheitliches Recht	optional	
+Recht	optional	internationales Recht
+Belang	optional	
+Behörde	optional	
+Organisation	optional	
+Dienst	optional	sicherheitsbezogener Dienst
+Art der Übertragung	optional	
+Übertragung	optional	
+medienrechtliche Bestimmung	optional	
+Bestimmung	optional	
+Gesetz	optional	
+Verbindung	optional	
+Zuweisung	optional	
+Anwendung	optional	
+Weitergabe	optional	
+Name	optional	
+Anschrift	optional	
+Angabe	optional	
+Weitervermittlung	optional	
+Bestandteil	optional	
+Daten	optional	
+Begründung	optional	
+Ausgestaltung	optional	inhaltliche Ausgestaltung
+Änderung	optional	
+Beendigung	optional	
+Einrichtung	optional	zugehörige Einrichtung
+Bereitstellung	optional	öffentliche Bereitstellung
+Einzelwahlverfahren	optional	
+Wählen	optional	
+Vorauswahl	optional	festgelegte Vorauswahl
+Voreinstellung	optional	
+Ortsverbindung	optional	
+Fernverbindung	optional	
+Nutzung	optional	gemeinsame Nutzung|effiziente Nutzung
+Anlage	optional	
+Leistung	optional	
+Reichweite	optional	
+Kombination	optional	
+Teil	optional	
+Erscheinungsbild	optional	
+Antenne	optional	
+Erlaubnis	optional	
+Rechtsvorschrift	optional	
+Aussendung	optional	
+Abstrahlung	optional	
+Kilohertz	optional	
+Gigahertz	optional	
+Benennung	optional	
+Festlegung	optional	
+Störung	optional	
+Funktionieren	optional	
+Gefahr	optional	
+Einklang	optional	
+Rahmen	optional	
+Grundlage	optional	
+Regulierungskonzept	optional	
+zugeteilter gemeinsamer Zugang	optional	
+Beteiligter	optional	
+Gremium	optional	
+Regulierungsstelle	optional	
+elektronische Kommunikation	optional	
+Kommunikation	optional	
+Frequenzpolitik	optional	
+Funkfrequenzpolitik	optional	
+Beschluss	optional	
+Aufhebung	optional	
+Verfügbarkeit	optional	
+Umsetzungsmaßnahme	optional	technische Umsetzungsmaßnahme
+Entscheidung	optional	
+Rechtsrahmen	optional	
+Verordnung	optional	
+Maßnahme	optional	
+Internet	optional	offenes Internet
+Endkundenentgelt	optional	
+intra-EU-Kommunikation	optional	regulierte intra-EU-Kommunikation
+Richtlinie	optional	
+Entgelt	optional	
+Informationsaustausch	optional	
+Zahl	optional	
+Person	optional	
+Empfänger	optional	
+Nebenfunktion	optional	untergeordnete Nebenfunktion
+Zeitpunkt	optional	
+Identifizierung	optional	eindeutige Identifizierung
+Übermittlung	optional	
+Inhalt	optional	nichtsprachgestützter Inhalt
+Merkmal	optional	
+kurze Nummer	optional	
+Verkehrsaufkommen	optional	
+Zeitintervall	optional	
+Belegungsdauer	optional	
+Abfragekapazität	optional	
+Standort	optional	
+physischer Punkt	optional	
+Punkt	optional	
+Netz	optional	
+Kapazität	optional	
+Ort der Nutzung	optional	
+Spitzenlastzeit	optional	
+fehlerbezogener Parameter	optional	
+Parameter	optional	
+Latenzschwankung	optional	
+Schwankung	optional	
+Medium	optional	
+Gesamtheit	optional	
+Teilmenge	optional	
+Zweck	optional	privater Zweck|geschäftlicher Zweck
+Erbringung	optional	
+Information	optional	
+Betreiber von Telekommunikationsnetzen	optional	
+Zugang zu Telekommunikationsnetzen	optional	
+Nutzung durch Funkdienste	optional	
+Anwendung elektromagnetischer Wellen	optional	
+Übertragung von Informationen	optional	
+Zugang eines Endnutzers	optional	
+digitaler Fernsehdienst	optional	
+breitbandfähiges drahtloses Telekommunikationsnetz	optional	
+lizenzierte Funkfrequenz	optional	
+lizenzfreie Funkfrequenz	optional	
+öffentlich zugänglicher interpersoneller Telekommunikationsdienst	optional	
+erweitertes digitales Fernsehempfangsgerät	optional	

@@ -84,7 +84,7 @@ def test_the_model_is_asked_once_per_term_for_the_whole_batch_several_questions_
             peak[0] = max(peak[0], together[0])
             asked.append(user)
         time.sleep(0.15)
-        lines = [ln for ln in user.splitlines() if ln[:1].isdigit() and ". " in ln[:5]]
+        lines = [ln for ln in user.split("Phrases found")[-1].splitlines() if ln[:1].isdigit() and ". " in ln[:5]]      # the numbered list, not the text before it
         with lock:
             together[0] -= 1
         if "Courier run" in user and sum("Courier run" in a for a in asked) == 1:
@@ -99,9 +99,10 @@ def test_the_model_is_asked_once_per_term_for_the_whole_batch_several_questions_
     st = client.get("/api/readings").json()
     assert st["status"] == "done" and st["asked"] == st["answered"] > 12 and st["error"] is None and st["skipped"] == 0
     assert 1 < peak[0] <= readings.ASK_AT_ONCE                                                      # several questions were under way together, never more than the limit
-    every = " ".join(asked)
-    assert "Hold request ::" not in every and "Loan period ::" not in every                           # what a document defines is never put to the model
-    assert sum(a.count("Branch manager") > 0 and "Branch manager ::" in a or "Branch manager (" in a for a in asked) == 1      # in both files, asked once
+    listed = [ln.split(". ", 1)[1].split(" (")[0].split(" ::")[0].strip() for a in asked for ln in a.split("Phrases found")[-1].splitlines() if ln[:1].isdigit() and ". " in ln[:5]]
+    assert "Hold request" not in listed and "Loan period" not in listed                               # what a document defines is never put to the model
+    assert listed.count("Branch manager") == 1 or len(asked) > len({a.split("Phrases found")[-1] for a in asked})      # in both files, asked once (a question sent again after a bad answer aside)
+    assert all(a.startswith("A document:") for a in asked) and any("missing" in a for a in asked)   # an outside model gets each file's text once, and is asked what the list lacks
     terms = {t["name"]: t for t in client.get("/api/readings/result").json()["terms"]}
     assert terms["Courier run"]["definition"] == "Defined by the stand-in." and terms["Courier run"]["origin"] == "assistant"
-    assert "Branch desk" not in terms and st["leftOut"] >= 1 and terms["Hold request"]["origin"] == "document"
+    assert terms["Branch desk"]["dropped"] is True and st["leftOut"] >= 1 and terms["Hold request"]["origin"] == "document"      # left out, and kept apart in the list

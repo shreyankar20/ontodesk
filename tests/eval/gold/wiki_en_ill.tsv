@@ -1,0 +1,122 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+interlibrary loan	defined	ILL|document delivery|document supply|inter-lending|inter-library services|inter-loan|resource sharing|interlibrary lending|inter-library lending
+borrowing library	term	
+lending library	term	
+patron	term	
+holdings	term	holding
+library consortium	term	library consortia
+consortium	term	consortia
+interlibrary loan system	term	
+resource sharing network	term	
+academic library	term	academic libraries
+public library	term	public libraries
+research library	term	research libraries
+medical library	term	medical libraries
+reference library	term	reference libraries
+member library	term	member libraries
+collection development	term	
+journal article	term	
+library	term	libraries
+interlibrary loan service	optional	
+material	optional	
+request	optional	
+item	optional	desired item
+return	optional	
+fee	optional	
+journal license	optional	
+database license	optional	
+license	optional	
+journal	optional	
+database	optional	
+ILL eligibility	optional	eligibility
+International Organization for Standardization	optional	ISO
+ISO 10160	optional	
+ISO 10161	optional	
+ISO standard	optional	
+terminology	optional	
+communication protocol	optional	
+borrowing	optional	informal borrowing
+lending	optional	
+book	optional	
+proposal	optional	
+agreement	optional	
+librarian	optional	
+interlibrary loan program	optional	
+Royal Library	optional	
+Vatican Library	optional	
+California State Library	optional	
+University of California, Berkeley	optional	U.C. Berkeley
+American Library Association	optional	ALA|America Library Association
+national code	optional	
+interlibrary loan code	optional	ALA Interlibrary Loan Code
+interlibrary loan policy	optional	interlibrary loan policies
+Shanghai Library Constitution	optional	
+international lending	optional	
+International Federation of Library Associations and Institutions	optional	IFLA
+International Resource Sharing and Document Delivery: Principles and Guidelines for Procedure	optional	
+East Midlands Regional Library Bureau	optional	
+Carnegie Trust	optional	
+funding	optional	
+Ohio State University	optional	
+campus library system	optional	
+library system	optional	
+state fund	optional	
+Ohio College Library Center	optional	
+Online Computer Library Center	optional	OCLC
+Reference and User Services Association	optional	RUSA
+journal holdings	optional	physical journal holdings
+Colorado State University	optional	CSU
+RapidILL	optional	
+resource sharing solution	optional	
+Ex Libris	optional	
+voluntary association	optional	
+affiliation	optional	
+university system	optional	
+campus	optional	
+community of libraries	optional	communities of libraries
+research interest	optional	
+Research Libraries Group	optional	RLG
+Center for Research Libraries	optional	CRL
+buy-in membership system	optional	membership system
+Libraries Very Interested in Sharing	optional	LVIS
+Amigos	optional	
+National Network of Libraries of Medicine	optional	
+National Library of Medicine	optional	
+request routing system	optional	
+DOCLINE	optional	
+resource	optional	
+South African Bibliographic and Information Network	optional	SABINET
+Ghana Inter-Library Lending and Document Delivery Network	optional	GILLDDNET
+Consortium of Academic and Research Libraries	optional	CARLIGH
+network	optional	
+Consorcio Iberoamericano para la Educación en Ciencia y Tecnología	optional	ISTEC
+institution	optional	
+science and technology material	optional	
+software	optional	
+Celsius	optional	
+consortium initiative	optional	
+Consorcio de Bibliotecas Universitarias de El Salvador	optional	CBUES
+resource sharing consortium	optional	
+affiliated institution	optional	
+website	optional	
+PEB	optional	PEB ILL network
+ILL network	optional	
+SUPEB	optional	SUPEB ILL software
+Gateway Bayern	optional	GB
+Bavarian State Library	optional	
+DELNET	optional	Developing Library Network|Delhi Library Network
+National Diet Library	optional	
+resource sharing hub	optional	
+Japanese-language material	optional	
+China Academic Library and Information System	optional	CALIS
+academic library consortium	optional	
+Trove	optional	
+National Library of New Zealand	optional	Te Puna Mātauranga o Aotearoa
+service	optional	
+method	optional	
+usefulness	optional	
+establishment	optional	
+development	optional	
+tool	optional	

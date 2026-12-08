@@ -40,6 +40,17 @@ _MEANS = {
     "de": [re.compile(rf"^unter (?:einem |einer |dem |der |den |einen )?{_T} (?:versteht man|verstehen wir|wird|werden|ist|sind)\s+(?P<definition>.{{8,}}?)(?: verstanden| zu verstehen)?[.]?$", re.I),
            re.compile(rf"^(?:der begriff |die bezeichnung |der ausdruck )?(?:ein |eine |der |die |das )?{_T} (?:bezeichnet|bedeutet|ist definiert als|wird definiert als|steht für|meint)\s+(?P<definition>.{{8,}})$", re.I)],
 }
+# In a law or a standard a term is often defined "for the purposes of" the text: the qualifier stands between the term and the verb
+_MEANS["en"].append(re.compile(rf"^(?:the (?:term|expression|word) )?(?:an? |the )?{_T},? (?:as used in|for (?:the )?purposes? of|within the meaning of|in the sense of) [^,;:]{{3,60}}?,? "
+                               rf"(?:shall mean|means|is|are|includes?|refers to)\s+(?P<definition>.{{8,}})$", re.I))
+_MEANS["de"].append(re.compile(rf"^(?:ein |eine |der |die |das )?{_T} im sinne (?:dieses|dieser|des|der|von) [^,;:]{{2,60}}? (?:ist|sind|bedeutet|bezeichnet|umfasst)\s+(?P<definition>.{{8,}})$", re.I))
+# In a list of definitions each entry opens with its term in quotes and goes straight on with the meaning: „Empfänger“ eine Stelle, der …
+_HEADWORD = re.compile(rf"^[{_Q}](?P<label>[^{_Q}]{{2,90}})[{_Q}]\s*(?:[:–—=]\s*|(?:means|bedeutet|ist|sind|is|are)\s+)?(?P<definition>[^\s{_Q}:–—=].{{8,}})$")
+# A name set in bold that opens a paragraph or a sentence, closed by a full stop or a colon, with what it is after it:
+# "Private cloud. The infrastructure is run for one organisation." (a run-in heading)
+_RUN_IN = re.compile(r"^\s*(?:\((?P<short>[^)]{1,14})\)\s*)?[.:]\s+(?=[A-ZÄÖÜ„“\"(])")
+_NOT_A_NAME = re.compile(r"^(?:notes?|hinweise?|examples?|beispiele?|sources?|quellen?|see|siehe|important|wichtig|warning|achtung|tips?|tipps?|caution|vorsicht|figure|abbildung|table|tabelle|"
+                         r"summary|zusammenfassung|stand|status|datum|date|version|author|autor|contact|kontakt)$", re.I)
 # a name set in quotes inside brackets after what it names: … (the "Supplier"), … (nachfolgend „Auftragnehmer“)
 _NAMED = {
     "en": re.compile(rf"\((?:each,? )?(?:hereinafter |hereafter |together,? |collectively,? |individually,? )?(?:referred to as |called )?(?:the |an? )?[{_Q}](?P<term>[^{_Q}]{{2,60}})[{_Q}]\)", re.I),
@@ -52,6 +63,20 @@ _ALSO = {
 # "X is a Y that …": X opens the sentence (an aside between commas may follow it), then what it is, with its article
 _IS_A = {"en": re.compile(r"^(?:an? |the )?(?P<term>[^,;:()]{2,70}?)(?: \([^)]{1,14}\))?(?:, [^,]{3,70},)? (?:is|are) (?P<definition>(?:an?|the|any|one of the) .{10,})$", re.I),
          "de": re.compile(r"^(?:ein |eine |der |die |das )?(?P<term>[^,;:()]{2,70}?)(?: \([^)]{1,14}\))?(?:, [^,]{3,70},)? (?:ist|sind) (?P<definition>(?:ein|eine|einer|der|die|das|jede|jeder|jedes) .{10,})$", re.I)}
+# "Xs are Ys that …": a term without an article, said to be a kind of thing and then narrowed down
+_IS_KIND = {"en": re.compile(r"^(?P<term>[^,;:()]{2,70}?)(?: \([^)]{1,40}\))? (?:is|are) (?P<definition>.{12,})$", re.I),
+            "de": re.compile(r"^(?P<term>[^,;:()]{2,70}?)(?: \([^)]{1,40}\))? (?:ist|sind) (?P<definition>.{12,})$", re.I)}
+_NARROWS = {"en": re.compile(r"^,? (?:that|which|who|whose|with|of|for|in|on|relating to|related to|used|consisting|made|where|whereby)\b", re.I),
+            "de": re.compile(r"^(?:, (?:die|der|das|den|dem|deren|dessen|welche[rsnm]?|bei|in|mit|für|auf|an|durch)| (?:mit|für|zur|zum|von|des|der|eines|einer|in|bei|aus))\b", re.I)}
+# "… is called X", "… heißt X", "… wird als X bezeichnet", "Als X wird … bezeichnet": the name comes after what it names
+_CALLED = {
+    "en": [re.compile(rf"^(?P<definition>.{{12,}}?),? (?:is|are)(?: also| commonly| often| usually| sometimes| generally)? (?:called|known as|referred to as|termed) (?:an? |the )?[{_Q}]?(?P<term>[^{_Q},;:()]{{2,70}}?)[{_Q}]?$", re.I)],
+    "de": [re.compile(rf"^(?P<definition>.{{12,}}?),? (?:heißt|heißen|nennt man)(?: auch)? (?:ein |eine |einen |der |die |das |den )?[{_Q}]?(?P<term>[^{_Q},;:()]{{2,70}}?)[{_Q}]?$", re.I),
+           re.compile(rf"^(?P<definition>.{{12,}}?),? (?:wird|werden)(?: auch| oft| häufig| meist)? (?:als )?(?:ein |eine |einen |der |die |das )?[{_Q}]?(?P<term>[^{_Q},;:()]{{2,60}}?)[{_Q}]? (?:bezeichnet|genannt)$", re.I),
+           re.compile(rf"^als (?:ein |eine |einen |der |die |das )?[{_Q}]?(?P<term>[^{_Q},;:()]{{2,60}}?)[{_Q}]? (?:wird|werden|bezeichnet man) (?P<definition>.{{12,}})$", re.I)],
+}
+_NAMING_VERBS = {"called", "known", "referred", "termed", "heißt", "heißen", "nennt", "bezeichnet", "genannt"}
+_POINTS_BACK = {"en": re.compile(r"^(?:this|that|these|those|it|they|such|which|he|she|there)\b", re.I), "de": re.compile(r"^(?:dies|diese[rsmn]?|das|es|sie|er|solche[rsmn]?|man|hier|dort)\b", re.I)}
 _SUCH_AS = {"en": re.compile(r"^,? ?(?:such as|including|like|for example|e\.g\.|especially|in particular)[,:]? $", re.I),
             "de": re.compile(r"^,? ?(?:wie|wie z\. ?b\.|wie zum beispiel|wie etwa|z\. ?b\.|zum beispiel|beispielsweise|insbesondere|einschließlich|darunter)[,:]? $", re.I)}
 _AND = {"en": re.compile(r"^(?:, | and | or |, and |, or )$", re.I), "de": re.compile(r"^(?:, | und | oder | sowie )$", re.I)}
@@ -72,6 +97,14 @@ _GENERIC_MOD = {"en": {"new", "old", "other", "same", "different", "various", "c
 
 def _key(text: str) -> str:
     return re.sub(r"\s+", " ", text.lower()).strip(" .,;:()" + _Q)
+
+
+# what counts a paragraph, a list entry or a footnote and stands before its text: "(a) ", "2. ", "b) ", or a bare footnote number before a capital
+_COUNTER = re.compile(rf"^\s*(?:\(?(?:\d{{1,3}}|[a-z]{{1,2}}|[ivx]{{1,4}})[.)]|\d{{1,3}})\s+(?=[A-ZÄÖÜ{_Q}(])")
+
+
+def _uncounted(text: str) -> str:
+    return _COUNTER.sub("", text, count=1)
 
 
 def _sentence_case(text: str) -> str:
@@ -119,12 +152,13 @@ def _word_key(t, lang: str, head: bool) -> str:
 
 class _Found:
     """All that is known about one phrase."""
-    __slots__ = ("key", "lang", "n", "count", "alone", "forms", "where", "sections", "sentences", "also", "definition", "defined_by", "broader", "narrower", "inside", "heads", "pages", "named")
+    __slots__ = ("key", "lang", "n", "count", "alone", "tail", "forms", "where", "sections", "sentences", "also", "definition", "defined_by", "broader", "narrower", "inside", "heads", "pages", "named")
 
     def __init__(self, key: str, lang: str, n: int):
         self.key, self.lang, self.n = key, lang, n
         self.count = 0                # every time it stands in the text
         self.alone = 0                # of these, the times it is the whole phrase, not a part of a longer one
+        self.tail = 0                 # the times it ends the run of words it stands in: its last word is the noun the whole run is about
         self.forms: Counter = Counter()
         self.where: Counter = Counter()
         self.sections: set = set()
@@ -139,10 +173,21 @@ class _Found:
         self.named = 0                # the times it is the name of an organisation, a place or a person, or a piece of one
 
 
+# sections that list where things come from or where to read on: authors, titles, publishers, links. Nothing in them is a term of the document.
+_SOURCES_HEAD = re.compile(r"^\W*(?:\d+(?:\.\d+)*\.?\s+)?(?:references?|notes(?: and references)?|footnotes?|endnotes?|bibliography|works cited|citations?|sources|further reading|external links|see also|"
+                           r"literatur(?:verzeichnis|hinweise|angaben)?|einzelnachweise|quellen(?:verzeichnis|angaben)?|weblinks|siehe auch|anmerkungen|fußnoten|belege|nachweise|weiterführende literatur)\W*$", re.I)
+
+
+def _in_sources(section: str) -> bool:
+    return bool(_SOURCES_HEAD.match(section.split(" · ")[0].rsplit(" › ", 1)[-1]))
+
+
 def _units(blocks: list[dict]) -> list[dict]:
     """The pieces of text to parse: a block, or a cell of a table, each knowing where it stands."""
     out = []
     for b in blocks:
+        if _in_sources(b.get("section") or "") and b["kind"] != "heading":
+            continue
         base = {"page": b.get("page"), "section": b.get("section") or "", "strong": b.get("strong") or [], "glossary": bool(_GLOSSARY_HEAD.search(b.get("section") or ""))}
         if b["kind"] == "table":
             for r, row in enumerate(b.get("rows") or []):
@@ -260,6 +305,7 @@ def scan(blocks: list[dict], limit: int = 200) -> dict:
                             is_whole = i == 0 and j == len(run) - 1
                             f.count += 1
                             f.alone += is_whole
+                            f.tail += j == len(run) - 1
                             f.forms[doc[part[0].i:part[-1].i + 1].text] += 1
                             f.where[u["where"]] += 1
                             if _key(doc[part[0].i:part[-1].i + 1].text) in strong:
@@ -314,9 +360,49 @@ def scan(blocks: list[dict], limit: int = 200) -> dict:
             found[key].where["glossary"] += 1
             found[key].forms[" ".join(term.split()).strip(" " + _Q)] += 5
             define(key, meaning, "table", True)
+    blocks = [b for b in blocks if not _in_sources(b.get("section") or "")]
     for b in blocks:
+        if b["kind"] in ("text", "item") and b.get("strong"):
+            text, marks = b["text"], []
+            for name in dict.fromkeys(x.strip(" .:") for x in b["strong"]):
+                at = text.find(name) if name else -1
+                while at >= 0:
+                    whole = name + ")" if name.count("(") > name.count(")") and text[at + len(name):at + len(name) + 1] == ")" else name      # a bracket the reader cut off
+                    if at == 0 or text[:at].rstrip()[-1:] in ".:;!?":      # it opens the paragraph or a sentence
+                        marks.append((at, whole))
+                    at = text.find(name, at + len(name))
+            marks.sort()
+            for n, (at, name) in enumerate(marks):
+                m = _RUN_IN.match(text[at + len(name):])
+                inside = re.match(r"^(?P<long>.*\S)\s*\((?P<short>[^)]{1,14})\)$", name)      # the short form set in bold with the name: "Software as a Service (SaaS)."
+                short = inside.group("short") if inside else m.group("short") if m else None
+                name = inside.group("long") if inside else name
+                if not m or not 1 <= len(name.split()) <= 6 or _NOT_A_NAME.match(name) or (" " not in name and nlp.zipf(name, main) >= 5.0):
+                    continue
+                rest = text[at + len(marks[n][1]) + m.end():marks[n + 1][0] if n + 1 < len(marks) else len(text)].strip()
+                meaning = " ".join(re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ„“\"])", rest)[:2])      # what it is, and one sentence more
+                if len(meaning.split()) < 5:
+                    continue
+                key = _named_term(found, name, main, b)
+                if key:
+                    found[key].where["defined"] += 1
+                    found[key].forms[name] += 5
+                    define(key, meaning, "line", True)
+                    if short and short not in found[key].also and _key(short) != key:
+                        found[key].also.append(short)
+    for b in blocks:
+        if b["kind"] in ("text", "item") and _GLOSSARY_HEAD.search(b.get("section") or ""):
+            m = _HEADWORD.match(_uncounted(b["text"]))
+            if m:
+                key = _named_term(found, m.group("label"), main, b)
+                if key:
+                    found[key].where["glossary"] += 1
+                    found[key].where["defined"] += 1
+                    found[key].forms[" ".join(m.group("label").split())] += 5
+                    define(key, m.group("definition"), "table", True)
+                continue
         if b["kind"] in ("text", "item"):
-            m = _GLOSS_LINE.match(b["text"])
+            m = _GLOSS_LINE.match(_uncounted(b["text"]))
             if m and len(m.group("label").split()) <= 6:
                 label = m.group("label").strip(" " + _Q)
                 # "Threshold: none", "Tested by: …" on a form are a field and its value, not a term and its meaning. Outside a
@@ -431,20 +517,30 @@ def _lookup(found: dict, text: str, lang: str, whole: bool = False) -> str | Non
     return None
 
 
-def _add_plain(found: dict, text: str, lang: str, block: dict) -> str | None:
+def _add_plain(found: dict, text: str, lang: str, block: dict, words: int = 6) -> str | None:
     """A term the grammar did not see as a phrase but a glossary names: taken as it is written."""
     text = text.strip(" " + _Q)
     key = _key(text)
-    if len(key) < 2 or len(text.split()) > 6:
+    if len(key) < 2 or len(text.split()) > words:
         return None
     f = found.setdefault(key, _Found(key, lang, len(text.split())))
     f.count += 1
     f.alone += 1
+    f.tail += 1
     f.forms[text] += 1
     f.sections.add(block.get("section") or "")
     if block.get("page"):
         f.pages.add(block["page"])
     return key
+
+
+def _named_term(found: dict, text: str, lang: str, unit: dict) -> str | None:
+    """The phrase a document names outright (the headword of a definition): the phrase the grammar saw, or else the
+    words as they are written. A term with "of" or a genitive inside (Einschränkung der Verarbeitung) is only got this way."""
+    text = re.sub(rf"^(?:{'|'.join(sorted(_DET[lang], key=len, reverse=True))})\s+", "", " ".join(text.split()).strip(" " + _Q), flags=re.I)
+    if not 2 <= len(text) <= 90 or len(text.split()) > 7 or not any(c.isalpha() for c in text):
+        return None
+    return _lookup(found, text, lang, whole=True) or _add_plain(found, text, lang, {"section": unit.get("section"), "page": unit.get("page")}, words=7)
 
 
 def _other_name(found: dict, long: str, other: str, lang: str) -> None:
@@ -468,6 +564,10 @@ def _read_sentence(sent, lang: str, spans: list, found: dict, define, hints: lis
     """What one sentence says about its terms: a definition, another name, a kind-of."""
     text = sent.text.strip()
     lead = len(sent.text) - len(sent.text.lstrip())
+    if sent.start == 0:                               # "(a) Day pass means …", "1 An overdue item is …": the counter is not part of the sentence
+        counter = _COUNTER.match(text)
+        if counter:
+            lead, text = lead + counter.end(), text[counter.end():]
     spans = [(a - lead, b - lead, k, w, i, j) for a, b, k, w, i, j in spans]
     strong = unit["glossary"] or bool(unit["strong"])
     body = text.rstrip(".;")
@@ -476,9 +576,11 @@ def _read_sentence(sent, lang: str, spans: list, found: dict, define, hints: lis
         m = rx.match(body)
         if m:
             s = _span_at(spans, m.start("term"), m.end("term"), whole_only=False)
-            if s and s[1] >= m.end("term") - 1:
-                define(s[2], m.group("definition"), "means", True)
-                found[s[2]].where["defined"] += 1
+            # the phrase must be the whole of what is named: of "Besitzer von Abfällen" the grammar sees only the two nouns
+            key = s[2] if s and s[1] >= m.end("term") - 1 and s[0] - m.start("term") <= 1 else _named_term(found, m.group("term"), lang, unit)
+            if key:
+                define(key, m.group("definition"), "means", True)
+                found[key].where["defined"] += 1
             break
     # 2. … (the "Supplier"): the name stands for what comes before the brackets
     for m in _NAMED[lang].finditer(text):
@@ -507,7 +609,9 @@ def _read_sentence(sent, lang: str, spans: list, found: dict, define, hints: lis
     if m and not text.endswith("?"):
         s = _span_at(spans, m.start("term"), m.end("term"))
         rest = m.group("definition")
-        common = s is not None and " " not in s[2] and nlp.zipf(s[2], lang) >= 5.0        # "the result is a …": an everyday word, not a term being defined
+        # "the result is a …": an everyday word, not a term being defined. "An event is any …" speaks of the kind of thing as such, and does define it.
+        generic = bool(re.match(r"^(?:an?|ein|eine)\s", text, re.I))
+        common = s is not None and " " not in s[2] and nlp.zipf(s[2], lang) >= 5.0 and not generic
         if s and s[0] == m.start("term") and s[1] == m.end("term") and not common and len(rest.split()) >= 5:
             define(s[2], rest, "is", strong)
             found[s[2]].where["defined"] += 1
@@ -518,6 +622,60 @@ def _read_sentence(sent, lang: str, spans: list, found: dict, define, hints: lis
                     broad = after[1]
                 if broad[2] != s[2] and broad[0] - m.start("definition") <= 12:
                     hints.append((s[2], broad[2]))
+    # 4b. "Adverse events are events with a bad outcome": no article, but a kind of thing (a phrase of its own) that is then narrowed down
+    k = None if m else _IS_KIND[lang].match(body)
+    if k and not text.endswith("?"):
+        s = _span_at(spans, k.start("term"), k.end("term"))
+        kind = next((x for x in sorted(spans, key=lambda x: (x[0], -x[1])) if x[3] and 0 <= x[0] - k.start("definition") <= 20), None)
+        common = s is not None and " " not in s[2] and nlp.zipf(s[2], lang) >= 5.0
+        if s and kind and s[0] == k.start("term") == 0 and s[1] == k.end("term") and not common and kind[2] != s[2] and _NARROWS[lang].match(body[kind[1]:kind[1] + 30]):
+            define(s[2], k.group("definition"), "is", strong)
+            found[s[2]].where["defined"] += 1
+            hints.append((s[2], kind[2]))
+    # 4c. "… is called X": what stands before the verb is what X means; X must be a phrase the grammar saw
+    for rx in _CALLED[lang]:
+        c = rx.match(body)
+        if not c:
+            continue
+        # what is named is the subject of the naming verb, with all that hangs on it; where the grammar finds none, the words before the verb
+        verb = next((t for t in sent if t.lower_ in _NAMING_VERBS), None)
+        subject = next((x for h in (verb, verb.head if verb is not None else None) if h is not None for x in h.children if x.dep_ in ("nsubj", "nsubjpass", "sb")), None)
+        if subject is not None and subject.right_edge.i - subject.left_edge.i >= 2:
+            meaning = sent.doc[subject.left_edge.i:subject.right_edge.i + 1].text
+        else:
+            meaning = c.group("definition")
+        meaning = re.sub(r"\s+(?:bezeichnet|genannt)\b", "", meaning).strip(" ,")
+        names = [n.strip() for n in re.split(r" (?:or|oder|bzw\.) ", c.group("term")) if n.strip()]
+        key = _lookup(found, re.sub(rf"^(?:{'|'.join(_DET[lang])})\s+", "", names[0], flags=re.I), lang, whole=True) if names else None
+        if key and len(meaning.split()) >= 3 and not _POINTS_BACK[lang].match(meaning) and _key(meaning) != key:
+            define(key, meaning, "is", strong)
+            found[key].where["defined"] += 1
+            for other in names[1:]:
+                other = re.sub(rf"^(?:{'|'.join(_DET[lang])})\s+", "", other, flags=re.I)
+                if _key(other) != key and other not in found[key].also and len(other) <= 60:
+                    found[key].also.append(other)
+        break
+    # 4d. "… in ein Buch eingetragen (Bandkatalog)": a name in brackets right after a verb names what the clause describes
+    toks = list(sent)
+    for i, t in enumerate(toks):
+        if t.text != "(" or i == 0 or toks[i - 1].pos_ not in ("VERB", "AUX"):
+            continue
+        j = next((n for n in range(i + 1, min(i + 6, len(toks))) if toks[n].text == ")"), None)
+        if j is None or j == i + 1:
+            continue
+        inner = toks[i + 1:j]
+        name = sent.doc[inner[0].i:inner[-1].i + 1].text
+        if (len(name) < 4 or name.isupper() or inner[-1].pos_ not in ("NOUN", "PROPN") or any(x.pos_ in ("CCONJ", "VERB", "AUX", "ADP", "NUM", "PUNCT") and x.text != "-" for x in inner)
+                or (lang == "de" and not inner[-1].text[:1].isupper())):
+            continue
+        clause = sent.text[:t.idx - sent.start_char]
+        clause = re.sub(r"^\s*(?:,|;)?\s*(?:or|and|oder|und|sowie)\s+", "", clause[clause.rfind(")") + 1:]).strip(" ,;")
+        if len(clause.split()) < 4:
+            continue
+        key = _named_term(found, name, lang, unit)
+        if key:
+            define(key, clause, "named", False)
+            found[key].where["defined"] += 1
     # 5. "Ys such as A, B and C"
     whole = sorted((s for s in spans if s[3]), key=lambda s: s[0])
     for n, y in enumerate(whole[:-1]):
@@ -603,10 +761,26 @@ def _rank(found: dict, limit: int) -> list[dict]:
             score *= 0.4                              # "the next working day", "in den meisten Fällen"
         if f.where["heading"] and f.count == f.where["heading"] and f.n == 1 and not f.definition:
             score *= 0.4                              # a word that stands in a heading only: "Borrowing", "Ablauf"
-        scored.append((score, f, why))
+        if not f.definition and not f.also:
+            # How much a phrase has to show for itself grows with its length. Measured on real documents: of the phrases of
+            # three words and more that stand once and are not set apart, about one in fifty is a term; of German phrases
+            # of two words (a describing word and a noun: the language forms its terms as one word), about as few.
+            # in a section of definitions every term is listed once by design: how often it stands says nothing there
+            apart = f.where["strong"] or f.where["heading"] or f.where["thead"] or f.where["category"] or f.where["glossary"]
+            if f.tail == 0 and f.alone == 0:
+                score *= 0.3                          # never the end of its run of words: a piece that lacks the noun the run is about
+            length = len(f.forms.most_common(1)[0][0].split()) if f.forms else f.n      # as written: "multi-tenant model" is two words
+            if f.count == 1 and not apart:
+                if length >= 3:
+                    score *= 0.35
+                elif length == 2:
+                    score *= (0.35 if f.alone == 0 else 1.0) * (0.5 if f.lang == "de" and spec < 1.1 else 1.0)      # rare words on both sides keep it: "einspurige Kraftfahrzeuge"
+                elif f.alone and spec >= 1.0:
+                    score *= 1.25                     # one rare word standing by itself: in German usually a compound, and those are the terms
+        scored.append((score, f, why, own, spec))
     scored.sort(key=lambda x: (-x[0], x[1].key))
     out, names = [], {}
-    for score, f, why in scored:
+    for score, f, why, own, spec in scored:
         if score < ASK and not f.definition and not f.also:
             continue
         name = _name(f)
@@ -625,7 +799,8 @@ def _rank(found: dict, limit: int) -> list[dict]:
         names[f.key] = name
         out.append({"key": f.key, "name": name, "also": f.also[:6], "count": f.count, "sections": len(f.sections), "pages": sorted(f.pages)[:8], "score": round(score, 2),
                     "sure": bool(score >= SURE or f.definition), "weak": bool(score < KEEP and not f.definition and not f.also), "why": why, "definition": f.definition, "origin": "document" if f.definition else "",
-                    "evidence": evidence, "context": evidence[0]["text"] if evidence else "", "broader": f.broader, "lang": f.lang})
+                    "evidence": evidence, "context": evidence[0]["text"] if evidence else "", "broader": f.broader, "lang": f.lang,
+                    "words": f.n, "own": round(own, 2), "specific": round(spec, 2), "alone": f.alone, "tail": f.tail, "marks": sorted(k for k, v in f.where.items() if v and k in ("heading", "strong", "thead", "category", "glossary", "defined"))})
         if len(out) >= limit:
             break
     kept = {t["key"] for t in out}

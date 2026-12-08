@@ -1,0 +1,126 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+thesaurus	defined	thesauri|information retrieval thesaurus|information retrieval thesauri
+content object	defined	
+controlled vocabulary	term	controlled vocabularies
+information retrieval	term	
+preferred term	term	
+indexing	term	
+metadata	term	
+indexer	term	
+searcher	term	
+synonym	term	
+quasi-synonym	term	
+broader term	term	
+narrower term	term	
+lead-in entry	term	lead-in entries
+index term	term	
+classification scheme	term	
+subject heading scheme	term	
+taxonomy	term	taxonomies
+ontology	term	ontologies
+knowledge organization system	term	
+precision	term	
+recall	term	
+semantic ambiguity	term	
+concept	term	
+term	term	
+facet	term	
+multilingual thesaurus	term	multilingual thesauri
+monolingual thesaurus	term	monolingual thesauri
+thesaurus construction	term	
+equivalent term	term	
+information retrieval system	term	
+interoperability	term	
+semantic metadata	optional	
+semantic manifestation	optional	manifestation
+storage	optional	
+retrieval	optional	
+uniformity	optional	uniformity of language
+consistency	optional	
+item	optional	
+website	optional	
+source of information	optional	
+subject	optional	
+international standard	optional	
+structured vocabulary	optional	controlled and structured vocabulary
+vocabulary	optional	vocabularies
+relationship	optional	
+list of words	optional	
+word	optional	
+hierarchical relative position	optional	
+parent	optional	
+child	optional	
+set of rules	optional	rule
+collection of information	optional	
+collection	optional	
+scholar	optional	
+document	optional	
+classification code	optional	
+list	optional	
+Thesaurus of ASTIA Descriptors	optional	
+Chemical Engineering Thesaurus	optional	
+American Institute of Chemical Engineers	optional	
+Dupont thesaurus	optional	
+Thesaurus of Engineering and Scientific Terms	optional	TEST
+Engineers Joint Council	optional	
+US Department of Defense	optional	
+convention	optional	thesaurus rules and conventions
+multilingual capability	optional	
+conceptually organized display	optional	
+alphabetical presentation	optional	
+national standard	optional	
+UNESCO	optional	
+DIN 1463	optional	
+ISO 2788	optional	
+ISO 5964	optional	
+ISO 25964	optional	
+ANSI/NISO Z39.19	optional	ANSI/NISO Z39.19-2005|ANSI/NISO Z39.19-1993
+ANSI	optional	
+NISO	optional	
+ISO	optional	
+American National Standard for Thesaurus Structure, Construction, and Use	optional	
+guideline	optional	
+thesaurus development	optional	
+access to information	optional	
+multilingual application	optional	
+form of vocabulary	optional	
+reading list	optional	
+information bearing entity	optional	information bearing entities
+semantic conceptual expression	optional	
+hierarchical listing	optional	hierarchical listing of terms
+single word	optional	
+bound phrase	optional	
+Art & Architecture Thesaurus	optional	
+museum	optional	
+AGROVOC	optional	
+Food and Agriculture Organization	optional	
+AGRIS	optional	AGRIS database
+literature	optional	
+agricultural research	optional	
+broader concept	optional	
+narrower concept	optional	
+link	optional	
+search	optional	
+meaning	optional	
+user	optional	
+search result	optional	result
+irrelevant result	optional	
+language	optional	
+theme	optional	
+topic	optional	
+general thesaurus	optional	
+discipline	optional	
+field of study	optional	
+structure	optional	
+purpose	optional	
+BARTOC	optional	
+query expansion	optional	
+standard	optional	
+database	optional	
+content	optional	
+assignment	optional	
+innovation	optional	
+application	optional	
+element	optional	

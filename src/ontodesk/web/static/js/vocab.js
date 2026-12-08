@@ -18,11 +18,25 @@ function startVocab() {
   // what the list shows: a source, flags (no definition, suggested, possible duplicate), the order, the page
   let src = '', flags = new Set(), sort = { by: 'label', dir: 1 }, pageNo = 0, perPage = 50;
   try { perPage = [50, 100, 200].includes(+localStorage.getItem('ontodesk.vocab.per')) ? +localStorage.getItem('ontodesk.vocab.per') : 50; } catch (_) { /* no storage: the default */ }
-  const FLAGS = [['nodef', 'No definition', t => !t.definition.trim()], ['suggested', 'Suggested', t => t.suggested], ['dup', 'Possible duplicate', t => t.duplicate]];
+  let labelOf = new Map();             // the name of each term, to show what a term stands under
+  const hasChild = new Set();          // terms that have narrower terms: they are placed too, as the top of a tree or inside one
+  const placedIn = t => (t.broader || []).length > 0 || hasChild.has(t.iri);
+  const FLAGS = [['nodef', 'No definition', t => !t.definition.trim()], ['suggested', 'Suggested', t => t.suggested], ['dup', 'Possible duplicate', t => t.duplicate], ['loose', 'Not in the tree', t => !placedIn(t)]];
+  // Vocabulary and Taxonomy are two views of the same terms: a list and a tree. This switch stands at the top of both.
+  R.wordsSwitch = (now, terms, placed) => h('div', { class: 'ws-switch', role: 'tablist', 'aria-label': 'Two views of the same terms' },
+    ...[['vocab', 'List', `${Number(terms).toLocaleString()} ${terms === 1 ? 'term' : 'terms'}`, 'M5 6h14M5 12h14M5 18h14'], ['tax', 'Tree', `${Number(placed).toLocaleString()} placed`, 'M6 5v14M6 9h6v0M6 15h10M12 9v0']].map(([k, label, n, d]) =>
+      h('button', { type: 'button', role: 'tab', class: 'ws-tab' + (now === k ? ' on' : ''), 'aria-selected': String(now === k), title: k === 'vocab' ? 'The terms as a list: names, definitions, status' : 'The same terms as trees, from broad to narrow',
+        onclick: () => { if (now !== k) R.stage(k); } },
+        (() => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '15'); svg.setAttribute('height', '15'); svg.setAttribute('aria-hidden', 'true');
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.8'); path.setAttribute('stroke-linecap', 'round'); svg.append(path); return svg; })(),
+        h('strong', {}, label), h('span', {}, n))),
+    h('span', { class: 'ws-note' }, 'Two views of the same terms'));
   const RANK = { draft: 0, reviewed: 1, approved: 2 };
 
   async function load() {
     data = await api('/api/vocab');
+    labelOf = new Map(data.terms.map(t => [t.iri, t.label]));
+    hasChild.clear(); for (const t of data.terms) for (const b of t.broader || []) hasChild.add(b);
     if (sel && !data.terms.some(t => t.iri === sel)) sel = null;
     picks = new Set([...picks].filter(i => data.terms.some(t => t.iri === i)));
     if (R.refreshShell) R.refreshShell();
@@ -130,6 +144,7 @@ function startVocab() {
             else if (e.key === 'F2') { e.preventDefault(); editDefinition(t, def); }
           } },
           tick, h('div', { class: 'vc-main' }, h('strong', { title: t.label }, t.label),
+            (() => { const up = (t.broader || []).map(i => labelOf.get(i)).filter(Boolean)[0]; return up ? h('button', { class: 'vc-under', type: 'button', title: `Stands under ${up} in the tree. Click to see it there.`, onclick: e => { e.stopPropagation(); if (R.taxonomyOpen) R.taxonomyOpen(t.iri); } }, '↳ ' + up) : null; })(),
             t.suggested ? h('span', { class: 'vc-sug', title: 'Suggested; not reviewed yet' }, 'suggested') : null, t.duplicate ? h('span', { class: 'vc-sug dup', title: 'May be the same as another term: see Find duplicates' }, 'duplicate?') : null),
           def, h('div', { class: 'vc-alt', title: t.alt.join(', ') }, t.alt.join(', ')), h('div', { class: 'vc-source', title: t.source }, t.source), h('span', { class: 'vc-status ' + t.status, title: t.note || null }, t.status));
       });
@@ -166,8 +181,9 @@ function startVocab() {
     const btn = (label, cls, run, title) => h('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', title: title || null, onclick: run }, label);
     put(page, h('div', { class: 'vocab words vt' },
       h('div', { class: 'vt-head' },
-        h('div', {}, h('h1', {}, 'Vocabulary'), h('p', {}, `${count(terms.length, 'term')}` + (data.undefined ? ` · ${data.undefined} without a definition` : '') + ' · kept in ', h('code', {}, data.file))),
-        h('div', { class: 'vt-acts' }, btn('Find duplicates', '', openDuplicates), btn('Export…', '', () => openExport(matches())), btn('Import…', '', openImport), btn('+ Term', 'primary', () => { adding = true; sel = null; paint(); }))),
+        h('div', {}, R.wordsSwitch('vocab', terms.length, terms.filter(placedIn).length), h('h1', {}, 'Vocabulary'),
+          h('p', {}, `${count(terms.length, 'term')}` + (data.undefined ? ` · ${data.undefined} without a definition` : '') + ' · kept in ', h('code', {}, data.file))),
+        h('div', { class: 'vt-acts' }, btn('Find duplicates', '', openDuplicates), btn('Add to ontology…', '', openOntology), btn('Export…', '', () => openExport(matches())), btn('Import…', '', openImport), btn('+ Term', 'primary', () => { adding = true; sel = null; paint(); }))),
       h('div', { class: 'vt-tools' },
         h('div', { class: 'vt-tabs', role: 'group', 'aria-label': 'Show terms by status' }, chip('', 'All', terms.length), ...STATES.map(([k, l]) => chip(k, l, c[k]))),
         h('span', { class: 'vc-sp' }),
@@ -270,7 +286,12 @@ function startVocab() {
         adding ? null : h('div', { class: 'vd-status' }, steps,
           h('div', { class: 'vd-next' }, ...next),
           h('span', { class: 'vc-hint' }, t.status === 'draft' && noDef ? 'Needs a definition before it can be reviewed.' : t.note ? t.note + '.' : '')),
-        field('Name', f.label), field('Definition', f.definition), field('Also called', f.alt, 'Separate names with commas.'), field('Source', f.source), err),
+        field('Name', f.label), field('Definition', f.definition), field('Also called', f.alt, 'Separate names with commas.'), field('Source', f.source),
+        adding ? null : (() => {      // where the term stands in the taxonomy, and the way there
+          const up = (t.broader || []).map(i => (data.terms.find(x => x.iri === i) || {}).label).filter(Boolean)[0];
+          return h('div', { class: 'vd-tax' }, h('span', { class: 'vd-label' }, 'Broader term'), h('span', { class: up ? '' : 'dt-muted' }, up || 'Not placed in the taxonomy'),
+            h('button', { class: 'btn link', type: 'button', onclick: () => R.taxonomyOpen && R.taxonomyOpen(t.iri) }, up ? 'Show in Taxonomy' : 'Place it'));
+        })(), err),
       h('div', { class: 'vd-foot' }, save,
         adding ? h('button', { class: 'btn', type: 'button', onclick: () => closeDetail() }, 'Cancel') : undo, adding ? null : rest, h('span', { class: 'vc-sp' }),
         adding ? null : armed('Delete', 'Delete this term?', async () => { await send('/api/vocab/remove', 'POST', { iris: [t.iri] }); toast(`Deleted ${t.label}.`); picks.delete(t.iri); sel = null; await show(); })));
@@ -461,8 +482,9 @@ function startVocab() {
   }
   function review(st) {
     const KIND = { clash: ['Same name, another meaning', 'The vocabulary has this name with a different definition.'], same: ['Already there under another name', 'Add the new name to the existing term, or keep them apart.'],
-      new: ['New', 'Not in the vocabulary yet.'], there: ['Already in the vocabulary', 'Nothing to do.'] };
-    const items = st.terms.map(t => ({ t, on: (t.match.kind === 'new' || t.match.kind === 'same') && t.sure !== false, as: t.match.kind === 'same' ? 'alt' : 'add' }));
+      new: ['New', 'Not in the vocabulary yet.'], there: ['Already in the vocabulary', 'Nothing to do.'], left: ['Left out by the assistant', 'It did not take these for terms. Tick one to bring it back.'] };
+    const items = st.terms.map(t => ({ t, on: (t.match.kind === 'new' || t.match.kind === 'same') && t.sure !== false && !t.dropped, as: t.match.kind === 'same' ? 'alt' : 'add' }));
+    const shown = st.terms.filter(x => !x.dropped);      // what the assistant left out is listed apart and not counted
     const ORIGIN = { document: ['from the document', 'The document says this itself'], assistant: ['drafted', 'Written by the assistant from the sentences below. Check it.'] };
     const whereOf = e => [e.file || '', e.page ? 'p. ' + e.page : '', e.section || ''].filter(Boolean).join(' · ');
     let onlyFile = '';                               // a batch: the list can be narrowed to the terms of one file
@@ -470,12 +492,26 @@ function startVocab() {
     const err = h('div', { class: 'err', role: 'alert' }), note = h('span', { class: 'dt-muted' });
     const add = h('button', { class: 'btn primary', type: 'button' }, 'Add');
     const tell = () => { const n = items.filter(i => i.on && i.t.match.kind !== 'there' && (!onlyFile || (i.t.files || []).includes(onlyFile))).length; note.textContent = n ? `${count(n, 'term')} accepted` : 'Tick what you accept.'; add.disabled = !n; add.textContent = n ? `Add ${count(n, 'term')}` : 'Add'; };
+    // how strongly the app takes a phrase for a term, and how often it stands in the text
+    const uses = t => t.count || (t.evidence || []).length || 0;
+    const rank = t => {
+      const sc = Number(t.score) || 0, level = sc >= 2.6 ? 3 : sc >= 1.15 ? 2 : sc > 0 ? 1 : 0, n = uses(t);
+      if (!level && !n) return null;
+      const word = ['', 'low', 'medium', 'high'][level];
+      return h('span', { class: 'as-rank', title: (level ? `Relevance ${word} (${sc.toFixed(1)}): how often the phrase stands for itself, how unusual its words are, and where it stands (a definition, bold, a heading). ` : 'Named by the assistant; the app did not rank it. ')
+        + `Stands ${n === 1 ? 'once' : n + ' times'} in the text.` },
+        level ? h('span', { class: 'as-bars', 'aria-hidden': 'true' }, [1, 2, 3].map(k => h('i', { class: k <= level ? 'on' : '' }))) : null,
+        level ? h('span', { class: 'as-score' }, sc.toFixed(1)) : null, h('span', { class: 'as-uses' }, `${n}×`));
+    };
+    let order = 'rank';               // within each group: by relevance, by how often it stands in the text, or by name
+    const sorted = list => (order === 'rank' ? list : [...list].sort(order === 'uses' ? (a, b) => uses(b.t) - uses(a.t) || (b.t.score || 0) - (a.t.score || 0) : (a, b) => a.t.name.localeCompare(b.t.name)));
     const row = i => {
       const t = i.t, kind = t.match.kind;
       const tick = h('input', { type: 'checkbox', 'aria-label': 'Accept ' + t.name }); tick.checked = i.on; tick.disabled = kind === 'there';
       tick.addEventListener('change', () => { i.on = tick.checked; tell(); });
       const name = text(t.name), def = h('textarea', { rows: '2', spellcheck: 'true', placeholder: st.plain ? 'No definition in the document. Write one, or let the assistant read the file.' : 'No definition: the sentences do not say what it is' }, t.definition), also = text(t.also.join(', '), { placeholder: 'other names' });
       const origin = t.definition && ORIGIN[t.origin] ? h('span', { class: 'ftag as-origin ' + t.origin, title: ORIGIN[t.origin][1] }, ORIGIN[t.origin][0]) : null;
+      const named = t.added ? h('span', { class: 'ftag as-origin assistant', title: 'The assistant named this term; the app had not found it. It stands in the document. Check it.' }, 'named by the assistant') : null;
       name.addEventListener('input', () => { t.name = name.value; });
       def.addEventListener('input', () => { t.definition = def.value; if (t.origin === 'document') { t.origin = ''; if (origin) origin.remove(); } });      // changed by hand: no longer the document's own words
       const others = (t.otherDefinitions || []).length ? h('div', { class: 'as-other' }, t.otherDefinitions.map(d => h('p', {}, h('b', {}, `${d.file} says: `), d.text,
@@ -492,15 +528,17 @@ function startVocab() {
         i.as = 'add';
       }
       return h('div', { class: 'as-item ' + kind }, tick,
-        h('div', { class: 'as-what' }, h('div', { class: 'as-line' }, name, origin, t.unsure && !st.plain ? h('span', { class: 'ftag warn', title: 'The sentences do not say what this means' }, 'unsure') : null, t.match.why ? h('span', { class: 'dt-muted' }, t.match.why) : null),
+        h('div', { class: 'as-what' }, h('div', { class: 'as-line' }, name, origin, named, t.unsure && !st.plain ? h('span', { class: 'ftag warn', title: 'The sentences do not say what this means' }, 'unsure') : null, t.match.why ? h('span', { class: 'dt-muted' }, t.match.why) : null, rank(t)),
           kind === 'there' ? h('span', { class: 'dt-muted' }, t.match.definition || 'in the vocabulary, without a definition') : def,
           kind === 'there' ? null : others,
           kind === 'there' ? null : h('div', { class: 'as-line' }, also, how),
           ev || (t.from ? h('span', { class: 'as-from', title: t.from }, 'seen in: ' + t.from) : null)));
     };
-    const groups = ['clash', 'same', 'new', 'there'].map(k => [k, items.filter(i => i.t.match.kind === k)]).filter(([, list]) => list.length);
+    const groups = ['clash', 'same', 'new', 'there'].map(k => [k, items.filter(i => i.t.match.kind === k && !i.t.dropped)]).filter(([, list]) => list.length);
+    const leftOut = items.filter(i => i.t.dropped && i.t.match.kind !== 'there');
     const listEl = h('div', { class: 'as-list' });
-    review.redraw = () => { put(listEl, ...groups.flatMap(([k, all]) => { const list = all.filter(i => !onlyFile || (i.t.files || []).includes(onlyFile)); return list.length ? [h('div', { class: 'as-group' }, h('strong', {}, `${KIND[k][0]} (${list.length})`), h('span', {}, KIND[k][1])), ...list.map(row)] : []; })); tell(); };
+    review.redraw = () => { put(listEl, ...groups.flatMap(([k, all]) => { const list = all.filter(i => !onlyFile || (i.t.files || []).includes(onlyFile)); return list.length ? [h('div', { class: 'as-group' }, h('strong', {}, `${KIND[k][0]} (${list.length})`), h('span', {}, KIND[k][1])), ...sorted(list).map(row)] : []; }),
+      (() => { const list = leftOut.filter(i => !onlyFile || (i.t.files || []).includes(onlyFile)); return list.length ? h('details', { class: 'as-left' }, h('summary', {}, h('strong', {}, `${KIND.left[0]} (${list.length})`), h('span', {}, KIND.left[1])), ...list.map(row)) : null; })()); tell(); };
     add.addEventListener('click', async () => {
       if (!allowed()) return;
       err.textContent = ''; add.disabled = true;
@@ -510,7 +548,7 @@ function startVocab() {
       if (dup) { err.textContent = `${dup.t.name} is already a term. Give it another name, or untick it.`; add.disabled = false; return; }
       try {
         const item = i => (i.as === 'alt' ? { id: i.t.id, action: 'alt', iri: i.t.match.iri, name: i.t.name, also: i.t.also, files: i.t.files }
-          : { id: i.t.id, action: 'add', name: i.t.name, definition: i.t.definition, also: i.t.also, origin: i.t.origin || '', page: i.t.page || null, files: i.t.files });
+          : { id: i.t.id, action: 'add', name: i.t.name, definition: i.t.definition, also: i.t.also, origin: i.t.origin || '', page: i.t.page || null, files: i.t.files, broader: i.t.broader || '' });
         const r = st.batch ? await send('/api/readings/apply', 'POST', { items: chosen.map(item) }) : await send('/api/assistant/terms/apply', 'POST', { source: source.value.trim(), items: chosen.map(item) });
         dlg.close();
         toast(`Added ${count(r.added, 'term')} as drafts` + (r.named ? `, ${count(r.named, 'new name')} on existing terms` : '') + (st.batch && r.left ? `. ${count(r.left, 'term')} still to review.` : '.'));
@@ -518,8 +556,8 @@ function startVocab() {
         only = ''; await show();
       } catch (e) { err.textContent = e.message; add.disabled = false; }
     });
-    const sure = items.filter(i => i.t.sure !== false && i.t.match.kind !== 'there').length, defined = st.terms.filter(x => x.origin === 'document').length;
-    const pick = (label, test) => h('button', { class: 'btn link', type: 'button', onclick: () => { items.forEach(i => { if (i.t.match.kind !== 'there') i.on = test(i); }); review.redraw(); } }, label);
+    const sure = items.filter(i => i.t.sure !== false && !i.t.dropped && i.t.match.kind !== 'there').length, defined = shown.filter(x => x.origin === 'document').length;
+    const pick = (label, test) => h('button', { class: 'btn link', type: 'button', onclick: () => { items.forEach(i => { if (i.t.match.kind !== 'there' && !i.t.dropped) i.on = test(i); }); review.redraw(); } }, label);
     const picks2 = st.terms.length ? h('p', { class: 'as-picks' }, 'Tick: ', pick('all', () => true), pick('the likely ones', i => i.t.sure !== false), pick('only those the document defines', i => i.t.origin === 'document'), pick('none', () => false)) : null;
     const files = st.files || [];
     const byFile = st.batch && files.length > 1 ? h('select', { class: 'vc-src', 'aria-label': 'Show the terms of one file' }, h('option', { value: '' }, `All ${files.length} files`), files.map(f => h('option', { value: f }, f))) : null;
@@ -527,11 +565,15 @@ function startVocab() {
     const several = st.batch && files.length > 1 ? st.terms.filter(x => (x.files || []).length > 1).length : 0;
     const forget = st.batch ? armed('Discard the list', 'Discard all of it?', async () => { await send('/api/readings', 'DELETE'); dlg.close(); toast('Discarded the list.'); refreshReadings(); }) : null;
     put(dlg, h('div', { class: 'body' }, h('h2', {}, st.batch ? 'Terms to review' : st.plain ? 'What the file holds' : 'What the assistant found'),
-      h('p', { class: 'chg-note' }, `${count(st.terms.length, 'term')} in ${st.batch ? count(files.length, 'file') : st.file}` + (st.kind === 'text' ? `: ${defined} defined by the ${files.length > 1 ? 'documents themselves' : 'document itself'}` + (st.plain ? '' : `, ${st.terms.filter(x => x.origin === 'assistant').length} defined by the assistant`)
-        + (several ? `, ${several} found in more than one file` : '') + (st.left_out ? `; the assistant left out ${count(st.left_out, 'phrase')} as not being terms` : '') + (st.skipped ? `; ${count(st.skipped, 'phrase')} went without the assistant, whose answer could not be read` : '') : '')
+      h('p', { class: 'chg-note' }, `${count(shown.length, 'term')} in ${st.batch ? count(files.length, 'file') : st.file}` + (st.kind === 'text' ? `: ${defined} defined by the ${files.length > 1 ? 'documents themselves' : 'document itself'}` + (st.plain ? '' : `, ${shown.filter(x => x.origin === 'assistant').length} defined by the assistant` + (shown.some(x => x.added) ? `, ${shown.filter(x => x.added).length} named by it` : ''))
+        + (several ? `, ${several} found in more than one file` : '') + (leftOut.length ? `; the assistant left out ${count(leftOut.length, 'phrase')}, listed at the end` : '') + (st.skipped ? `; ${count(st.skipped, 'phrase')} went without the assistant, whose answer could not be read` : '') : '')
         + `. The likely ones are ticked (${sure}).` + (st.scanned || st.pictures ? ` Read as pictures: ${[st.scanned ? count(st.scanned, 'scanned page') : '', st.pictures ? count(st.pictures, 'piece') + ' from pictures' : ''].filter(Boolean).join(', ')}. Check their spelling.` : '')),
       (st.partly || []).length ? h('p', { class: 'as-partly' }, h('b', {}, 'Not everything was read. '), st.partly.map(x => `${x.file}: ${x.notes.join('; ')}`).join(' · ') + '.') : null,
-      st.terms.length ? h('div', { class: 'as-picksrow' }, picks2, byFile) : null,
+      st.terms.length ? h('div', { class: 'as-picksrow' }, picks2, h('span', { class: 'as-sortrow' }, byFile, (() => {
+        const sel = h('select', { class: 'vc-src', 'aria-label': 'Order of the list' }, h('option', { value: 'rank' }, 'Sort: most relevant first'), h('option', { value: 'uses' }, 'Sort: most used first'), h('option', { value: 'name' }, 'Sort: by name'));
+        sel.addEventListener('change', () => { order = sel.value; review.redraw(); });
+        return sel;
+      })())) : null,
       st.status === 'failed' || (st.batch && st.error) ? h('p', { class: 'err' }, (st.plain ? 'Reading stopped: ' : 'The assistant stopped early: ') + st.error + (st.terms.length ? ' What it found until then is below.' : '')) : st.status === 'stopped' ? h('p', { class: 'dt-muted' }, 'Stopped. What was found until then is below.') : null,
       st.terms.length ? listEl : h('p', { class: 'dt-empty' }, 'No terms found.'),
       st.terms.length && !st.batch ? field('Source', source) : null, err,
@@ -547,14 +589,18 @@ function startVocab() {
     const err = h('div', { class: 'err', role: 'alert' }), okay = h('p', { class: 'dt-ok' });
     const WHAT = [['all', `All ${count(all, 'term')}`], ['shown', `What the table shows now (${shown.length})`], ['ticked', `The ticked terms (${ticked})`]].filter(([k]) => k === 'all' || (k === 'shown' && shown.length < all) || (k === 'ticked' && ticked));
     const KINDS = [['xlsx', 'Excel workbook', 'Terms with the ontology term of the same name beside them, and a sheet of open items. It can be changed and imported again.'],
-      ['csv', 'CSV', 'The same rows as plain text.'], ['ttl', 'SKOS (Turtle)', 'The vocabulary as it is kept, for other tools. Always all terms.']];
-    const iris = () => (kind === 'ttl' || what === 'all' ? null : what === 'ticked' ? [...picks] : shown.map(x => x.iri));
+      ['csv', 'CSV', 'The same rows as plain text.'], ['ttl', 'SKOS (Turtle)', 'For other tools: the terms with their trees, each tree named from its top down.']];
+    const iris = () => (what === 'all' ? null : what === 'ticked' ? [...picks] : shown.map(x => x.iri));
+    // some terms only: their broader terms come along unless this is unticked, so that no tree is cut
+    const up = h('input', { type: 'checkbox' }); up.checked = true;
+    const upRow = h('label', { class: 'vx-up' }, up, h('span', {}, 'With their broader terms, so that no term stands under one that is missing'));
+    const sync = () => { upRow.hidden = what === 'all' || !data.terms.some(x => (x.broader || []).length); };
     const seg = (items, get, set) => { const el = h('div', { class: 'vx-cards', role: 'radiogroup' }); const draw = () => put(el, items.map(([k, title, line]) =>
       h('button', { type: 'button', role: 'radio', class: 'as-card' + (get() === k ? ' on' : ''), 'aria-checked': String(get() === k), onclick: () => { set(k); draw(); } },
         h('span', { class: 'as-radio', 'aria-hidden': 'true' }), h('span', { class: 'as-cardtext' }, h('strong', {}, title), line ? h('span', {}, line) : null)))); draw(); return el; };
     const folder = text('', { placeholder: 'A folder on this computer', spellcheck: 'false' });
     try { folder.value = localStorage.getItem('ontodesk.vocab.folder') || ''; } catch (_) { /* nothing kept */ }
-    const body = () => ({ kind, iris: iris() });
+    const body = () => ({ kind, iris: iris(), broader: what !== 'all' && up.checked });
     const down = h('button', { class: 'btn primary', type: 'button' }, 'Download');
     down.addEventListener('click', async () => {
       err.textContent = ''; okay.textContent = ''; down.disabled = true;
@@ -581,18 +627,174 @@ function startVocab() {
     };
     const local = typeof LOCAL_FILES !== 'undefined' && LOCAL_FILES;
     put(dlg, h('div', { class: 'body' }, h('h2', {}, 'Export the vocabulary'),
-      WHAT.length > 1 ? h('div', { class: 'vi-label' }, 'Which terms') : null, WHAT.length > 1 ? seg(WHAT, () => what, k => { what = k; }) : null,
+      WHAT.length > 1 ? h('div', { class: 'vi-label' }, 'Which terms') : null, WHAT.length > 1 ? seg(WHAT, () => what, k => { what = k; sync(); }) : null, WHAT.length > 1 ? upRow : null,
       h('div', { class: 'vi-label' }, 'As'), seg(KINDS, () => kind, k => { kind = k; }),
       local ? h('div', { class: 'vx-save' }, field('Or save in a folder', folder),
         h('button', { class: 'btn', type: 'button', onclick: async () => { const pth = await R.pickPath({ folder: true, title: 'Folder to save in' }); if (pth) folder.value = pth; } }, 'Browse…'),
         h('button', { class: 'btn', type: 'button', onclick: () => saveTo(false) }, 'Save')) : null,
       err, okay, foot(down)));
+    sync();
     if (!dlg.open) dlg.showModal();
   }
+  R.vocabExport = async () => { await show(); if (data && data.terms.length) openExport(data.terms); };      // the same export from the Taxonomy page: one file holds both
+
+  // ---------- from the vocabulary to an ontology ----------
+  // Terms become classes (or properties, or single things) in an ontology file; a term's broader term becomes the
+  // class above it where the person confirms that it is "a kind of". Nothing is written before Add.
+  async function openOntology() {
+    dlg.dataset.view = 'ontology';
+    let plan;
+    try { plan = await send('/api/vocab/ontology/plan', 'POST', {}); } catch (e) { toast(e.message, true); return; }
+    if (!plan.terms.length) { toast('There are no terms yet.', true); return; }
+    const KIND = [['class', 'Class', 'a kind of thing'], ['data', 'Property with a value', 'a date, a number, a name'], ['object', 'Property to another thing', 'links two things'], ['individual', 'One single thing', 'not a kind']];
+    const approved = plan.terms.filter(t => t.status === 'approved').length, ticked = plan.terms.filter(t => picks.has(t.iri)).length;
+    let scope = ticked ? 'ticked' : approved ? 'approved' : 'all';
+    let asTree = plan.terms.some(t => t.broader);      // the terms as they stand in the taxonomy, or by name
+    let only = '';                                    // one point to check, picked from the summary: only those terms are shown
+    const inScope = t => scope === 'all' || (scope === 'ticked' ? picks.has(t.iri) : t.status === 'approved');
+    const rows = plan.terms.map(t => ({ t, on: !t.there, kind: t.kind, kindOf: true, of: '', to: '', type: t.valueType || 'text' }));      // kindOf: its broader term is taken as "is a kind of"
+    const by = new Map(rows.map(r => [r.t.iri, r]));
+    const WHAT = [['approved', `Approved (${approved})`], ['ticked', `Ticked (${ticked})`], ['all', `All (${plan.terms.length})`]]
+      .filter(([k]) => k === 'all' || (k === 'approved' && approved) || (k === 'ticked' && ticked));
+    const tabs = (items, get, set, label) => { const el = h('div', { class: 'vt-tabs vo-view', role: 'group', 'aria-label': label }); const draw = () => put(el, items.map(([k, l]) =>
+      h('button', { type: 'button', class: 'vt-tab' + (get() === k ? ' on' : ''), 'aria-pressed': String(get() === k), onclick: () => { set(k); draw(); } }, l))); draw(); return el; };
+    const writable = plan.files.filter(f => f.writable);
+    let where = 'new', fileId = writable.length ? writable[0].id : '';
+    const name = text(plan.newName, { spellcheck: 'false' }), ns = text(plan.namespace, { spellcheck: 'false' });
+    const fileSel = h('select', { 'aria-label': 'The ontology file to add to' }, plan.files.map(f => { const o = h('option', { value: f.id }, f.name + (f.writable ? '' : ' (cannot be changed)')); o.disabled = !f.writable; return o; }));
+    fileSel.value = fileId; fileSel.addEventListener('change', () => { fileId = fileSel.value; });
+    const err = h('div', { class: 'err', role: 'alert' }), note = h('span', { class: 'dt-muted' }), listEl = h('div', { class: 'vo-list' }), whereEl = h('div', { class: 'vo-where' });
+    const sumEl = h('div', { class: 'vo-sum' }), prevEl = h('div', { class: 'vo-prev' });
+    const add = h('button', { class: 'btn primary', type: 'button' }, 'Add');
+    const chosen = () => rows.filter(r => inScope(r.t) && r.on && !r.t.there);
+    const isClass = r => r && ((r.t.there && r.t.there.kind === 'class') || (inScope(r.t) && r.on && !r.t.there && r.kind === 'class'));      // a class after this step: written now, or there already
+    // a subclass link is written when the term and its broader term both become classes (now, or the broader one is one already) and the person left it ticked
+    const upClass = r => r.t.broader && r.kind === 'class' && isClass(by.get(r.t.broader.iri));
+    const classes = () => rows.filter(isClass).sort((a, b) => a.t.label.localeCompare(b.t.label));
+    const PROBLEMS = [['same', 'name already a class elsewhere', r => !!r.t.sameName], ['nodef', 'without a definition', r => !r.t.definition.trim()], ['draft', 'not approved', r => r.t.status !== 'approved']];
+
+    // ---- what will be written, drawn before it is written
+    const preview = () => {
+      const mine = chosen(), cls = mine.filter(r => r.kind === 'class');
+      const parentOf = r => (upClass(r) && r.kindOf ? by.get(r.t.broader.iri) : null);
+      const kids = new Map();
+      for (const r of cls) { const p = parentOf(r); if (p) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(r); } }
+      const tops = [...new Set([...cls.filter(r => !parentOf(r)), ...[...kids.keys()].filter(p => p.t.there)])].sort((a, b) => a.t.label.localeCompare(b.t.label));
+      const node = (r, depth) => [h('div', { class: 'vo-node' + (r.t.there ? ' there' : ''), style: `--d:${depth}` }, depth ? h('span', { class: 'vo-elbow', 'aria-hidden': 'true' }, '└') : null, h('span', {}, r.t.label),
+        r.t.there ? h('i', {}, 'already there') : !parentOf(r) && r.t.broader ? h('i', { title: `It stands under ${r.t.broader.label} in the tree, but is not written as its subclass.` }, `not under ${r.t.broader.label}`) : null),
+      ...(kids.get(r) || []).sort((a, b) => a.t.label.localeCompare(b.t.label)).flatMap(c => node(c, depth + 1))];
+      const lab = iri => (by.get(iri) ? by.get(iri).t.label : '');
+      const props = mine.filter(r => r.kind === 'data' || r.kind === 'object'), ones = mine.filter(r => r.kind === 'individual');
+      put(prevEl, h('div', { class: 'vo-ptitle' }, 'What will be written'),
+        h('div', { class: 'vo-psec' }, h('strong', {}, `Classes (${cls.length})`), cls.length ? h('div', { class: 'vo-tree' }, tops.flatMap(r => node(r, 0))) : h('p', { class: 'dt-muted' }, 'None.')),
+        props.length ? h('div', { class: 'vo-psec' }, h('strong', {}, `Properties (${props.length})`), ...props.map(r => h('div', { class: 'vo-prop' }, h('span', {}, r.t.label),
+          h('i', {}, (isClass(by.get(r.of)) ? `of ${lab(r.of)}` : 'of any thing') + (r.kind === 'data' ? ` → ${r.type}` : isClass(by.get(r.to)) ? ` → ${lab(r.to)}` : ' → any thing'))))) : null,
+        ones.length ? h('div', { class: 'vo-psec' }, h('strong', {}, `Single things (${ones.length})`), ...ones.map(r => h('div', { class: 'vo-prop' }, h('span', {}, r.t.label), isClass(by.get(r.of)) ? h('i', {}, `a ${lab(r.of)}`) : null))) : null);
+    };
+    const tell = () => {
+      const mine = chosen(), links = mine.filter(r => upClass(r) && r.kindOf).length;
+      const n = k => mine.filter(r => r.kind === k).length;
+      const parts = [[n('class'), 'class', 'classes'], [n('data') + n('object'), 'property', 'properties'], [n('individual'), 'single thing', 'single things']].filter(([c]) => c).map(([c, one, many]) => count(c, one, many));
+      note.textContent = mine.length ? parts.join(', ') + (links ? ` · ${count(links, 'subclass link')}` : '') : 'Nothing to add.';
+      add.disabled = !mine.length; add.textContent = mine.length ? `Add ${count(mine.length, 'term')}` : 'Add';
+      const inList = rows.filter(r => inScope(r.t) && !r.t.there);
+      put(sumEl, h('span', { class: 'vo-sumline' }, mine.length ? parts.join(' · ') + (links ? ` · ${count(links, 'subclass link')}` : '') : 'Nothing ticked'),
+        ...PROBLEMS.map(([k, label, test]) => { const c = inList.filter(r => r.on && test(r)).length; return c || only === k ? h('button', { type: 'button', class: 'vc-chip flag' + (only === k ? ' on' : ''), 'aria-pressed': String(only === k),
+          title: only === k ? 'Show all terms again' : 'Show only these', onclick: () => { only = only === k ? '' : k; drawList(); } }, `${c} ${label}`) : null; }));
+      preview();
+    };
+    const pickClass = (r, key, label, none) => {      // the class a property belongs to, leads to, or a single thing is one of
+      const sel = h('select', { 'aria-label': `${label} for ${r.t.label}` }, h('option', { value: '' }, none), classes().filter(c => c !== r).map(c => h('option', { value: c.t.iri }, c.t.label)));
+      sel.value = isClass(by.get(r[key])) ? r[key] : ''; r[key] = sel.value;
+      sel.addEventListener('change', () => { r[key] = sel.value; tell(); });
+      return h('label', { class: 'vo-pick' }, h('span', {}, label), sel);
+    };
+    const rowOf = (r, depth) => {
+      if (r.t.there) return h('div', { class: 'vo-row there', style: `--d:${depth}` }, h('span', { class: 'vo-tick' }), h('div', { class: 'vo-what' }, h('strong', {}, r.t.label), h('span', {}, `Already in ${r.t.there.file}`)), h('span', {}));
+      const tick = h('input', { type: 'checkbox', 'aria-label': 'Add ' + r.t.label }); tick.checked = r.on;
+      tick.addEventListener('change', () => { r.on = tick.checked; drawList(); });
+      const kind = h('select', { 'aria-label': 'What ' + r.t.label + ' becomes' }, KIND.map(([k, l, hint]) => h('option', { value: k, title: hint }, l)));
+      kind.value = r.kind; kind.disabled = !r.on;
+      kind.addEventListener('change', () => { r.kind = kind.value; drawList(); });
+      let under = null, more = null;
+      if (r.on && r.t.broader) {
+        if (upClass(r)) {
+          const k = h('input', { type: 'checkbox' }); k.checked = r.kindOf; k.addEventListener('change', () => { r.kindOf = k.checked; tell(); });
+          under = h('label', { class: 'vo-under', title: 'Tick it when every ' + r.t.label + ' is a ' + r.t.broader.label + '. Untick it when the term only belongs to it, as a part does to a whole.' }, k,
+            h('span', {}, 'is a kind of ', h('b', {}, r.t.broader.label), ' → subclass'));
+        } else under = h('span', { class: 'vo-under none' }, r.kind !== 'class' ? `Stands under ${r.t.broader.label} in the tree; only a class gets a class above it.` : `Stands under ${r.t.broader.label}, which is not added as a class.`);
+      }
+      if (r.on && r.kind === 'object') more = h('div', { class: 'vo-picks' }, pickClass(r, 'of', 'From', 'any thing'), pickClass(r, 'to', 'To', 'any thing'));
+      if (r.on && r.kind === 'data') {
+        const ty = h('select', { 'aria-label': 'The kind of value of ' + r.t.label }, plan.types.map(x => h('option', { value: x }, x)));
+        ty.value = r.type; ty.addEventListener('change', () => { r.type = ty.value; tell(); });
+        more = h('div', { class: 'vo-picks' }, pickClass(r, 'of', 'Of', 'any thing'), h('label', { class: 'vo-pick' }, h('span', {}, 'Value'), ty));
+      }
+      if (r.on && r.kind === 'individual') more = h('div', { class: 'vo-picks' }, pickClass(r, 'of', 'One of', 'no class'));
+      return h('div', { class: 'vo-row' + (r.on ? '' : ' off'), style: `--d:${depth}` }, tick,
+        h('div', { class: 'vo-what' }, h('strong', {}, r.t.label), h('span', { class: r.t.definition ? '' : 'none' }, r.t.definition || 'No definition'),
+          r.t.sameName ? h('span', { class: 'vo-same' }, `${r.t.sameName.file} already has a ${r.t.sameName.kind === 'class' ? 'class' : 'term'} of this name. This one is added beside it.`) : null, under, more), kind);
+    };
+    function drawList() {
+      let mine = rows.filter(r => inScope(r.t));
+      const test = only && PROBLEMS.find(([k]) => k === only)[2];
+      if (test) mine = mine.filter(r => !r.t.there && r.on && test(r));
+      let out;
+      if (asTree && !test) {      // each term under its broader term, as on the Taxonomy page
+        const inside = new Set(mine), kids = new Map();
+        for (const r of mine) { const p = r.t.broader && by.get(r.t.broader.iri); if (p && inside.has(p)) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(r); } }
+        const walk = (r, d) => [rowOf(r, d), ...(kids.get(r) || []).flatMap(c => walk(c, d + 1))];
+        out = mine.filter(r => !(r.t.broader && inside.has(by.get(r.t.broader.iri)))).flatMap(r => walk(r, 0));
+      } else out = mine.map(r => rowOf(r, 0));
+      put(listEl, out.length ? out : h('p', { class: 'dt-empty' }, test ? 'None of the ticked terms.' : 'No terms in this choice.'));
+      tell();
+    }
+    const view = h('div', { class: 'vt-tabs vo-view', role: 'group', 'aria-label': 'Order of the terms' });
+    const drawView = () => put(view, ...[[true, 'As the tree'], [false, 'By name']].map(([v, l]) => h('button', { type: 'button', class: 'vt-tab' + (asTree === v ? ' on' : ''), 'aria-pressed': String(asTree === v), onclick: () => { asTree = v; only = ''; drawView(); drawList(); } }, l)));
+    // one line: where it goes, and the fields for it beside the choice
+    const drawWhere = () => put(whereEl, h('span', { class: 'vi-label' }, 'Write to'),
+      tabs([['new', 'A new file'], ...(plan.files.length ? [['file', 'A file of the workspace']] : [])], () => where, k => { where = k; drawWhere(); }, 'Where to write'),
+      ...(where === 'new' ? [h('label', { class: 'vo-inline' }, h('span', {}, 'Name'), name), h('label', { class: 'vo-inline wide', title: 'A full web address. It is fixed once the file is written.' }, h('span', {}, 'Address for its terms'), ns)]
+        : [h('label', { class: 'vo-inline wide' }, h('span', {}, 'File'), fileSel), h('span', { class: 'dt-muted' }, (plan.files.find(f => f.id === fileSel.value) || {}).why || 'Its own address is used for the new terms.')]));
+    add.addEventListener('click', async () => {
+      if (!allowed()) return;
+      err.textContent = ''; add.disabled = true;
+      const mine = chosen();
+      const cls = iri => (isClass(by.get(iri)) ? iri : undefined);
+      try {
+        const r = await send('/api/vocab/ontology', 'POST', { items: mine.map(x => ({ iri: x.t.iri, kind: x.kind, of: x.kind === 'class' ? undefined : cls(x.of), to: x.kind === 'object' ? cls(x.to) : undefined, valueType: x.kind === 'data' ? x.type : undefined })),
+          pairs: mine.filter(x => upClass(x) && x.kindOf).map(x => ({ child: x.t.iri, parent: x.t.broader.iri })),
+          target: where === 'new' ? { new: name.value.trim(), namespace: ns.value.trim() } : { file: fileSel.value } });
+        if (typeof refreshFiles === 'function') await refreshFiles();
+        const renamed = r.added.filter(a => a.renamed);
+        dlg.classList.remove('vo-wide');
+        put(dlg, h('div', { class: 'body' }, h('h2', {}, `Added to ${r.file}`),
+          h('p', { class: 'chg-note' }, `${count(r.added.length, 'term')} added` + (r.new ? ' to a new file' : '') + '. Each keeps a link back to its term in the vocabulary.'),
+          renamed.length || r.skipped.length ? h('div', { class: 'vx-list' }, ...renamed.map(a => h('p', { class: 'vx-prob' }, h('b', {}, a.label + ': '), `its plain address was taken, so it got ${a.iri.split(/[#/]/).pop()}.`)),
+            ...r.skipped.map(x => h('p', { class: 'vx-prob' }, h('b', {}, x.label + ': '), `left out, ${x.why}.`))) : null,
+          h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'),
+            r.id ? h('button', { class: 'btn primary', type: 'button', onclick: async () => { dlg.close(); R.stage('onto'); try { await viewFiles([r.id]); } catch (e) { toast(e.message, true); } } }, 'Open it in Ontology') : null)));
+      } catch (e) { err.textContent = e.message; add.disabled = false; }
+    });
+    dlg.classList.add('vo-wide');
+    dlg.addEventListener('close', () => dlg.classList.remove('vo-wide'), { once: true });
+    put(dlg, h('div', { class: 'body' }, h('h2', {}, 'Add terms to an ontology'),
+      h('p', { class: 'chg-note' }, 'Each term becomes a class, a property or one single thing, with a link back to the term. The right side shows what will be written; nothing is written before you press Add. Only “stands under” comes from the vocabulary: other relationships are the properties you set here, or are added later in Ontology.'),
+      h('div', { class: 'vo-cols' },
+        h('div', { class: 'vo-left' },
+          h('div', { class: 'vo-lhead' }, h('span', { class: 'vi-label' }, 'Terms'), WHAT.length > 1 ? tabs(WHAT, () => scope, k => { scope = k; only = ''; drawList(); }, 'Which terms') : null, h('span', { class: 'vc-sp' }), view),
+          sumEl, listEl),
+        prevEl),
+      whereEl, err,
+      h('div', { class: 'foot' }, h('span', { class: 'left' }, note), h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'), add)));
+    drawView(); drawList(); drawWhere();
+    if (!dlg.open) dlg.showModal();
+  }
+  R.vocabToOntology = async () => { await show(); openOntology(); };
   function reimport(got) {
     // what a workbook that came back would change: shown row by row, ticked by default, nothing applied until Apply
     dlg.dataset.view = 'reimport';
-    const FIELD = { label: 'Name', definition: 'Definition', alt: 'Also called', source: 'Source', status: 'Status' };
+    const FIELD = { label: 'Name', definition: 'Definition', alt: 'Also called', source: 'Source', status: 'Status', broader: 'Broader term' };
     const rows = [...got.changed.map(c => ({ kind: 'changed', c, on: true })), ...got.new.map(c => ({ kind: 'new', c, on: true }))];
     const err = h('div', { class: 'err', role: 'alert' }), note = h('span', { class: 'dt-muted' });
     const go = h('button', { class: 'btn primary', type: 'button' }, 'Apply');
@@ -601,7 +803,7 @@ function startVocab() {
       const tick = h('input', { type: 'checkbox', 'aria-label': 'Apply the change to ' + r.c.label }); tick.checked = r.on;
       tick.addEventListener('change', () => { r.on = tick.checked; tell(); });
       return h('label', { class: 'vx-row' }, tick, h('div', { class: 'vx-what' }, h('strong', {}, r.kind === 'new' ? r.c.label : r.c.name),
-        r.kind === 'new' ? h('span', {}, [r.c.definition || 'no definition', r.c.status !== 'draft' ? `as ${r.c.status}` : ''].filter(Boolean).join(' · '))
+        r.kind === 'new' ? h('span', {}, [r.c.definition || 'no definition', r.c.status !== 'draft' ? `as ${r.c.status}` : '', r.c.broader ? `under ${r.c.broader}` : ''].filter(Boolean).join(' · '))
           : Object.entries(r.c.fields).map(([k, [was, now]]) => h('span', { class: 'vx-change' }, h('b', {}, FIELD[k] + ': '), was ? h('del', {}, was) : h('i', {}, 'empty'), ' → ', now ? h('ins', {}, now) : h('i', {}, 'empty')))));
     };
     go.addEventListener('click', async () => {

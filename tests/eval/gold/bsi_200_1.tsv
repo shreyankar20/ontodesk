@@ -1,0 +1,190 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Informationssicherheit	defined	
+IT-Sicherheit	defined	
+Cyber-Sicherheit	defined	
+Cyber-Raum	defined	
+IT-Grundschutz	defined	
+PDCA-Zyklus	defined	
+Grundwert	defined	Grundwert der Informationssicherheit
+Managementsystem für Informationssicherheit	term	ISMS|Informationssicherheitsmanagementsystem
+Vertraulichkeit	term	
+Integrität	term	
+Verfügbarkeit	term	
+Authentizität	term	
+Verbindlichkeit	term	
+Zuverlässigkeit	term	
+Resilienz	term	
+Nichtabstreitbarkeit	term	
+Schadsoftware	term	
+IT-System	term	
+Informationstechnik	term	
+Kommunikationstechnik	term	
+Sicherheitsmaßnahme	term	
+Sicherheitsniveau	term	
+Sicherheitsanforderung	term	
+Sicherheitsmanagement	term	
+Zertifizierung	term	
+Zertifizierungsstelle	term	
+Akkreditierung	term	
+Risiko	term	Risiken
+Risikomanagement	term	
+Risikobeurteilung	term	
+Risikomanagementsystem	term	
+Managementsystem	term	
+Lebenszyklusmodell	term	
+Norm	term	
+Standard	term	
+Geschäftsprozess	term	
+Cyberangriff	term	
+Kern-Absicherung	term	
+IT-Grundschutz-Baustein	term	
+Datenträger	term	
+Rechenzentrum	term	
+Basis-Absicherung	optional	
+Standard-Absicherung	optional	
+IT-Grundschutz-Kompendium	optional	
+IT-Grundschutz-Methodik	optional	
+IT-Grundschutz-Vorgehensweise	optional	
+IT-Grundschutz-Dokument	optional	
+BSI-Standard 200-1	optional	
+BSI-Standard 200-2	optional	
+BSI-Standard	optional	BSI-Standards 200-1 bis 200-3
+BSI	optional	
+BSI-Publikation	optional	
+ISO	optional	
+IEC	optional	
+ISO/IEC 27000	optional	
+ISO/IEC 27001	optional	ISO-Norm 27001
+ISO/IEC 27002	optional	
+ISO/IEC 27004	optional	ISO-Norm 27004
+ISO/IEC 27005	optional	
+ISO/IEC 27006	optional	ISO-Norm 27006
+ISO/IEC 27009	optional	ISO-Norm 27009
+ISO/IEC 27010	optional	
+ISO/IEC 27019	optional	
+ISO/IEC 31000	optional	
+ISO/IEC 31010	optional	ISO 31010
+ISO-Norm	optional	
+DIN-Norm	optional	
+ISO-/IEC-2700x-Reihe	optional	2700x-Reihe|ISO-2700x-Reihe|ISO-/IEC-2700x-Familie|Normenreihe ISO 2700 x
+Normenreihe	optional	
+Annex SL	optional	
+IT-Sicherheitsgesetz	optional	
+Normungsorganisation	optional	internationale Normungsorganisation
+internationale Norm	optional	
+internationaler Standard	optional	
+sektorspezifische Norm	optional	
+Sicherheitsnorm	optional	
+Sicherheitsstandard	optional	
+Information	optional	vertrauliche Information
+Sicherheit von Informationen	optional	
+Schutz	optional	
+Herkunft	optional	
+Papier	optional	
+Benutzer	optional	
+Teilmenge	optional	
+Verarbeitung	optional	elektronische Verarbeitung
+Oberbegriff	optional	generischer Oberbegriff
+Anwender	optional	
+Anwendungsfall	optional	
+Betrachtung	optional	
+vorsätzliche Handlung	optional	Handlung
+Abhören der Kommunikation	optional	Abhören
+Kommunikation	optional	
+Diebstahl	optional	Diebstahl von Rechnern
+Rechner	optional	
+höhere Gewalt	optional	
+Feuer	optional	
+Wasser	optional	
+Sturm	optional	
+Erdbeben	optional	
+Zugang	optional	
+Dokument	optional	
+Dienst	optional	
+Software-Update	optional	
+Anwendung	optional	
+Daten	optional	
+Anwendungssoftware	optional	
+Mitarbeiter	optional	
+Unbefugter	optional	
+Datei	optional	
+Wortwahl	optional	
+Lebensbereich	optional	
+Unterscheidung	optional	
+Begriff	optional	
+Forschungsliteratur	optional	Literatur
+Aktionsfeld	optional	
+Internet	optional	
+Netz	optional	
+Prozess	optional	
+Überblick	optional	
+Bereich	optional	
+Zielgruppe	optional	
+Themenbereich	optional	
+Einsatz	optional	
+Unternehmen	optional	
+Behörde	optional	
+Abstimmung	optional	
+Institution	optional	
+Ausrichtung	optional	
+Übersetzung	optional	
+Zusammenhang	optional	
+Definition	optional	
+Management von Informationssicherheit	optional	Management
+Vorgabe	optional	normative Vorgabe
+Einführung	optional	
+Betrieb	optional	
+Verbesserung	optional	
+Anhang	optional	normativer Anhang
+Maßnahme	optional	
+Control	optional	
+Leser	optional	
+Umsetzung	optional	
+Praxis	optional	
+Anforderung	optional	
+Benennung	optional	
+Phase	optional	
+Leitfaden	optional	
+Entwicklung	optional	
+Überarbeitung	optional	
+Nennung	optional	
+Reihenfolge	optional	
+Wichtigkeit	optional	
+Aktivität	optional	
+Aufbau	optional	
+Auswahl	optional	
+Empfehlung	optional	
+Sicherheitsempfehlung	optional	
+Management-Ebene	optional	
+Hinweis	optional	technischer Hinweis
+Möglichkeit	optional	
+Bewertung	optional	
+Wirksamkeit	optional	
+Kenngröße	optional	
+Rahmenempfehlung	optional	
+Methode	optional	
+Methode zur Risikobeurteilung	optional	
+ISMS-Zertifizierungsprozess	optional	
+Spezifikum	optional	Spezifika
+sektorspezifische Erweiterung	optional	Erweiterung
+Energie	optional	
+Cloud Computing	optional	
+Finanzen	optional	
+Energiesektor	optional	
+Aspekt	optional	
+Verständnis	optional	
+Anwendbarkeit	optional	praktische Anwendbarkeit
+Kontinuität von Geschäftsprozessen	optional	Kontinuität
+Methodik	optional	
+Vorgehensweise	optional	ganzheitliche Vorgehensweise
+Kombination	optional	
+Einsatzumgebung	optional	
+Handwerkszeug	optional	
+Umgang mit Informationen	optional	sicherer Umgang mit Informationen|Umgang
+politische Rahmenbedingung	optional	Rahmenbedingung
+Themengebiet	optional	
+Einstieg	optional	abgestufter Einstieg
+Abbildung	optional	
+Gliederung	optional	

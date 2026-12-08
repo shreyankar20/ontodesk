@@ -1,0 +1,185 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by reading the document. Not yet checked by a second person.
+Bibliothekskatalog	defined	
+Bandkatalog	defined	
+Zettelkatalog	defined	Kartenkatalog
+OPAC	defined	Online Public Access Catalogue
+Katalogisierung	defined	
+Katalogisat	defined	
+Kataloganreicherung	defined	
+Retrokonversion	defined	
+Blattkatalog	defined	
+Mikrofichekatalog	defined	
+CD-ROM-Katalog	defined	
+Imagekatalog	defined	IPAC|Image Public Access Catalogue
+Teilkatalog	defined	
+Spezialkatalog	defined	
+Zentralkatalog	defined	
+Metakatalog	defined	
+Standortkatalog	defined	
+Alphabetischer Katalog	term	
+Sachkatalog	term	
+Schlagwortkatalog	term	
+Systematischer Katalog	term	
+Verbundkatalog	term	
+Hauptkatalog	term	
+Gesamtkatalog	term	
+Dienstkatalog	term	
+Publikumskatalog	term	
+Katalogabbruch	term	
+Katalogart	term	Katalogform
+Katalogkarte	term	
+Katalogkasten	term	
+Katalogblatt	term	
+Katalogdaten	term	
+Katalogdatenbank	term	
+Titelaufnahme	term	
+Katalogaufnahme	term	
+Regelwerk	term	bibliothekarisches Regelwerk
+Datenformat	term	bibliographisches Datenformat
+MARC-Format	term	MARC
+Schlagwort	term	
+Signatur	term	
+Bibliothekssigel	term	
+Bestandsnachweis	term	
+Besitznachweis	term	
+Leihverkehr	term	
+Ordnungsprinzip	term	
+Haupteintragung	term	
+Nebeneintragung	term	
+Bestand	term	
+Altbestand	term	
+Inkunabel	term	
+Mikrofiche	term	
+bibliographische Datenbank	term	
+elektronischer Katalog	term	elektronischer Bibliothekskatalog|EDV-Katalog
+Online-Katalog	term	
+Discovery-System	term	
+Katalog	term	
+Metasuchmaschine	term	
+Aggregator	term	
+Katalogwesen	term	
+Publikation	term	
+Medium	term	Medien
+Titelblatt	term	
+Buchaufstellung	term	
+Sammlungsobjekt	term	
+nationaler Zentralkatalog	term	
+internationaler Zentralkatalog	term	
+fachlicher Zentralkatalog	term	
+gedruckter Katalog	term	
+Klosterkatalog	term	
+Kreuzkatalog	term	
+Rekatalogisierung	term	
+Periodikum	term	Periodika
+Verfasser	term	
+Bibliothek	term	
+Bibliothekar	term	
+Zeitschriftendatenbank	optional	
+National Union Catalog	optional	
+Deutscher Gesamtkatalog	optional	
+Gesamtkatalog der Wiegendrucke	optional	
+Karlsruher Virtueller Katalog	optional	
+OAIster	optional	
+MAB	optional	
+EDV	optional	
+WWW	optional	
+ISBN	optional	
+Pinakes	optional	
+Verzeichnis	optional	
+Register	optional	
+Liste	optional	
+Index	optional	Indices
+Inventar	optional	
+Handschrift	optional	
+Schriftrolle	optional	
+Buch	optional	
+Buchband	optional	
+Zeitschrift	optional	
+Zettel	optional	
+Titel	optional	
+Buchtitel	optional	
+Autor	optional	
+Verlag	optional	
+Körperschaft	optional	
+Erscheinungsjahr	optional	
+Suchfeld	optional	
+Suchanfrage	optional	
+Datenbank	optional	
+Volltext	optional	
+Inhaltsverzeichnis	optional	
+Standort	optional	
+Themengebiet	optional	
+Fachgebiet	optional	
+Wissenschaftsgebiet	optional	
+Anfangsbuchstabe	optional	
+Merkmal	optional	
+Werk	optional	
+Exemplar	optional	
+Abschrift	optional	
+Sammlung	optional	
+Benutzer	optional	
+Besucher	optional	
+Arbeitsinstrument	optional	
+Hilfsmittel	optional	
+Zentralbibliothek	optional	
+Universitätsbibliothek	optional	
+Institutsbibliothek	optional	
+Stiftsbibliothek	optional	
+öffentliche Bibliothek	optional	
+digitale Bibliothek	optional	
+Lesesaalhandbibliothek	optional	
+Lehrbuchsammlung	optional	
+Stoffkreiskatalog	optional	
+Belletristik	optional	
+Musikalien	optional	
+Landkarte	optional	
+Schreibmaschine	optional	
+Computer	optional	
+Technik	optional	
+Buchdruck	optional	
+Druck	optional	
+Scan	optional	
+Katalogkunde	optional	
+Ordnungssystem	optional	
+Ordnung	optional	alphabetische Ordnung
+Sortierung	optional	
+Aufstellungsort	optional	
+Publikationsform	optional	
+Besitzangabe	optional	
+Bibliographie	optional	bibliographisches Werk
+Titelseitenabbildung	optional	
+Link	optional	
+Arbeitsvorgang	optional	
+Beschreibung	optional	
+Erstellung	optional	
+Einführung	optional	
+Umstellung	optional	
+Buchproduktion	optional	
+Verfassername	optional	
+EDV-Katalogisierung	optional	elektronische Katalogisierung
+Katalogisierende	optional	
+Mittelalter	optional	
+Antike	optional	
+Kloster	optional	
+Internet	optional	
+Daten	optional	
+Form	optional	
+Art	optional	
+Bestände	optional	
+Gruppe	optional	
+Teil	optional	
+Regel	optional	
+Instruktion	optional	
+Preußische Instruktionen	optional	
+Münchner Regeln	optional	
+Zugang	optional	
+Abteilung	optional	
+Rolle	optional	
+Fach	optional	
+Literatur	optional	
+Band	optional	
+Eintragung	optional	
+Sondergruppe	optional	
+Sturz der Bibliothek	optional	

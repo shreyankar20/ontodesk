@@ -248,3 +248,6 @@ data/fuseki/configuration/*
 
 # the text recognition model, fetched by packaging/fetch_ocr.py
 src/ontodesk/data/assets/ocr/
+
+# measuring against a benchmark kept on this computer only
+tests/eval/local*

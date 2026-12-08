@@ -328,7 +328,9 @@ takes every page. Then mark them draft, reviewed or approved, merge them into on
 
 - **Excel workbook**: every term on a row (name, definition, other names, source, status, who set it and when), and
   beside it the class or property of the ontology that carries the same name, with its address and file. The
-  sheet **Open items** lists terms without a definition, possible duplicates and terms not yet reviewed.
+  sheet **Open items** lists terms without a definition, possible duplicates and terms not yet reviewed. The sheet
+  **Trees** shows the taxonomy, each tree from its top down. Where a term was added to an ontology by the app, the
+  ontology columns name the class made from it.
 - **CSV**: the same rows as plain text. **SKOS (Turtle)**: the vocabulary as it is kept.
 - All terms, what the table shows at the moment (its tab, filters and search), or the ticked terms.
 
@@ -351,6 +353,109 @@ only by carrying the same name, and the column **Linked by** says so.
 - A term that does not meet the conditions is left as it is, and the message says how many and why.
 - Changing the name or the definition of an approved term makes it reviewed again.
 - Who set the status, and when, is kept with the term (the name is the one Git knows) and shows under **Status**.
+
+## Taxonomy
+
+The **Taxonomy** stage arranges the terms of the vocabulary from broad to narrow: "Overdue fee" under "Fee". Each
+term has at most one broader term. The tree is kept in the same `vocabulary.ttl`, as standard SKOS.
+
+Vocabulary and Taxonomy are **two views of the same terms**: a list and a tree. A switch at the top of both pages
+(**List** | **Tree**) goes from one to the other. In the list, a small mark beside a name says what the term stands
+under; the filter **Not in the tree** shows the terms that still need a place.
+
+The page shows the trees on the left and, on the right, the term you picked and the terms **not placed yet**.
+
+| To do this | Do this |
+|---|---|
+| Place a term | Drag it onto the term it belongs under, or pick it and press **Place under…** |
+| Start a tree | Place a term under one that is not placed yet: that one becomes the top of a tree |
+| Move a term with all below it | Drag it, or pick it and press **Move…** |
+| Move a term to the top | Drop it on the heading **Trees**, or press **Move to the top** |
+| Take a term out of its tree | Drop it on the heading **Not placed yet** |
+| Open or fold a tree | The arrow before its name; **Open all** / **Fold all** at the top |
+| Find a term | The search field in the top bar; the trees narrow to what fits |
+| Work with the keyboard | Up and down between terms, right opens, left folds or goes up, Enter moves |
+
+A term cannot go under itself or under one of its own narrower terms; such a move is refused. Deleting a term moves
+its narrower terms up to where it stood.
+
+**Proposals.** The app proposes where terms could belong, and places nothing by itself:
+
+- **A document says so**: when the terms were read from a document, it said what each is a kind of ("an overdue
+  notice is a letter that …").
+- **The name says so**: the name ends with the name of another term ("Overdue fee" under "Fee", "Zettelkatalog"
+  under "Katalog") or opens with it before a small word ("Holder of a pass" under "Holder").
+
+**Proposals** at the top lists them. Tick what is right and press **Place**; **Not this** turns a proposal down so
+that it does not come back.
+
+In **Vocabulary**, a term's panel shows its broader term, with a way to its place in the tree. A SKOS file that is
+imported brings its tree along.
+
+**Export.** One export holds both the terms and their trees; **Export…** stands on both pages.
+
+- Exporting only some terms: **With their broader terms** (ticked by default) takes the terms above them along, so
+  that no term stands under one that is missing. The sheet **Trees** shows the trees of the terms in the file.
+- **SKOS (Turtle)** is written for other tools: the chosen terms, each tree also said from the top down, and the top
+  of every tree named. The file in the workspace is not changed by this.
+- In the Excel workbook, **Broader term** can be changed or emptied. When the workbook is imported again, the move
+  is shown like any other change and applied when you confirm; a move that would close a ring is refused.
+
+### From the vocabulary to an ontology
+
+**Add to ontology…** (on both pages) turns terms into the start of an ontology an ontologist can work on.
+
+The window has the terms on the left and, on the right, **what will be written**: the classes as they will stand
+under each other, the properties, and the single things. The panel changes with every tick.
+
+1. **Which terms:** the approved ones by default; or the ticked ones, or all.
+2. **The terms as the tree** (or **By name**): each term stands under its broader term, as on the Taxonomy page.
+3. **What each term becomes:** a class (a kind of thing), a property with a value (a date, a number, a name), a
+   property to another thing, or one single thing. The app proposes one: a class, unless the definition opens with
+   "the date on which", "the number of" and the like, or the name ends in "date", "number", "amount".
+4. **"is a kind of → subclass":** where a term stands under another and both become classes, the tick decides
+   whether it becomes a subclass. Leave it ticked when every overdue fee is a fee. Untick it when the term only
+   belongs to the other, as a reading room belongs to a library: as a subclass that would be wrong. The panel then
+   shows it at the top, marked "not under Library".
+5. **Properties and single things:** a property with a value says what it is **of** (a class) and its **value**
+   (text, number, whole number, date, date and time, yes or no). A property to another thing says **from** which
+   class **to** which. A single thing says which class it is **one of**. Each may be left open.
+6. **The summary line** counts classes, properties, single things and subclass links. Beside it, the points to look
+   at: names that are already a class in another file, terms without a definition, terms not approved. A click on
+   one shows only those terms.
+7. **Where:** a new file (name and address), or an ontology file of the workspace that can be changed.
+
+The vocabulary only knows that one term stands under another. Other relationships between classes come from the
+properties set here, or are added later in the Ontology stage.
+
+**Add** writes ordinary OWL: the name as label, the definition, the other names, the class above it, and a link
+back to the term. **Open it in Ontology** shows the result. A term that has its class is left alone, so the step can
+be run again as the vocabulary grows. The export then names the class made from each term.
+
+A file with unsaved changes is not written to: save or discard them first.
+
+## Publish
+
+**Publish** makes one zip file with your vocabulary, ontology, mappings and a documentation page.
+
+1. Give a **version** (the next one is proposed) and, if you like, a few words of notes.
+2. Press **Download package**.
+
+**In the package** shows what goes in. Untick what you do not want.
+
+- **Documentation page**: terms, trees, classes and properties, with a search field. One file that opens in any browser without OntoDesk. **Preview** shows it without publishing.
+- **Vocabulary**: as SKOS (`vocabulary.ttl`) and as an Excel workbook.
+- **Ontology**: the files as they are saved. **Choose** picks single files.
+- **Mappings**: as R2RML.
+- **Loaded data**: as Turtle. Not ticked at the start, because it can be large.
+
+If other stages still have something open (draft terms, missing definitions, issues from Check, files not committed), one line says so. **Show** lists the points, each with **Open**. You can publish anyway.
+
+**More options**: mark the version in Git with a tag (needs everything committed), or save the package into a folder on your own computer.
+
+**Published before** lists every version with date, notes and what it held. The list is kept in the workspace (`.ontodesk/published.json`).
+
+The package also holds `README.txt` and `manifest.json`, which name the version, the date, the notes and every file.
 
 ## Assistant
 
@@ -402,18 +507,30 @@ before any model is asked:
 In the Import window, drop the file or click to choose it, pick how to read it, and press **Read**.
 
 **On this computer** stops there: you get the terms the document defines, with their definitions, and the likely
-phrases without one. **With the assistant** then asks the model about the phrases the document does not define, a
-group at a time, each with one or two sentences it stands in. The model says whether a phrase is a term and what it
-means. It never gets the whole text, and never the terms the document defines itself.
+phrases without one. **With the assistant** then asks the model about the phrases the document does not define. It
+says whether a phrase is a term and what it means.
+
+- Read with an outside service, a document is given to the model as text, once: a short one whole, a long one in
+  parts. The model then also names terms that stand in the text and that the list lacks. This holds for several
+  files read together too.
+- A sheet, or a model on this computer: the model gets the phrases a group at a time, each with one or two
+  sentences or cells it stands in, never the text or the rows.
+- The terms the document defines itself are never sent.
 
 The result is a list to go through:
 
 - **from the document** marks a definition in the document's own words; **drafted** one the assistant wrote. Check
-  drafted ones.
+  drafted ones. The app compares the words with the text itself; it does not take the model's word for it.
+- **named by the assistant** marks a term the model added. It stands in the document as written, and is not ticked.
+- **Left out by the assistant**, folded at the end of the list, holds the phrases it did not take for terms. Tick
+  one to bring it back.
 - The line under each term opens the **evidence**: the sentences it stands in, with page and section, and why it
   was picked. "a kind of …" shows what the document says it is a kind of.
 - The likely terms are ticked. **Tick: all / the likely ones / only those the document defines / none** sets the
   ticks at once.
+- Each row shows its **relevance** (three bars and a number) and **how often** the phrase stands in the text. The
+  relevance says how strongly the app takes the phrase for a term: how often it stands for itself, how unusual its
+  words are, and where it stands. **Sort** orders the list by relevance, by use, or by name.
 - **New**, **Already there under another name** (add the name to the existing term, or keep them apart), and **Same
   name, another meaning** say how each compares with your vocabulary.
 

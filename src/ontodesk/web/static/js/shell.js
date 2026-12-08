@@ -74,7 +74,7 @@ function startShell() {
   async function gather(force) {
     if (!force && facts && Date.now() - factsAt < 3000) return facts;
     const get = path => api(path).catch(() => null);
-    const [files, maps, sum, git, voc] = await Promise.all([get('/api/files'), get('/api/data/mappings'), get('/api/data/summary'), get('/api/git'), get('/api/vocab')]);
+    const [files, maps, sum, git, voc, tax, pub] = await Promise.all([get('/api/files'), get('/api/data/mappings'), get('/api/data/summary'), get('/api/git'), get('/api/vocab'), get('/api/taxonomy'), get('/api/publish')]);
     const kinds = { class: 0, property: 0, individual: 0 };
     if (S) for (const n of S.nodes.values()) if (!n.id.startsWith('_:') && n.kind in kinds) kinds[n.kind]++;
     const mappings = (maps && maps.mappings) || [];
@@ -86,6 +86,8 @@ function startShell() {
       instances: Object.values(counts).reduce((a, b) => a + b, 0), loadedClasses: Object.values(counts).filter(Boolean).length, engine: !sum || sum.available !== false,
       quality: q, git: git && git.repo ? git : null,
       terms: voc ? voc.terms.length : 0, drafts: voc ? voc.counts.draft : 0, undefinedTerms: voc ? voc.undefined : 0,
+      placed: tax ? tax.placed : 0, trees: tax ? tax.trees : 0, proposals: tax ? tax.proposals : 0, approved: voc ? voc.counts.approved : 0,
+      published: pub ? pub.history.length : 0, lastVersion: pub && pub.history.length ? pub.history[0].version : '',
     };
     factsAt = Date.now();
     return facts;
@@ -98,7 +100,7 @@ function startShell() {
       const b = tabs.find(t => t.dataset.stage === k); if (b) b.querySelector('.dot').className = 'dot' + (dot ? ' ' + dot : '');
     };
     set('home', null, '');
-    set('vocab', f.terms ? short(f.terms) : null, f.terms ? (f.drafts ? 'w' : 'g') : ''); set('tax', null, ''); set('rules', null, ''); set('pub', f.git && f.git.changed.length ? short(f.git.changed.length) : null, f.git && f.git.changed.length ? 'w' : '');
+    set('vocab', f.terms ? short(f.terms) : null, f.terms ? (f.drafts ? 'w' : 'g') : ''); set('tax', f.placed ? short(f.placed) : null, f.terms ? (f.proposals ? 'w' : f.placed ? 'g' : '') : ''); set('rules', null, ''); set('pub', f.published ? short(f.published) : null, f.published ? 'g' : '');
     set('onto', S ? short(f.kinds.class) : null, S ? 'g' : '');
     set('map', f.mappings ? short(f.mappings) : null, f.mappings ? (f.notLoaded ? 'w' : 'g') : '');
     set('data', f.instances ? short(f.instances) : null, f.instances ? 'g' : '');
@@ -118,17 +120,17 @@ function startShell() {
     const q = f.quality, issues = q ? q.error + q.warning : 0;
     const openFile = () => { stage('onto'); const b = $('#openFileStart'); if (!f.files.length && b) b.click(); else setTimeout(() => $('#filesBtn').click(), 0); };      // after this click has passed, or the page closes the panel again
     const steps = [
-      { k: 'vocab', big: Number(f.terms).toLocaleString(), ln: f.terms ? `${f.terms === 1 ? 'term' : 'terms'}, ${f.drafts ? plural(f.drafts, 'draft', 'drafts') : 'none in draft'}` : 'terms yet', st: f.terms ? (f.drafts ? ['todo', `Review ${plural(f.drafts, 'draft', 'drafts')}`] : ['ok', 'In step']) : ['none', 'Add or import terms'] },
-      { k: 'tax', later: true, big: 'Not built yet', ln: 'Terms in trees', st: ['none', 'In a later version'] },
-      S ? { k: 'onto', big: Number(f.kinds.class).toLocaleString(), ln: `${f.kinds.class === 1 ? 'class' : 'classes'}, ${plural(f.kinds.property, 'property', 'properties')}`, st: ['ok', `${plural(f.open, 'file', 'files')} open`] }
-        : { k: 'onto', big: f.files.length ? Number(f.files.length).toLocaleString() : '0', ln: f.files.length ? `${f.files.length === 1 ? 'file' : 'files'}, none open` : 'files yet', st: ['todo', 'Open a file'], act: openFile },
-      { k: 'rules', later: true, big: 'Read only', ln: 'Shapes are checked under Check', st: ['none', 'Editor in a later version'] },
-      { k: 'map', big: Number(f.mappings).toLocaleString(), ln: f.mappings ? `${f.mappings === 1 ? 'mapping' : 'mappings'}, ${f.notLoaded ? f.notLoaded + ' not loaded' : 'all loaded'}` : 'mappings yet', st: f.mappings ? (f.notLoaded ? ['todo', `Load ${plural(f.notLoaded, 'mapping', 'mappings')}`] : ['ok', 'In step']) : ['none', 'Make the first mapping'] },
-      { k: 'data', big: Number(f.instances).toLocaleString(), ln: f.instances ? `instances in ${plural(f.loadedClasses, 'class', 'classes')}` : 'instances loaded', st: f.engine ? (f.instances ? ['ok', 'In step'] : ['none', 'Nothing loaded yet']) : ['bad', 'Engine not reachable'] },
-      q ? { k: 'check', big: Number(issues).toLocaleString(), ln: `${issues === 1 ? 'issue' : 'issues'}: ${plural(q.error, 'error', 'errors')}, ${plural(q.warning, 'warning', 'warnings')}`, st: issues ? [q.error ? 'bad' : 'todo', 'Open the issues'] : ['ok', 'No issues'] }
-        : { k: 'check', big: '–', ln: S ? 'Not run yet' : 'Needs an open file', st: S ? ['todo', 'Run the checks'] : ['none', 'Nothing to check'] },
-      f.git ? { k: 'pub', big: Number(f.git.changed.length).toLocaleString(), ln: `changed ${f.git.changed.length === 1 ? 'file' : 'files'} on ${f.git.branch}`, st: f.git.changed.length ? ['todo', 'Commit your changes'] : f.git.ahead ? ['todo', `Push ${plural(f.git.ahead, 'commit', 'commits')}`] : f.git.behind ? ['todo', `Pull ${plural(f.git.behind, 'commit', 'commits')}`] : ['ok', 'In step'], act: () => $('#gitBtn').click() }
-        : { k: 'pub', later: true, big: 'Versions', ln: 'Per file, under Changes', st: ['none', 'Package in a later version'] },
+      { k: 'vocab', big: Number(f.terms).toLocaleString(), ln: f.terms ? `${f.terms === 1 ? 'term' : 'terms'}, ${f.approved} approved` : 'terms yet', st: f.terms ? (f.drafts ? ['todo', `Review ${Number(f.drafts).toLocaleString()}`] : ['ok', 'In step']) : ['none', 'Add terms'] },
+      { k: 'tax', big: Number(f.placed).toLocaleString(), ln: f.terms ? `of ${plural(f.terms, 'term', 'terms')} placed` : 'terms to place', st: !f.terms ? ['none', 'Needs terms'] : f.proposals ? ['todo', plural(f.proposals, 'proposal', 'proposals')] : f.placed ? ['ok', 'In step'] : ['none', 'Place terms'] },
+      S ? { k: 'onto', big: Number(f.kinds.class).toLocaleString(), ln: `${f.kinds.class === 1 ? 'class' : 'classes'} · ${plural(f.kinds.property, 'property', 'properties')}`, st: ['ok', `${f.open} open`] }
+        : { k: 'onto', big: f.files.length ? Number(f.files.length).toLocaleString() : '0', ln: f.files.length ? `${f.files.length === 1 ? 'file' : 'files'} · none open` : 'files yet', st: ['todo', 'Open a file'], act: openFile },
+      { k: 'rules', later: true, big: '–', ln: 'editor in a later version', st: ['none', 'Later'] },
+      { k: 'map', big: Number(f.mappings).toLocaleString(), ln: f.mappings ? `${f.mappings === 1 ? 'mapping' : 'mappings'} · ${f.notLoaded ? f.notLoaded + ' not loaded' : 'all loaded'}` : 'mappings yet', st: f.mappings ? (f.notLoaded ? ['todo', `Load ${f.notLoaded}`] : ['ok', 'In step']) : ['none', 'Add a mapping'] },
+      { k: 'data', big: Number(f.instances).toLocaleString(), ln: f.instances ? `instances in ${plural(f.loadedClasses, 'class', 'classes')}` : 'instances loaded', st: f.engine ? (f.instances ? ['ok', 'In step'] : ['none', 'Nothing loaded']) : ['bad', 'Engine down'] },
+      q ? { k: 'check', big: Number(issues).toLocaleString(), ln: `${plural(q.error, 'error', 'errors')} · ${plural(q.warning, 'warning', 'warnings')}`, st: issues ? [q.error ? 'bad' : 'todo', 'Open issues'] : ['ok', 'No issues'] }
+        : { k: 'check', big: '–', ln: S ? 'Not run yet' : 'Needs an open file', st: S ? ['todo', 'Run checks'] : ['none', 'Nothing yet'] },
+      { k: 'pub', big: Number(f.published).toLocaleString(), ln: f.published ? `${f.published === 1 ? 'version' : 'versions'} · last ${f.lastVersion}` : 'versions yet',
+        st: f.git && f.git.changed.length ? ['todo', `${f.git.changed.length} not committed`] : f.published ? ['ok', 'In step'] : ['none', 'Publish a version'] },
     ];
     // what is waiting, most pressing first
     const todo = [];
@@ -137,6 +139,7 @@ function startShell() {
     if (q && q.error) todo.push({ fam: 'out', t: `${plural(q.error, 'error', 'errors')} in the open files`, s: 'Check', b: 'Open', go: () => stage('check') });
     if (S && !q) todo.push({ fam: 'out', t: 'The open files are not checked yet', s: 'Check', b: 'Run the checks', go: () => stage('check') });
     if (f.drafts) todo.push({ fam: 'words', t: `${plural(f.drafts, 'draft term waits', 'draft terms wait')} for review`, s: 'Vocabulary', b: 'Review', go: () => stage('vocab') });
+    if (f.proposals) todo.push({ fam: 'words', t: `${plural(f.proposals, 'term has', 'terms have')} a proposed place in the taxonomy`, s: 'Taxonomy', b: 'Open', go: () => stage('tax') });
     if (f.undefinedTerms) todo.push({ fam: 'words', t: `${plural(f.undefinedTerms, 'term has', 'terms have')} no definition`, s: 'Vocabulary', b: 'Open', go: () => stage('vocab') });
     if (f.notLoaded) todo.push({ fam: 'data', t: `${plural(f.notLoaded, 'mapping is', 'mappings are')} not loaded`, s: 'Mapping', b: 'Open', go: () => stage('map') });
     if (f.git && f.git.changed.length) todo.push({ fam: 'out', t: `${plural(f.git.changed.length, 'file has', 'files have')} changes that are not committed`, s: 'Git', b: 'Commit', go: () => $('#gitBtn').click() });
@@ -145,43 +148,47 @@ function startShell() {
     if (q && !q.error && q.warning) todo.push({ fam: 'out', t: `${plural(q.warning, 'warning', 'warnings')} in the open files`, s: 'Check', b: 'Open', go: () => stage('check') });
     const log = f.git ? (f.git.log || []).slice(0, 5) : [];
     const sub = todo.length ? `${todo.length === 1 ? 'One thing is' : todo.length + ' things are'} waiting.` : 'Nothing is waiting. Everything is in step.';
-    page.replaceChildren(h('div', { class: 'home' },
-      h('div', { class: 'home-head' }, h('h1', {}, f.git ? f.git.folder : 'Home'), h('p', {}, sub + ' No stage is required: start where your work starts.')),
-      h('div', {}, h('h2', { class: 'h-label' }, 'The pipeline'),
-        h('div', { class: 'flow' }, steps.map((c, i) => h('button', { class: `step ${FAM[c.k]}${c.later ? ' later' : ''}`, type: 'button', onclick: () => (c.act ? c.act() : stage(c.k)) },
-          h('span', { class: 'node' }, h('span', { class: 'ball' }, String(i + 1))),
-          h('span', { class: 'card' }, h('span', { class: 'nm' }, NAME[c.k]), h('span', { class: 'big' }, c.big), h('span', { class: 'ln' }, c.ln), h('span', { class: 'st ' + c.st[0] }, c.st[1])))))),
-      h('div', { class: 'home-two' + (log.length ? '' : ' one') },
-        h('div', { class: 'h-panel' }, h('h2', { class: 'h-label' }, 'Next up'),
-          ...(todo.length ? todo.slice(0, 6).map((t, i) => h('div', { class: 'todo-row ' + t.fam }, h('i', { class: 'tag' }), h('div', { class: 't' }, h('b', {}, t.t), h('span', {}, t.s)),
-            h('button', { class: 'btn' + (i === 0 ? ' primary' : ''), type: 'button', onclick: t.go }, t.b))) : [h('p', { class: 'h-empty' }, 'Nothing is waiting.')])),
+    const icon = k => { const t = k === 'git' ? $('#gitBtn') : tabs.find(b => b.dataset.stage === k), svg = t && t.querySelector('svg'); return svg ? svg.cloneNode(true) : null; };
+    const keyOf = name => (name === 'Git' ? 'git' : Object.keys(NAME).find(k => NAME[k] === name));
+    const brief = n => (n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'k' : Number(n).toLocaleString());      // 18,240 → 18.2k: the figure has to fit its card
+    const card = c => h('button', { class: `hp-card ${FAM[c.k]}${c.later ? ' later' : ''} hp-${c.later ? 'none' : c.st[0]}`, type: 'button', title: c.later ? `${NAME[c.k]}: not in this version` : `Open ${NAME[c.k]}`, onclick: () => (c.act ? c.act() : stage(c.k)) },
+      h('span', { class: 'hp-top' }, h('span', { class: 'hp-ico' }, icon(c.k)), h('span', { class: 'hp-nm' }, NAME[c.k]), !c.later && (c.st[0] === 'todo' || c.st[0] === 'bad') ? h('i', { class: 'hp-flag', title: c.st[1] }) : null),
+      h('span', { class: 'hp-n' }, c.later ? '–' : /^[\d,.]+$/.test(String(c.big)) ? brief(Number(String(c.big).replace(/[,.]/g, ''))) : c.big),
+      h('span', { class: 'hp-ln' }, c.ln),
+      h('span', { class: 'hp-st ' + (c.later ? 'none' : c.st[0]) }, c.later ? 'Later' : c.st[1]));      // what waits there, or that it is in step: in words, no bar
+    const WHY = { Vocabulary: 'Reviewed terms can be approved, placed in the taxonomy and added to the ontology.', Taxonomy: 'Placed terms become the class hierarchy when they are added to the ontology.',
+      Ontology: 'The graph, the checks and the reasoner work on the files that are open.', Mapping: 'A loaded mapping puts its rows into the graph as instances.', Data: 'Without the engine, instance data cannot be loaded or queried.',
+      Check: 'Checks, shapes and the reasoner say what does not hold in the open files.', Git: 'Committed changes can be pushed, compared and taken back.' };
+    const first = todo[0], rest = todo.slice(1, 6);
+    const hero = first
+      ? h('div', { class: 'hm-hero ' + first.fam }, h('span', { class: 'hm-heroico' }, icon(keyOf(first.s))),
+        h('div', { class: 'hm-herotext' }, h('span', {}, `Next · ${first.s}`), h('strong', {}, first.t), WHY[first.s] ? h('p', {}, WHY[first.s]) : null),
+        h('button', { class: 'btn primary hm-herobtn', type: 'button', onclick: first.go }, first.b))
+      : h('div', { class: 'hm-hero allok' }, h('span', { class: 'hm-heroico' }, '✓'),
+        h('div', { class: 'hm-herotext' }, h('span', {}, 'Nothing is waiting'), h('strong', {}, 'Everything is in step')));
+    page.replaceChildren(h('div', { class: 'home hm' },
+      h('div', { class: 'hm-head' }, h('h1', {}, 'Home'), h('p', {}, 'From words to a published model. No stage is required: start where your work starts.')),
+      h('div', { class: 'hp-flow', role: 'group', 'aria-label': 'The pipeline' }, steps.map(card)),
+      hero,
+      rest.length || log.length ? h('div', { class: 'hm-two' + (rest.length && log.length ? '' : ' one') },
+        rest.length ? h('div', { class: 'h-panel' }, h('h2', { class: 'h-label' }, 'Also waiting'),
+          ...rest.map(t => h('div', { class: 'hm-row ' + t.fam }, h('span', { class: 'hm-rowico' }, icon(keyOf(t.s))), h('div', { class: 't' }, h('b', {}, t.t), h('span', {}, t.s)),
+            h('button', { class: 'btn', type: 'button', onclick: t.go }, t.b)))) : null,
         log.length ? h('div', { class: 'h-panel' }, h('h2', { class: 'h-label' }, 'Lately'),
-          ...log.map(c => h('div', { class: 'h-act' }, h('div', { class: 'w', title: c.what }, h('b', {}, c.who), ' ', h('span', {}, c.what)), h('time', {}, ago(c.when))))) : '')));
+          ...log.map(c => h('div', { class: 'hm-act', title: `${c.who}: ${c.what}` }, h('div', { class: 'hm-what' }, c.what), h('div', { class: 'hm-who' }, h('span', {}, c.who), h('time', {}, ago(c.when)))))) : null) : null));
   }
 
   // ---------- stages that are not built yet: what they will do ----------
   const soon = (id, title, step, lead, points, extra, fam) => $(id).replaceChildren(h('div', { class: 'soon ' + (fam || '') },
     h('span', { class: 'soon-tag' }, 'In a later version'), h('h1', {}, title), h('p', { class: 'lead' }, lead),
     h('ul', {}, points.map(p => h('li', {}, p))), extra || ''));
-  soon('#taxPage', 'Taxonomy', 3, 'Terms arranged from broad to narrow.',
-    ['Build trees by dragging terms', 'Keep several trees side by side', 'See terms that are not placed yet, and loops'], null, 'words');
   soon('#rulesPage', 'Rules', 5, 'What must be true of the data, written by choosing words.',
     ['Rules such as “every loan has exactly one member”', 'Run the rules on loaded data and see what fails', 'Kept as standard SHACL shapes'],
     h('p', {}, 'Until then, shapes in your files are read and checked: ', h('button', { class: 'more', type: 'button', onclick: () => stage('check') }, 'open Check'), '.'), 'model');
 
-  function paintPublish() {
-    const file = S && S.files[0];
-    const changes = document.querySelector('#editBar button:last-of-type');
-    $('#pubPage').replaceChildren(h('div', { class: 'soon out' },
-      h('span', { class: 'soon-tag' }, 'In a later version'), h('h1', {}, 'Publish'), h('p', { class: 'lead' }, 'Cut a version, read what changed, and hand over one package.'),
-      h('ul', {}, ['A summary of what changed since the last version', 'Documentation pages made from the model', 'One package: vocabulary, ontology, rules, mappings and, if wanted, data'].map(p => h('li', {}, p))),
-      h('p', {}, 'What works today:'),
-      h('div', { class: 'soon-acts' },
-        h('button', { class: 'btn', type: 'button', disabled: file && changes ? null : '', title: file ? 'Unsaved and saved changes, update and export of the open files' : 'Open a file first', onclick: () => changes && changes.click() }, 'Changes and export…'),
-        h('button', { class: 'btn', type: 'button', disabled: file && R.openVersions ? null : '', title: file ? 'Earlier versions of ' + file.name : 'Open a file first', onclick: () => R.openVersions(file) }, 'Versions…'),
-        h('button', { class: 'btn', type: 'button', onclick: () => $('#gitBtn').click() }, 'Git…'),
-        h('button', { class: 'btn', type: 'button', title: 'The loaded data as Turtle and the mappings as R2RML', onclick: () => stage('map') }, 'Export data and mappings…'))));
-  }
+  // the Publish stage is its own file (publish.js); it reads what the other stages know from here
+  R.facts = gather;
+  function paintPublish() { if (R.publishStage) R.publishStage(); }
 
   // ---------- moving between stages by what the user does ----------
   // a term picked in the search field or in a check is shown where terms live

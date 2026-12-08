@@ -59,28 +59,141 @@ def _ask_candidates(cands: list[dict]) -> str:
             "words, headings, or names of people. Keep the abbreviation in \"also\". In \"from\" give the number of the phrase.\n" + _FORM)
 
 
+MISSING = 25                  # at most this many terms the model may name that the app did not find itself
+_KEEP = ('For every number: "keep" is true when the phrase is a term of the subject matter; false when it is an everyday word, a piece of a longer term, '
+         "a name of a person or organisation, a value filled into a form, or a slip of the reader. When in doubt, keep it: a person goes through the list "
+         "afterwards, and a compound noun of the field is a term also when it stands only once. ")
+_DEFINE = ('For a kept phrase give its definition. Where the {text} what it is, copy those words (shorten them if they are long) and set "quoted" to true. '
+           'Where {it} not say it but make it clear, write one sentence of your own with "quoted" false. Where it is not clear, leave the definition empty.\n')
+_ANSWER = 'Answer in this form, one entry per number: {"terms": [{"n": 1, "keep": true, "definition": "...", "quoted": true}]'
+
+
 def _ask_phrases(cands: list[dict]) -> str:
     """A question about phrases the app found itself: the model only judges and defines, and answers by number."""
     lines = []
     for i, c in enumerate(cands):
         seen = " | ".join(e["text"][:EVIDENCE_CHARS] for e in c["evidence"][:EVIDENCE]) or "(no sentence)"
         lines.append(f"{i + 1}. {c['name']}" + (f" ({', '.join(c['also'][:2])})" if c["also"] else "") + f" :: {seen}")
-    return ("Phrases found in one document, each with sentences it stands in:\n" + "\n".join(lines) +
-            "\n\nFor every number: \"keep\" is true when the phrase is a term of the subject matter, false when it is an everyday word, a piece of a longer term, "
-            "a name of a person or organisation, or a slip of the reader. For a kept phrase write its definition from what the sentences say; where they do not say "
-            "what it is, leave the definition empty.\n"
-            'Answer in this form, one entry per number: {"terms": [{"n": 1, "keep": true, "definition": "..."}]}')
+    return ("Phrases found in one document, each with sentences it stands in:\n" + "\n".join(lines) + "\n\n" + _KEEP
+            + _DEFINE.format(text="sentences say", it="they do") + _ANSWER + "}")
 
 
-def _ask_in_text(text: str, cands: list[dict]) -> str:
+def _ask_in_text(text: str, cands: list[dict], missing: bool = False) -> str:
     """A short document given whole, once, with the phrases found in it as a list: the model judges and defines each
-    from the text, and answers by number."""
+    from the text, and answers by number. With `missing` it is also asked for terms the list lacks."""
     lines = [f"{i + 1}. {c['name']}" + (f" ({', '.join(c['also'][:2])})" if c["also"] else "") for i, c in enumerate(cands)]
-    return ("A document:\n<<<\n" + text[:SHORT_CHARS] + "\n>>>\n\nPhrases found in it:\n" + "\n".join(lines) +
-            "\n\nFor every number: \"keep\" is true when the phrase is a term of the subject matter, false when it is an everyday word, a piece of a longer term, "
-            "a name of a person or organisation, a value filled into a form, or a slip of the reader. For a kept phrase write its definition from what the document "
-            "says; where the document does not say what it is, leave the definition empty.\n"
-            'Answer in this form, one entry per number: {"terms": [{"n": 1, "keep": true, "definition": "..."}]}')
+    more = (f'Then, under "missing", name up to {MISSING} terms of the subject matter that stand in the document and are not in the list: each exactly as the document '
+            "writes it, with its definition by the same rule. Name none that the document does not contain.\n") if missing else ""
+    form = _ANSWER + (', "missing": [{"name": "...", "definition": "...", "quoted": false}]}' if missing else "}")
+    return ("A document:\n<<<\n" + text[:SHORT_CHARS] + "\n>>>\n\nPhrases found in it:\n" + "\n".join(lines) + "\n\n" + _KEEP
+            + _DEFINE.format(text="document says", it="it does") + more + form)
+
+
+MAX_PARTS = 10                # a long document goes to an outside model in parts of the size of a short one, at most this many (about 30,000 words)
+
+
+def phrase_limit(words: int, in_parts: bool) -> int:
+    """How many phrases of a text are put to the model: about one for every ten words, and no more than a short
+    document's share for every 3,000 words (a text that is not sent in parts keeps the one share)."""
+    return max(25, min(words // 10, int(CANDIDATES * max(1.0, words / SHORT_WORDS)) if in_parts else CANDIDATES))
+
+
+def parts_of(blocks: list[dict]) -> list[str]:
+    """The text of a document in parts that each fit one question: cut between blocks, and before a heading where a
+    part is already more than half full."""
+    out, cur, size, words = [], [], 0, 0
+    for b in blocks:
+        line = " | ".join(" | ".join(c for c in row if c) for row in b["rows"]) if b["kind"] == "table" else b["text"]
+        if not line:
+            continue
+        n, w = len(line) + 1, len(line.split())
+        full = size + n > SHORT_CHARS or words + w > SHORT_WORDS
+        if cur and (full or (b["kind"] == "heading" and size > SHORT_CHARS * 0.55)):
+            out.append("\n".join(cur))
+            cur, size, words = [], 0, 0
+        cur.append(line[:SHORT_CHARS])
+        size, words = size + n, words + w
+    if cur:
+        out.append("\n".join(cur))
+    return out
+
+
+def plan(parts: list[str], phrases: list[dict], per: int = 0) -> tuple[list[tuple[int, list[dict]]], list[dict]]:
+    """Which phrases go with which part: each phrase once, with the first part it stands in. Returns the questions as
+    (part, phrases) and the phrases that stand in none of the parts given."""
+    per = per or PER_IN_TEXT
+    low = [p.lower() for p in parts]
+    by_part: dict[int, list[dict]] = {}
+    rest = []
+    for c in phrases:
+        names = [c["name"].lower(), *[a.lower() for a in c.get("also") or []]]
+        at = next((i for i, text in enumerate(low) if any(n in text for n in names)), None)
+        if at is None:
+            rest.append(c)
+        else:
+            by_part.setdefault(at, []).append(c)
+    asks = []
+    for i in range(len(parts)):
+        mine = by_part.get(i, [])
+        if not mine and len(parts[i].split()) >= 300:
+            asks.append((i, []))                      # nothing of the list stands here: the model is still asked what the list lacks
+        asks += [(i, mine[k:k + per]) for k in range(0, len(mine), per)]
+    return asks, rest
+
+
+def _flat(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+
+_grams: dict[int, tuple[str, set]] = {}
+
+
+def said_there(definition: str, text: str) -> bool:
+    """Whether a definition is the text's own words: most of its runs of three words stand in the text as they are."""
+    words = _flat(definition)
+    if len(words) < 3:
+        return False
+    cached = _grams.get(id(text))
+    if cached is None or cached[0] is not text:
+        t = _flat(text)
+        cached = _grams[id(text)] = (text, {tuple(t[i:i + 3]) for i in range(len(t) - 2)})
+        if len(_grams) > 8:
+            _grams.pop(next(iter(_grams)))
+    runs = [tuple(words[i:i + 3]) for i in range(len(words) - 2)]
+    return sum(r in cached[1] for r in runs) / len(runs) >= 0.6
+
+
+def read_answer(reply, group: list[dict], text: str, key, sentences=None) -> tuple[dict, list[dict]]:
+    """What the model said: per phrase whether it stays and what it means, and the terms it adds. A definition counts as
+    the document's own only when its words are found there; a term it adds only when the document contains it."""
+    judged, added = {}, []
+    reply = reply if isinstance(reply, dict) else {}
+    for row in reply.get("terms") if isinstance(reply.get("terms"), list) else []:
+        try:
+            c = group[int(row.get("n")) - 1]
+        except (AttributeError, TypeError, ValueError, IndexError):
+            continue
+        d = " ".join(str(row.get("definition") or "").split())[:400]
+        where = text or (sentences(c) if sentences else "")
+        judged[key(c)] = {"keep": row.get("keep") is not False, "definition": d, "origin": "" if not d else "document" if said_there(d, where) else "assistant"}
+    low = " ".join(text.lower().split()) if text else ""
+    for row in (reply.get("missing") if isinstance(reply.get("missing"), list) else [])[:MISSING]:
+        name = " ".join(str((row or {}).get("name") or "").split()).strip(" .,;:\"“”„'")
+        if not 2 <= len(name) <= 80 or len(name.split()) > 7 or not low or name.lower() not in low:
+            continue                                  # not in the document as written: the model made it up, or changed it
+        d = " ".join(str(row.get("definition") or "").split())[:400]
+        name = name[:1].upper() + name[1:] if name == name.lower() else name      # as a name is written in the vocabulary
+        added.append({"name": name, "definition": d, "origin": "" if not d else "document" if said_there(d, text) else "assistant"})
+    return judged, added
+
+
+def sentence_with(name: str, text: str) -> str:
+    at = text.lower().find(name.lower())
+    if at < 0:
+        return ""
+    start = max(text.rfind(". ", 0, at), text.rfind("\n", 0, at)) + 1
+    end = min([x for x in (text.find(". ", at), text.find("\n", at)) if x > 0] or [len(text)])
+    return " ".join(text[start:end + 1].split())[:300]
 
 
 def _key(text: str) -> str:
@@ -224,8 +337,9 @@ def _as_term(c: dict, definition: str = "", origin: str = "") -> dict:
             "broader": c.get("broader"), "page": first.get("page") if first else None, "count": c["count"]}
 
 
-def _read_document(payload, state: dict, use_model: bool) -> list[dict]:
-    """The terms of a document: what it defines itself, then what the model makes of the other phrases."""
+def _read_document(payload, state: dict, use_model: bool, text_ok: bool = True) -> list[dict]:
+    """The terms of a document: what it defines itself, then what the model makes of the other phrases. `text_ok` is
+    false for a sheet, whose rows are never handed to a model as text."""
     try:
         state["doing"] = "Reading the document"
         scan = termscan.scan(payload)
@@ -241,54 +355,83 @@ def _read_document(payload, state: dict, use_model: bool) -> list[dict]:
     local = assistant.settings()["mode"] == "local"
     if local:                                        # a small model on this computer is slow and keeps too much: it is not given the weak tail
         open_ones = [c for c in open_ones if not c["weak"]]
+    # An outside model gets the text itself, once: a short document whole, a long one in parts of that size. That is
+    # cheaper than every phrase with its sentences (the sentences of a hundred phrases are several times the text),
+    # and with the text before it the model can also name what the list lacks.
+    parts = parts_of(payload)[:MAX_PARTS] if text_ok and not local else []
     # no more phrases than the document can hold: about one for every ten words, and of the weak ones at most as many as the others
     strong = [c for c in open_ones if not c["weak"]]
-    open_ones = (strong + [c for c in open_ones if c["weak"]][:len(strong)])[:min(CANDIDATES, max(25, scan["words"] // 10))]
-    # a short document is cheaper to hand over once, with the phrases as a bare list, than phrase by phrase with its
-    # sentences: the sentences of a hundred phrases are several times the text itself
-    whole = docs.as_text(payload) if not local and scan["words"] <= SHORT_WORDS else ""
-    per = PER_ASK if local else PER_IN_TEXT if whole else PER_ASK_LARGE
-    asks = [open_ones[i:i + per] for i in range(0, len(open_ones), per)]
-    state.update({"total": len(asks) + 1, "asked": len(open_ones), "found": len(found), "whole": bool(whole)})
+    open_ones = (strong + [c for c in open_ones if c["weak"]][:len(strong)])[:phrase_limit(scan["words"], bool(parts))]
+    with_text, rest = plan(parts, open_ones) if parts else ([], open_ones)
+    per = PER_ASK if local else PER_ASK_LARGE
+    seen_parts: set[int] = set()
+    asks = []
+    for at, group in with_text:
+        asks.append((parts[at], group, at not in seen_parts))      # what the list lacks is asked once per part
+        seen_parts.add(at)
+    asks += [("", rest[i:i + per], False) for i in range(0, len(rest), per)]
+    whole = "\n".join(parts)
+    state.update({"total": len(asks) + 1, "asked": len(open_ones), "found": len(found), "whole": bool(parts), "parts": len(parts)})
     judged: dict[str, dict] = {}
+    added: list[dict] = []
+    sentences = lambda c: " ".join(e["text"] for e in c["evidence"])      # noqa: E731
     try:
-        for i, ask in enumerate(asks):
+        for i, (text, ask, more) in enumerate(asks):
             if _job["stop"]:
                 state["status"] = "stopped"
                 break
-            state.update({"done": i, "doing": f"Asking the model about phrases {i * per + 1} to {i * per + len(ask)} of {len(open_ones)}"})
+            state.update({"done": i, "doing": f"Asking the model: question {i + 1} of {len(asks)}"})
+            room = 90 * len(ask) + 300 + (1500 if more else 0)
             try:
-                question = _ask_in_text(whole, ask) if whole else _ask_phrases(ask)
-                got = assistant.chat(_SYSTEM, question, max_tokens=60 * len(ask) + 200).get("terms")
+                question = _ask_in_text(text, ask, missing=more) if text else _ask_phrases(ask)
+                got = assistant.chat(_SYSTEM, question, max_tokens=room)
             except ApiError as err:
                 if err.code != "llm_answer":
                     raise
                 try:                                 # an answer that was not in the form asked for: once more, then this group goes without the model
-                    got = assistant.chat(_SYSTEM, question, max_tokens=60 * len(ask) + 200).get("terms")
+                    got = assistant.chat(_SYSTEM, question, max_tokens=room)
                 except ApiError as again:
                     if again.code != "llm_answer":
                         raise
                     state["skipped"] = state.get("skipped", 0) + len(ask)
                     continue
-            for row in got if isinstance(got, list) else []:
-                try:
-                    c = ask[int(row.get("n")) - 1]
-                except (AttributeError, TypeError, ValueError, IndexError):
-                    continue
-                judged[c["key"]] = {"keep": row.get("keep") is not False, "definition": " ".join(str(row.get("definition") or "").split())[:400]}
+            said, new = read_answer(got, ask, text, lambda c: c["key"], sentences)
+            judged.update(said)
+            added += new
             state["found"] = len(found) + sum(1 for j in judged.values() if j["keep"])
     except ApiError as err:                          # the model failed part-way: what is there still stands
         state.update({"status": "failed", "error": err.detail})
-    # what the model kept, with its definition; what it was never asked about stays, when the scan thought well of it
+    # what the model kept, with its definition; what it was never asked about stays, when the scan thought well of it;
+    # what it left out goes to the end of the list, marked, so that a person can bring it back
+    left = []
     for c in open_ones:
         j = judged.get(c["key"])
         if j is None:
             if not c["weak"]:
                 found.append(_as_term(c))
         elif j["keep"]:
-            found.append({**_as_term(c, j["definition"], "assistant" if j["definition"] else ""), "sure": True})
-    state["left_out"] = sum(1 for j in judged.values() if not j["keep"])
-    return found
+            found.append({**_as_term(c, j["definition"], j["origin"]), "sure": True})
+        elif not c["weak"]:
+            left.append({**_as_term(c), "sure": False, "dropped": True})
+    # terms the model names that the list lacks: a phrase the scan had but thought little of, or one it never saw
+    have = {_key(t["name"]) for t in found} | {_key(a) for t in found for a in t["also"]}
+    by_key = {_key(c["name"]): c for c in cands}
+    for a in added:
+        k = _key(a["name"])
+        if k in have:
+            continue
+        have.add(k)
+        c = by_key.get(k)
+        if c is not None:
+            found.append({**_as_term(c, a["definition"], a["origin"]), "sure": False, "added": True})
+        else:
+            seen = sentence_with(a["name"], whole)
+            found.append({"name": a["name"], "definition": a["definition"], "also": [], "from": seen[:160], "unsure": not a["definition"], "origin": a["origin"],
+                          "evidence": [{"text": seen, "page": None, "section": ""}] if seen else [], "why": ["named by the assistant"], "sure": False, "score": 0.0,
+                          "broader": None, "page": None, "count": whole.lower().count(a["name"].lower()), "added": True})
+    left = [t for t in left if _key(t["name"]) not in have]
+    state.update({"left_out": len(left), "added": sum(1 for t in found if t.get("added"))})
+    return found + left
 
 
 def _read_text_plainly(text: str, state: dict, use_model: bool) -> list[dict]:
@@ -347,7 +490,7 @@ def _run(kind: str, payload, name: str, state: dict, use_model: bool = True) -> 
             scanned = len({b["page"] for b in blocks if b.get("scan")})
             pictures = sum(1 for b in blocks if b.get("picture"))
             state.update({"about": f"{words:,} words" + (f", {pages} pages" if pages else ""), "scanned": scanned, "pictures": pictures})
-            found = _read_document(blocks, state, use_model)
+            found = _read_document(blocks, state, use_model, text_ok=not name.lower().endswith((".csv", ".tsv", ".xlsx", ".xlsm")))
         found = _merge(found)
         if state["status"] == "running":
             state.update({"done": max(0, state.get("total", 1) - 1), "doing": "Comparing with your vocabulary"})
@@ -417,6 +560,8 @@ def apply(items: list[dict], source: str = "") -> dict:
             # what the document says itself is taken as it is; everything else is marked as suggested, to be looked at
             new.append({"label": it.get("name"), "definition": it.get("definition") or "", "alt": it.get("also") or [], "source": where, "note": None if it.get("origin") == "document" else NOTE})
     out = vocab.bring_in(new, None, source) if new else {"added": 0, "skipped": 0}
+    from ontodesk.core import taxonomy               # what a document said a term is a kind of is kept, as a proposal for the taxonomy
+    taxonomy.hint([(str(it.get("name") or ""), str(it.get("broader") or "")) for it in items or [] if it.get("action") == "add" and it.get("broader")])
     named = 0
     have = {t["iri"]: t for t in vocab.listing()["terms"]}
     for it in alts:

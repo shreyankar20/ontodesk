@@ -196,3 +196,111 @@ def test_every_row_of_a_long_sheet_is_looked_at_and_what_is_not_read_is_said():
     # more columns than are read: said
     wide = [[f"Column {i}" for i in range(sheets.MAX_COLS + 5)], *[[f"value {r} {i}" for i in range(sheets.MAX_COLS + 5)] for r in range(3)]]
     assert docs.blocks_of("wide.csv", corpus.csv_of(wide))[0]["notes"] == [f"only the first {sheets.MAX_COLS} of {sheets.MAX_COLS + 5} columns"]
+
+
+def _block(text, kind="text", section="", strong=(), rows=None):
+    return {"kind": kind, "text": text, "level": None, "page": 1, "section": section, "strong": list(strong), **({"rows": rows} if rows else {})}
+
+
+def _defined(blocks):
+    return {t["name"].lower(): t["definition"] for t in termscan.scan(blocks)["terms"] if t["definition"]}
+
+
+def test_a_numbered_list_set_like_a_table_is_read_as_a_list():
+    blocks = docs._lists_from_tables([_block("", "table", rows=[["1.", "the reader shows a card,"], ["2.", "the desk scans the copy,"], ["3.", "the due date is printed."]]),
+                                      _block("", "table", rows=[["Copy", "Shelf"], ["1.", "B 12"]])])
+    assert [(b["kind"], b["text"]) for b in blocks[:3]] == [("item", "the reader shows a card,"), ("item", "the desk scans the copy,"), ("item", "the due date is printed.")]
+    assert blocks[3]["kind"] == "table" and "rows" not in blocks[0]      # a real table stays one
+
+
+def test_entries_of_a_list_of_definitions_are_taken_with_their_headword():
+    en = _defined([_block("“Reading room pass” a card that lets a visitor use the reading room for one day;", "item", "Part 2 › § 4 Definitions"),
+                   _block("Holder of a pass, for the purposes of this policy, means any visitor to whom a reading room pass was issued.", "item", "Part 2 › § 4 Definitions"),
+                   _block("“Quiet hours” the hours in which no talking is allowed.", "item", "Opening times")])
+    assert en["reading room pass"].startswith("A card that lets a visitor use the reading room")
+    assert en["holder of a pass"].startswith("Any visitor to whom")                 # the whole headword, not only its last noun
+    assert "quiet hours" not in en                                                # outside a section of definitions a quoted phrase is no headword
+    de = _defined([_block("„Sperrung des Ausweises“ die Markierung eines Ausweises mit dem Ziel, weitere Ausleihen zu verhindern;", "item", "§ 3 Begriffsbestimmungen"),
+                   _block("Leser im Sinne dieser Ordnung ist jede Person, die einen gültigen Ausweis besitzt.", "item", "§ 3 Begriffsbestimmungen")])
+    assert de["sperrung des ausweises"].startswith("Die Markierung eines Ausweises")
+    assert de["leser"].startswith("Jede Person, die einen gültigen Ausweis")
+
+
+def test_a_name_in_bold_that_opens_a_sentence_is_defined_by_what_follows():
+    text = ("Closed stacks. The shelves are not open to readers, and staff fetch each volume on request. "
+            "Open stacks (OS). Readers walk to the shelves and take the volumes themselves. Note. The stacks are closed on Sundays.")
+    got = _defined([_block(text, strong=["Closed stacks", "Open stacks", "Note"])])
+    assert got["closed stacks"].startswith("The shelves are not open to readers")
+    assert got["open stacks"].startswith("Readers walk to the shelves") and "Sundays" not in got["open stacks"]
+    assert "note" not in got
+    # bold in the middle of a sentence is emphasis, not a name being defined
+    assert "volumes" not in _defined([_block("Readers may take three volumes. Staff fetch them within the hour and keep them ready.", strong=["volumes"])])
+
+
+def test_a_term_is_defined_by_its_kind_by_being_named_and_by_a_name_in_brackets():
+    en = _defined([_block("Overdue notices are letters that remind a reader of volumes not yet returned."),
+                   _block("The slip of paper that shows where a volume stands is called a shelf marker or place slip."),
+                   _block("This is called a shelf marker by most readers of the branch library."),
+                   _block("Late returns are subject to a small charge at the desk of the branch.")])
+    assert en["overdue notices"].startswith("Letters that remind a reader")
+    assert en["shelf marker"] == "The slip of paper that shows where a volume stands."
+    assert len(en) == 2                                                            # "This is called …" names nothing; "are subject to" is no kind
+    de = _defined([_block("Der Zettel, der den Platz eines Bandes anzeigt, heißt Stellvertreter."),
+                   _block("Als Präsenzbestand werden alle Bände bezeichnet, die den Lesesaal nicht verlassen dürfen."),
+                   _block("Die Bände werden am Abend in das Magazin zurückgestellt (Rückstellung) oder für den nächsten Tag bereitgelegt (Vormerkung)."),
+                   _block("Mahnungen sind Schreiben, die einen Leser an nicht zurückgegebene Bände erinnern.")])
+    assert de["stellvertreter"].startswith("Der Zettel, der den Platz eines Bandes anzeigt")
+    assert de["präsenzbestand"].startswith("Alle Bände, die den Lesesaal nicht verlassen")
+    assert de["rückstellung"].startswith("Die Bände werden am Abend in das Magazin zurückgestellt")
+    assert de["vormerkung"].startswith("Für den nächsten Tag bereitgelegt")
+    assert de["mahnungen"].startswith("Schreiben, die einen Leser")
+
+
+def test_a_web_page_is_read_without_its_furniture_and_citation_marks():
+    page = b"""<html><body><nav><a>Home</a> <a>Catalogue search</a></nav>
+      <h1>Reading room</h1><p>A <b>reading room</b> is a room where volumes are read on site.<sup class="reference">[3]</sup> It covers 40 m<sup>2</sup>.</p>
+      <p>The rule is set out in <i>The Stacks and Their Keepers</i>. Readers follow it.</p>
+      <div class="navbox">Branch libraries of the network</div><footer>Last changed in spring</footer></body></html>"""
+    blocks = docs.blocks_of("page.html", page)
+    text = docs.as_text(blocks)
+    assert "on site. It covers 40 m2." in text and "[3]" not in text
+    assert "Catalogue search" not in text and "Branch libraries" not in text and "Last changed" not in text
+    assert [b["strong"] for b in blocks if b["kind"] == "text"] == [["reading room"], []]      # bold sets a name apart; italics do not
+    entry = docs.blocks_of("rules.html", b"<ol><li>(a) <i>Day pass</i> means a card that is valid for one day. See <i>Rules of the House</i>.</li></ol>")
+    assert entry[0]["strong"] == ["Day pass"]                                     # italics that open an entry set its term apart; later ones are a title
+
+
+def test_lists_of_sources_are_not_read_for_terms():
+    blocks = [_block("Shelf marks", "heading"), _block("A shelf mark tells where a volume stands. Each shelf mark is unique.", section="Shelf marks"),
+              _block("References", "heading"), _block("Ashdown, P. The Vellum Ledger of Quillhaven. Marrowgate Press.", "item", "Shelf marks › References"),
+              _block("Further reading", "heading"), _block("Parchment bindings and binding workshops.", "item", "Shelf marks › Further reading")]
+    names = {t["name"].lower() for t in termscan.scan(blocks, limit=1000)["terms"]}
+    assert "shelf mark" in names and not names & {"vellum ledger", "marrowgate press", "parchment bindings", "binding workshops"}
+
+
+def test_a_long_phrase_seen_once_and_a_piece_without_its_noun_are_not_offered():
+    text = ("The overdue notice is sent after ten days. A second overdue notice follows after twenty days. "
+            "The desk keeps a weekly late return summary sheet for the branch. A two-volume set counts as one loan. "
+            "The inter-branch courier calls on Mondays.")
+    terms = {t["name"].lower(): t for t in termscan.scan([_block(text)], limit=1000)["terms"]}
+    assert not terms["overdue notice"]["weak"]                                    # seen twice
+    offered = {n for n, t in terms.items() if not t["weak"]}
+    assert not any("summary" in n or n.startswith(("weekly", "late return")) for n in offered)      # five words seen once, and its pieces
+    assert "inter-branch courier" in offered                                      # a hyphenated word counts as one: two words, not three
+
+
+def test_a_counter_before_a_definition_and_an_everyday_word_do_not_hide_it():
+    en = _defined([_block("(a) Day pass means a card that is valid for the day it was issued on.", "item"),
+                   _block("3 A “quiet carrel” refers to a desk with side walls where no talking is allowed.", "text"),
+                   _block("A room is any enclosed part of the building that readers may enter."),
+                   _block("The room is a place that readers like in the winter months."),
+                   _block("Late loan (LL). The volume was due and has not come back. A reminder is sent.", strong=["Late loan (LL"])])
+    assert en["day pass"].startswith("A card that is valid")
+    assert en["quiet carrel"].startswith("A desk with side walls")
+    assert en["room"].startswith("Any enclosed part of the building")              # "A room is any …" defines; "The room is a place …" would not
+    assert en["late loan"].startswith("The volume was due")
+    assert "LL" in next(t["also"] for t in termscan.scan([_block("Late loan (LL). The volume was due and has not come back.", strong=["Late loan (LL"])])["terms"] if t["name"].lower() == "late loan")
+    de = _defined([_block("(2) Unter einer Tageskarte versteht man einen Ausweis, der nur am Tag der Ausstellung gilt.", "item"),
+                   _block("Ein Raum ist jeder abgeschlossene Teil des Gebäudes, den Leser betreten dürfen.")])
+    assert de["tageskarte"].startswith("Einen Ausweis, der nur am Tag")
+    assert de["raum"].startswith("Jeder abgeschlossene Teil")

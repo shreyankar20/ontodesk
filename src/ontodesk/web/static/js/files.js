@@ -231,6 +231,7 @@ async function enterWorkspace(space, message) {
   // everything that belongs to a workspace follows it: its repository, its vocabulary, the assistant's note about it
   if (OntoDesk.gitRefresh) await OntoDesk.gitRefresh();
   if (OntoDesk.vocabStage && OntoDesk.stageNow && OntoDesk.stageNow() === 'vocab') OntoDesk.vocabStage();
+  if (OntoDesk.taxonomyStage && OntoDesk.stageNow && OntoDesk.stageNow() === 'tax') OntoDesk.taxonomyStage();
   if (OntoDesk.dataStage && OntoDesk.stageNow && ['map', 'data'].includes(OntoDesk.stageNow())) OntoDesk.dataStage(OntoDesk.stageNow());      // mappings are kept per workspace
   if (OntoDesk.assistant) OntoDesk.assistant.refresh();
   if (OntoDesk.readingsRefresh) OntoDesk.readingsRefresh();      // a reading belongs to the workspace it was started in

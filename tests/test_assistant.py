@@ -139,9 +139,9 @@ def test_the_model_is_asked_only_about_what_the_document_does_not_define_and_its
     got = client.get("/api/assistant/terms").json()
     assert got["status"] == "failed" and "out of memory" in got["error"] and len(calls) == 2
     by = {t["name"]: t for t in got["terms"]}
-    # Reservation is defined by the document: the model never saw it. What the model dropped is gone; what it was not reached for stays.
+    # Reservation is defined by the document: the model never saw it. What the model dropped is kept apart; what it was not reached for stays.
     assert "Reservation" not in calls[0] and by["Reservation"]["origin"] == "document" and got["defined"] == 1
-    assert "Head Librarian" not in by and got["left_out"] == 1
+    assert by["Head Librarian"]["dropped"] is True and by["Head Librarian"]["sure"] is False and got["left_out"] == 1      # left out, and shown apart so it can be brought back
     sop = by["Standard Operating Procedure"]
     assert sop["definition"] == "A description of how a task is done." and sop["origin"] == "assistant" and sop["also"] == ["SOP"]
     assert "describes how a task is done" in sop["from"] and {"Process Owner", "Branch Office"} <= set(by)
@@ -254,3 +254,63 @@ def test_a_gateway_with_a_catalogue_of_its_own_still_gives_its_chat_models():
     assert assistant._names_anywhere(got) == ["alpha-1", "alpha-2"]                     # only what is served in the chat format
     assert assistant._names_anywhere({"models": [{"name": "m1"}, {"id": "m2"}, 7]}) == ["m1", "m2"]
     assert assistant._names_anywhere({"hello": "world"}) == []
+
+
+def test_the_model_names_what_the_list_lacks_and_a_definition_counts_as_the_documents_only_when_it_stands_there(monkeypatch):
+    text = ("The reading room is open to holders of a day pass. A day pass is sold at the return desk. Volumes from the closed stacks are fetched by staff. "
+            "The closed stacks hold the older volumes. A carrel of quiet is a desk with side walls where no talking is allowed. "
+            "Readers hand volumes back at the return desk before the reading room closes.")
+    blocks = [{"kind": "text", "text": text, "level": None, "page": 1, "section": "", "strong": []}]
+    asked, picked = [], {}
+
+    def fake(system, user, max_tokens=0):
+        asked.append(user)
+        listed = [ln.split(". ", 1)[1] for ln in user.split("Phrases found in it:")[1].splitlines() if ln[:1].isdigit()]
+        picked.update(quoted=listed[0], own=listed[1], out=listed[2])      # one gets the document's words, one the model's own, one is left out
+        say = {listed[0]: assist_terms.sentence_with(listed[0], text), listed[1]: "A thing invented by the stand-in for this test."}
+        return {"terms": [{"n": n + 1, "keep": name != listed[2], "quoted": True, "definition": say.get(name, "")} for n, name in enumerate(listed)],
+                "missing": [{"name": "carrel of quiet", "definition": "a desk with side walls where no talking is allowed", "quoted": True},
+                            {"name": "night depot", "definition": "A box for returns after closing.", "quoted": False}]}
+    monkeypatch.setattr(assistant, "chat", fake)
+    monkeypatch.setattr(assistant, "settings", lambda: {"mode": "gateway", "url": "http://x", "model": "stand-in", "key": ""})
+    state = {}
+    got = {t["name"]: t for t in assist_terms._read_document(blocks, state, True)}
+    assert len(asked) == 1 and '"missing"' in asked[0] and "When in doubt, keep it" in asked[0] and "copy those words" in asked[0]
+    assert got[picked["quoted"]]["origin"] == "document"                          # its words stand in the document
+    assert got[picked["own"]]["origin"] == "assistant"                            # the model said "quoted", but the words are its own
+    assert got["Carrel of quiet"]["added"] is True and got["Carrel of quiet"]["origin"] == "document" and got["Carrel of quiet"]["sure"] is False
+    assert "night depot" not in got                                               # not in the document: not taken
+    assert got[picked["out"]]["dropped"] is True and state["left_out"] == 1 and state["added"] == 1
+
+
+def test_a_long_document_goes_to_the_model_in_parts_each_phrase_with_the_first_part_it_stands_in(monkeypatch):
+    block = lambda kind, text: {"kind": kind, "text": text, "level": 1 if kind == "heading" else None, "page": 1, "section": "", "strong": []}      # noqa: E731
+    filler = "The desk keeps the usual hours and the usual rules apply to every reader of the branch. " * 150      # about 2,400 words
+    blocks = [block("heading", "Loans"), block("text", "A shelf mark tells where a volume stands. " + filler),
+              block("heading", "Returns"), block("text", "The night depot takes volumes after closing. " + filler)]
+    parts = assist_terms.parts_of(blocks)
+    assert len(parts) == 2 and parts[0].startswith("Loans") and parts[1].startswith("Returns")      # cut before a heading, each part within one question's size
+    assert all(len(p) <= assist_terms.SHORT_CHARS and len(p.split()) <= assist_terms.SHORT_WORDS + 20 for p in parts)
+    phrases = [{"name": "Night depot", "also": []}, {"name": "Shelf mark", "also": []}, {"name": "Reader", "also": []}, {"name": "Courier", "also": []}]
+    asks, rest = assist_terms.plan(parts, phrases)
+    assert [(i, [c["name"] for c in group]) for i, group in asks] == [(0, ["Shelf mark", "Reader"]), (1, ["Night depot"])]      # "Reader" stands in both: asked with the first
+    assert [c["name"] for c in rest] == ["Courier"]                               # in neither part: it goes with its sentences
+    assert assist_terms.phrase_limit(2000, True) == 120 and assist_terms.phrase_limit(6000, True) == 240 and assist_terms.phrase_limit(6000, False) == 120
+    assert assist_terms.phrase_limit(300, True) == 30
+    # the whole run: two parts, two questions with the text, each asked once for what the list lacks
+    asked = []
+
+    def fake(system, user, max_tokens=0):
+        asked.append(user)
+        listed = [ln for ln in user.split("Phrases found")[-1].splitlines() if ln[:1].isdigit()]
+        return {"terms": [{"n": n + 1, "keep": True, "definition": ""} for n in range(len(listed))], "missing": []}
+    monkeypatch.setattr(assistant, "chat", fake)
+    monkeypatch.setattr(assistant, "settings", lambda: {"mode": "gateway", "url": "http://x", "model": "stand-in", "key": ""})
+    state = {}
+    assist_terms._read_document(blocks, state, True)
+    assert state["parts"] == 2 and len(asked) == 2 and all(a.startswith("A document:") and '"missing"' in a for a in asked)
+    assert "Loans" in asked[0] and "Returns" not in asked[0].split("Phrases found")[0] and "Returns" in asked[1]
+    # a sheet's rows are never handed over as text, and neither is anything to a model on this computer
+    asked.clear()
+    assist_terms._read_document(blocks, {}, True, text_ok=False)
+    assert asked and not any(a.startswith("A document:") for a in asked)

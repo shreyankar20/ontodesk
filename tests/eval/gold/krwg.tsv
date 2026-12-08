@@ -1,0 +1,238 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Abfall	defined	
+Abfall zur Verwertung	defined	
+Abfall zur Beseitigung	defined	
+Entledigung	defined	
+gefährlicher Abfall	defined	gefährlich
+nicht gefährlicher Abfall	defined	nicht gefährlich
+Siedlungsabfall	defined	
+Inertabfall	defined	
+Bau- und Abbruchabfall	defined	
+Bioabfall	defined	
+Lebensmittelabfall	defined	
+Rezyklat	defined	
+Erzeuger von Abfällen	defined	Erzeuger
+Ersterzeuger	defined	
+Zweiterzeuger	defined	
+Besitzer von Abfällen	defined	Besitzer
+Sammler von Abfällen	defined	Sammler
+Beförderer von Abfällen	defined	
+Händler von Abfällen	defined	Händler
+Makler von Abfällen	defined	Makler
+Abfallbewirtschaftung	defined	Bewirtschaftung von Abfällen
+Sammlung	defined	Sammlung von Abfällen
+getrennte Sammlung	defined	
+gemeinnützige Sammlung von Abfällen	defined	gemeinnützige Sammlung
+gewerbliche Sammlung von Abfällen	defined	gewerbliche Sammlung
+Kreislaufwirtschaft	defined	
+Vermeidung	defined	
+Wiederverwendung	defined	
+Abfallentsorgung	defined	Entsorgung von Abfällen|Entsorgung
+Verwertung	term	Verwertung von Abfällen
+Beseitigung	term	Beseitigung von Abfällen
+Abfallstrom	term	
+Abfallbehandlungsanlage	term	
+Beseitigungsanlage	term	
+Beseitigungsverfahren	term	
+Beförderung	term	Beförderung von Abfällen
+Vorbehandlung	term	
+Nachsorge	term	
+mineralischer Abfall	term	
+Garten- und Parkabfall	term	
+Landschaftspflegeabfall	term	
+Nahrungsmittel- und Küchenabfall	term	
+Sperrmüll	term	
+Altfahrzeug	term	
+Altbatterie	term	
+Altakkumulator	term	
+Elektro- und Elektronik-Altgerät	term	
+Mehrwegverpackung	term	
+sekundärer Rohstoff	term	
+Schadstoffgehalt	term	
+Auslaugbarkeit	term	
+Ökotoxizität	term	
+Sickerwasser	term	
+Kreislaufführung	term	anlageninterne Kreislaufführung
+Sachherrschaft	term	tatsächliche Sachherrschaft
+juristische Person	term	
+Rechtsverordnung	term	
+Begriffsbestimmung	term	
+Sortierung	optional	
+Behandlung	optional	
+Lagerung	optional	vorläufige Lagerung
+Überlassung	optional	
+Abfallmenge	optional	
+natürliche Person	optional	
+Verwertungsverfahren	optional	
+Bauabfall	optional	
+Abbruchabfall	optional	
+Gartenabfall	optional	
+Parkabfall	optional	
+Küchenabfall	optional	
+Nahrungsmittelabfall	optional	
+Schiffsabfall	optional	
+Ladungsrückstand	optional	
+Kampfmittel	optional	
+Kohlendioxid	optional	
+Kohlendioxidspeicher	optional	
+Forschungsspeicher	optional	
+Speicherung	optional	dauerhafte Speicherung
+Bodenmaterial	optional	nicht kontaminiertes Bodenmaterial
+Material	optional	natürlich vorkommendes Material
+Bauarbeit	optional	
+Bauzweck	optional	
+Zustand	optional	natürlicher Zustand|konkreter Zustand
+Ort	optional	
+Sediment	optional	
+Gewässer	optional	
+Bewirtschaftung	optional	Bewirtschaftung von Gewässern
+Unterhaltung	optional	
+Ausbau	optional	
+Wasserstraße	optional	
+Vorbeugung	optional	
+Überschwemmung	optional	
+Dürre	optional	
+Abschwächung	optional	
+Auswirkung	optional	nachteilige Auswirkung|schädliche Auswirkung
+Landgewinnung	optional	
+Oberflächengewässer	optional	
+Oberflächenwasser	optional	
+Grundwasser	optional	
+Erfassung	optional	
+Übergabe	optional	
+Übereinkommen	optional	internationales Übereinkommen
+Bundesrecht	optional	
+Landesrecht	optional	
+Aufsuchen	optional	
+Bergen	optional	
+Befördern	optional	
+Lagern	optional	
+Behandeln	optional	
+Vernichten	optional	
+Vorschrift	optional	besondere Vorschrift
+Gesetz	optional	
+Strahlenschutzgesetz	optional	
+Notfall	optional	
+Stoff	optional	schädlicher Stoff
+Gegenstand	optional	
+Wille zur Entledigung	optional	Wille
+Anlage	optional	
+Wegfall	optional	
+Zweckbestimmung	optional	ursprüngliche Zweckbestimmung
+Verwendungszweck	optional	
+Energieumwandlung	optional	
+Herstellung	optional	
+Nutzung	optional	
+Erzeugnis	optional	
+Dienstleistung	optional	
+Zweck	optional	
+Handlung	optional	
+Beurteilung	optional	
+Auffassung	optional	
+Berücksichtigung	optional	
+Verkehrsanschauung	optional	
+Wohl der Allgemeinheit	optional	
+Allgemeinheit	optional	
+Umwelt	optional	
+Mensch	optional	
+Gefährdungspotenzial	optional	
+ordnungsgemäße und schadlose Verwertung	optional	schadlose Verwertung
+gemeinwohlverträgliche Beseitigung	optional	
+private Haushaltung	optional	Haushaltung
+Papier	optional	
+Pappe	optional	
+Glas	optional	
+Metall	optional	
+Kunststoff	optional	
+Holz	optional	
+Textilie	optional	
+Verpackung	optional	
+Altgerät	optional	
+Matratze	optional	
+Möbel	optional	
+Herkunftsbereich	optional	
+Beschaffenheit	optional	
+Zusammensetzung	optional	
+Produktion	optional	
+Landwirtschaft	optional	
+Forstwirtschaft	optional	
+Fischerei	optional	
+Abwasseranlage	optional	
+Abfall aus Produktion	optional	
+Abfall aus Landwirtschaft	optional	
+Abfall aus Forstwirtschaft	optional	
+Abfall aus Fischerei	optional	
+Abfall aus Abwasseranlagen	optional	
+Veränderung	optional	physikalische Veränderung|chemische Veränderung|biologische Veränderung
+Kontakt	optional	
+Qualität	optional	
+Bau- und Abbruchtätigkeit	optional	Abbruchtätigkeit
+Pilzmaterial	optional	Pilzmaterialien
+Gaststättengewerbe	optional	
+Kantinengewerbe	optional	
+Cateringgewerbe	optional	
+Büro	optional	
+Groß- und Einzelhandel	optional	Einzelhandel|Großhandel
+Nahrungsmittelverarbeitungsbetrieb	optional	
+Art	optional	
+stoffliche Eigenschaft	optional	Eigenschaft
+Lebensmittel	optional	
+Verordnung	optional	
+Lebensmittelrecht	optional	
+Lebensmittelsicherheit	optional	
+Europäische Behörde für Lebensmittelsicherheit	optional	
+Europäisches Parlament	optional	
+Rat	optional	
+Grundsatz	optional	allgemeiner Grundsatz
+Anforderung	optional	
+Verfahren	optional	
+Rohstoff	optional	
+Person	optional	
+Tätigkeit	optional	gewerbliche Tätigkeit|wirtschaftliche Tätigkeit
+Mischung	optional	
+wirtschaftliches Unternehmen	optional	Unternehmen
+öffentliche Einrichtung	optional	Einrichtung
+Verantwortung	optional	eigene Verantwortung
+Erlangung	optional	
+Handeln mit Abfällen	optional	Handeln
+Makeln von Abfällen	optional	Makeln
+Dritter	optional	
+Bereitstellung	optional	
+Überwachung	optional	
+Einsammeln von Abfällen	optional	Einsammeln
+vorläufige Sortierung	optional	
+Körperschaftsteuergesetz	optional	
+Abgabenordnung	optional	
+Bekanntmachung	optional	
+Fassung	optional	
+Körperschaft	optional	steuerbefreite Körperschaft
+Personenvereinigung	optional	
+Vermögensmasse	optional	
+Beschaffung von Mitteln	optional	Beschaffung|Mittel
+gemeinnütziger Zweck	optional	mildtätiger Zweck|kirchlicher Zweck
+Verwirklichung	optional	
+gewerblicher Sammler	optional	
+Veräußerungserlös	optional	
+Abzug	optional	
+Kosten	optional	
+Gewinn	optional	angemessener Gewinn
+Einnahmeerzielung	optional	
+Durchführung	optional	
+Sammeltätigkeit	optional	
+Grundlage	optional	
+vertragliche Bindung	optional	Bindung
+dauerhafte Struktur	optional	Struktur
+Maßnahme	optional	
+Gehalt an schädlichen Stoffen	optional	Gehalt
+Produktgestaltung	optional	abfallarme Produktgestaltung
+Verlängerung der Lebensdauer	optional	Verlängerung
+Lebensdauer	optional	
+Konsumverhalten	optional	
+Erwerb	optional	
+Produkt	optional	abfallarmes Produkt|schadstoffarmes Produkt
+Bestandteil	optional	
+Vorbereitung	optional	
+Wiederverwendung von Erzeugnissen	optional	
+Vermeidung und Verwertung von Abfällen	optional	

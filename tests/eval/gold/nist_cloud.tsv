@@ -1,0 +1,130 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by reading the document. Not yet checked by a second person.
+cloud computing	defined	
+on-demand self-service	defined	
+broad network access	defined	
+resource pooling	defined	
+rapid elasticity	defined	
+measured service	defined	
+Software as a Service	defined	SaaS
+Platform as a Service	defined	PaaS
+Infrastructure as a Service	defined	IaaS
+private cloud	defined	
+community cloud	defined	
+public cloud	defined	
+hybrid cloud	defined	
+cloud infrastructure	defined	
+essential characteristic	term	
+service model	term	
+deployment model	term	
+cloud model	term	
+cloud service	term	
+cloud provider	term	
+service provider	term	
+consumer	term	
+provider	term	
+computing resource	term	configurable computing resource
+computing capability	term	
+multi-tenant model	term	
+location independence	term	
+thin client	term	thin client interface
+client platform	term	thick client platform
+client device	term	
+network storage	term	
+virtual resource	term	
+network bandwidth	term	
+metering capability	term	
+resource usage	term	resource use
+program interface	term	
+operating system	term	
+application-hosting environment	term	
+cloud bursting	term	
+load balancing	term	
+abstraction layer	term	
+physical layer	term	
+hardware resource	term	
+information security	term	
+cloud system	term	
+server time	optional	
+web browser	optional	
+web-based email	optional	
+programming language	optional	
+host firewall	optional	
+business unit	optional	
+configuration setting	optional	application configuration setting
+datacenter	optional	
+shared pool	optional	
+application portability	optional	data and application portability
+pay-per-use basis	optional	pay-per-use
+charge-per-use basis	optional	
+national security system	optional	
+information technology	optional	
+deployment strategy	optional	deployment strategies
+service delivery	optional	
+network access	optional	on-demand network access
+storage	optional	
+server	optional	
+network	optional	
+application	optional	
+service	optional	
+library	optional	libraries
+tool	optional	
+capability	optional	capabilities
+resource	optional	
+taxonomy	optional	
+computer security	optional	
+standard	optional	
+guideline	optional	
+system planner	optional	
+program manager	optional	
+technologist	optional	
+federal agency	optional	federal agencies
+organization	optional	
+community	optional	
+premises	optional	
+security requirement	optional	
+compliance consideration	optional	
+service provider interaction	optional	
+management effort	optional	
+human interaction	optional	
+standard mechanism	optional	
+mobile phone	optional	
+tablet	optional	
+laptop	optional	
+workstation	optional	
+processing	optional	
+memory	optional	
+bandwidth	optional	
+user account	optional	active user account
+consumer demand	optional	
+demand	optional	
+cloud	optional	
+software	optional	
+hardware	optional	
+third party	optional	
+general public	optional	
+proprietary technology	optional	standardized or proprietary technology
+unique entity	optional	unique entities
+networking component	optional	
+fundamental computing resource	optional	
+deployed application	optional	
+arbitrary software	optional	
+test method	optional	
+reference data	optional	
+proof of concept implementation	optional	
+measurement and standards infrastructure	optional	
+NIST	optional	National Institute of Standards and Technology
+ITL	optional	Information Technology Laboratory
+FISMA	optional	Federal Information Security Management Act
+OMB	optional	Office of Management and Budget
+abstraction	optional	
+policy	optional	
+mission	optional	
+business operation	optional	
+model	optional	
+definition	optional	
+government organization	optional	
+exclusive use	optional	
+open use	optional	
+client interface	optional	

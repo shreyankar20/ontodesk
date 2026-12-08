@@ -1,0 +1,295 @@
+{
+  "about": "Public documents the term finding is measured on. `work`: may be looked at while improving. `locked`: only their numbers are ever looked at, at milestones.",
+  "documents": [
+    {
+      "id": "nist_cloud",
+      "set": "work",
+      "lang": "en",
+      "kind": "standard",
+      "file": "nist_cloud.pdf",
+      "what": "NIST SP 800-145, The NIST Definition of Cloud Computing",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-145.pdf",
+      "sha256": "7b0c1a9fdfc67218b8ba2098f448c100c27070db91736b3c87fed63bfa21d418",
+      "gold": "nist_cloud.tsv"
+    },
+    {
+      "id": "wiki_library_classification",
+      "set": "work",
+      "lang": "en",
+      "kind": "article",
+      "file": "wiki_en.html",
+      "what": "Wikipedia, Library classification",
+      "url": "https://en.wikipedia.org/api/rest_v1/page/html/Library_classification/1389193135",
+      "sha256": "5c54fe7a9267e259ee265ead2aae68712ce28b6157b0dc76c4a060777271a5b9",
+      "gold": "wiki_library_classification.tsv"
+    },
+    {
+      "id": "nist_incident",
+      "set": "work",
+      "lang": "en",
+      "kind": "guide",
+      "file": "nist_incident.pdf",
+      "what": "NIST SP 800-61r2, Computer Security Incident Handling Guide, pages 16 to 18",
+      "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-61r2.pdf",
+      "sha256": "b1c5ead0632dcfb979c59d8c462b094ad2465ddaf62d5c246289d6d9b4419df1",
+      "gold": "nist_incident.tsv",
+      "pages": [
+        16,
+        18
+      ]
+    },
+    {
+      "id": "copyright_basics",
+      "set": "work",
+      "lang": "en",
+      "kind": "guide",
+      "file": "copyright_basics.pdf",
+      "what": "US Copyright Office, Circular 1, Copyright Basics, pages 1 to 4",
+      "url": "https://www.copyright.gov/circs/circ01.pdf",
+      "sha256": "a37450360b4b440cb10ccfd9ce37cb92ea8193884c5700948df942aa1c62920f",
+      "gold": "copyright_basics.tsv",
+      "pages": [
+        1,
+        4
+      ]
+    },
+    {
+      "id": "faa_aerodynamics",
+      "set": "work",
+      "lang": "en",
+      "kind": "manual",
+      "file": "faa_aerodynamics.pdf",
+      "what": "FAA Pilot's Handbook of Aeronautical Knowledge, chapter 5, pages 1 to 3",
+      "url": "https://www.faa.gov/sites/faa.gov/files/07_phak_ch5_0.pdf",
+      "sha256": "672c1a05653b628c20eef81cc42afaafbde98bf54c7e09f9c7ad1349292c1a37",
+      "gold": "faa_aerodynamics.tsv",
+      "pages": [
+        1,
+        3
+      ]
+    },
+    {
+      "id": "wiki_en_bookkeeping",
+      "set": "work",
+      "lang": "en",
+      "kind": "article",
+      "file": "wiki_en_bookkeeping.html",
+      "what": "Wikipedia, Double-entry bookkeeping",
+      "url": "https://en.wikipedia.org/api/rest_v1/page/html/Double-entry_bookkeeping/1387461456",
+      "sha256": "315a7e458367e20bf413e6882ee0817ddd00a2f498343538f9e3bf3f95e577d7",
+      "gold": "wiki_en_bookkeeping.tsv"
+    },
+    {
+      "id": "nist_zero_trust",
+      "set": "locked",
+      "lang": "en",
+      "kind": "standard",
+      "file": "nist_zero_trust.pdf",
+      "what": "NIST SP 800-207, Zero Trust Architecture, pages 13 to 16",
+      "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-207.pdf",
+      "sha256": "0290d6ece24874287316f4bf430fef770aa4ec08a2227c8f2c1e5b2ff975e03d",
+      "gold": "nist_zero_trust.tsv",
+      "pages": [
+        13,
+        16
+      ]
+    },
+    {
+      "id": "nasa_se",
+      "set": "locked",
+      "lang": "en",
+      "kind": "manual",
+      "file": "nasa_se.pdf",
+      "what": "NASA Systems Engineering Handbook, pages 13 to 16",
+      "url": "https://www.nasa.gov/wp-content/uploads/2018/09/nasa_systems_engineering_handbook_0.pdf",
+      "sha256": "8eeb4887a4dc57a23049da7dd2ed556833cf98e214b240468d987873164ff688",
+      "gold": "nasa_se.tsv",
+      "pages": [
+        13,
+        16
+      ]
+    },
+    {
+      "id": "ecfr_tsr",
+      "set": "locked",
+      "lang": "en",
+      "kind": "law",
+      "file": "ecfr_tsr.html",
+      "what": "16 CFR 310.2, Telemarketing Sales Rule, definitions (as of 2024-01-01)",
+      "url": "https://www.ecfr.gov/api/renderer/v1/content/enhanced/2024-01-01/title-16?part=310&section=310.2",
+      "sha256": "a074ecf2a04775310220e5ae5617f9d7ed708ae482fc0c3261eaf14204647d45",
+      "gold": "ecfr_tsr.tsv"
+    },
+    {
+      "id": "wiki_en_ill",
+      "set": "locked",
+      "lang": "en",
+      "kind": "article",
+      "file": "wiki_en_ill.html",
+      "what": "Wikipedia, Interlibrary loan",
+      "url": "https://en.wikipedia.org/api/rest_v1/page/html/Interlibrary_loan/1384011123",
+      "sha256": "0a61ee2c8fede5e799fa4f8f3258ca554d3d598e6cf78a667fccc2af8bb87b0c",
+      "gold": "wiki_en_ill.tsv"
+    },
+    {
+      "id": "wiki_en_thesaurus",
+      "set": "locked",
+      "lang": "en",
+      "kind": "article",
+      "file": "wiki_en_thesaurus.html",
+      "what": "Wikipedia, Thesaurus (information retrieval)",
+      "url": "https://en.wikipedia.org/api/rest_v1/page/html/Thesaurus_%28information_retrieval%29/1385300258",
+      "sha256": "8f0fa114fd6d7f9fdb02cf45d07d2f56080f2e52afb081c919794fff6d4faca9",
+      "gold": "wiki_en_thesaurus.tsv"
+    },
+    {
+      "id": "bdsg_teil3",
+      "set": "work",
+      "lang": "de",
+      "kind": "law",
+      "file": "bdsg.pdf",
+      "what": "Bundesdatenschutzgesetz, pages 29 to 32",
+      "url": "https://www.gesetze-im-internet.de/bdsg_2018/BDSG.pdf",
+      "sha256": "6c66d4cbe7c18d3d8f3830fd29f1458921bc73467ad51a33b7825c52f8b4cc06",
+      "gold": "bdsg_teil3.tsv",
+      "pages": [
+        29,
+        32
+      ]
+    },
+    {
+      "id": "wiki_bibliothekskatalog",
+      "set": "work",
+      "lang": "de",
+      "kind": "article",
+      "file": "wiki_de.html",
+      "what": "Wikipedia, Bibliothekskatalog",
+      "url": "https://de.wikipedia.org/api/rest_v1/page/html/Bibliothekskatalog/270862143",
+      "sha256": "bafbbc977ec099a82cfac8d04aaecb211d4bc3bca030fc4ba725d7a1b8bbf5d5",
+      "gold": "wiki_bibliothekskatalog.tsv"
+    },
+    {
+      "id": "krwg",
+      "set": "work",
+      "lang": "de",
+      "kind": "law",
+      "file": "krwg.pdf",
+      "what": "Kreislaufwirtschaftsgesetz, pages 7 to 9",
+      "url": "https://www.gesetze-im-internet.de/krwg/KrWG.pdf",
+      "sha256": "7467afebbcd0faecd0aec717146342bf8aab683a7fe27fc5e5be2f883330c457",
+      "gold": "krwg.tsv",
+      "pages": [
+        7,
+        9
+      ]
+    },
+    {
+      "id": "stvo",
+      "set": "work",
+      "lang": "de",
+      "kind": "law",
+      "file": "stvo.pdf",
+      "what": "Straßenverkehrs-Ordnung, pages 1 to 3",
+      "url": "https://www.gesetze-im-internet.de/stvo_2013/StVO.pdf",
+      "sha256": "0173e104e503f6abfdd5b081aa6b0bb5ea816ce1c1613f50f3dfecdf9ec68559",
+      "gold": "stvo.tsv",
+      "pages": [
+        1,
+        3
+      ]
+    },
+    {
+      "id": "bsi_200_1",
+      "set": "work",
+      "lang": "de",
+      "kind": "standard",
+      "file": "bsi_200_1.pdf",
+      "what": "BSI-Standard 200-1, pages 8 to 10",
+      "url": "https://www.bsi.bund.de/SharedDocs/Downloads/DE/BSI/Grundschutz/BSI_Standards/standard_200_1.pdf?__blob=publicationFile",
+      "sha256": "7d27c71c9937c66e8e9ab544f418446528d75f75417e1d5efb959c5a32797203",
+      "gold": "bsi_200_1.tsv",
+      "pages": [
+        8,
+        10
+      ]
+    },
+    {
+      "id": "wiki_de_buchfuehrung",
+      "set": "work",
+      "lang": "de",
+      "kind": "article",
+      "file": "wiki_de_buchfuehrung.html",
+      "what": "Wikipedia, Buchführung",
+      "url": "https://de.wikipedia.org/api/rest_v1/page/html/Buchf%C3%BChrung/272764077",
+      "sha256": "2f5fd74a1b80c2dd19bd629505618e451d6d9ea72957d86aca52bedfca959013",
+      "gold": "wiki_de_buchfuehrung.tsv"
+    },
+    {
+      "id": "enwg",
+      "set": "locked",
+      "lang": "de",
+      "kind": "law",
+      "file": "enwg.pdf",
+      "what": "Energiewirtschaftsgesetz, pages 14 to 16",
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/EnWG.pdf",
+      "sha256": "bc64e6c743dad3979eac4ed88f12b86227f26f91044db4dec98ab82f186d8cd4",
+      "gold": "enwg.tsv",
+      "pages": [
+        14,
+        16
+      ]
+    },
+    {
+      "id": "urhg",
+      "set": "locked",
+      "lang": "de",
+      "kind": "law",
+      "file": "urhg.pdf",
+      "what": "Urheberrechtsgesetz, pages 12 to 15",
+      "url": "https://www.gesetze-im-internet.de/urhg/UrhG.pdf",
+      "sha256": "a9ae29d4ac8c728cd5c57acdf73280d32850f0792103c89d3b0a9c42e70e6bd7",
+      "gold": "urhg.tsv",
+      "pages": [
+        12,
+        15
+      ]
+    },
+    {
+      "id": "tkg",
+      "set": "locked",
+      "lang": "de",
+      "kind": "law",
+      "file": "tkg.pdf",
+      "what": "Telekommunikationsgesetz, pages 13 to 15",
+      "url": "https://www.gesetze-im-internet.de/tkg_2021/TKG.pdf",
+      "sha256": "f4bb875043c3a76446729cc4a530ae252ab111f78fe59350ce257601d4a15fe5",
+      "gold": "tkg.tsv",
+      "pages": [
+        13,
+        15
+      ]
+    },
+    {
+      "id": "wiki_de_fernleihe",
+      "set": "locked",
+      "lang": "de",
+      "kind": "article",
+      "file": "wiki_de_fernleihe.html",
+      "what": "Wikipedia, Fernleihe",
+      "url": "https://de.wikipedia.org/api/rest_v1/page/html/Fernleihe/259472987",
+      "sha256": "3276ef92fe480c5507ef8bc95132f3f9ce52a05fda7d985d1439860ee6f1cb08",
+      "gold": "wiki_de_fernleihe.tsv"
+    },
+    {
+      "id": "wiki_de_thesaurus",
+      "set": "locked",
+      "lang": "de",
+      "kind": "article",
+      "file": "wiki_de_thesaurus.html",
+      "what": "Wikipedia, Thesaurus",
+      "url": "https://de.wikipedia.org/api/rest_v1/page/html/Thesaurus/269292688",
+      "sha256": "1934b6674bf79aa6dbac69d317ce9928cb2aff969d4621aa9177862dbb271350",
+      "gold": "wiki_de_thesaurus.tsv"
+    }
+  ]
+}

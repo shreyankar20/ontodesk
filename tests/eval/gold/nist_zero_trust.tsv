@@ -1,0 +1,189 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+zero trust	defined	ZT
+zero trust architecture	defined	ZTA
+zero trust enterprise	defined	
+implicit trust zone	defined	
+policy	defined	
+subject	defined	
+resource	defined	
+policy decision point	term	PDP
+policy enforcement point	term	PEP
+least privilege	term	least privilege principle
+access control	term	access control enforcement
+access management	term	
+authentication	term	
+authorization	term	
+multifactor authentication	term	MFA
+perimeter defense	term	wide-area perimeter defense
+lateral movement	term	unauthorized lateral movement
+micro-segmentation	term	
+micro-perimeter	term	
+security posture	term	
+continuous diagnostics and mitigation	term	CDM
+Identity, Credential, and Access Management	term	ICAM
+enterprise resource	term	
+access request	term	
+access decision	term	per-request access decision
+access policy	term	access policies
+dynamic policy	term	
+credential	term	
+identity	term	
+network infrastructure	term	
+perimeter firewall	term	
+reauthentication	term	
+behavioral attribute	term	
+environmental attribute	term	
+unauthorized access	term	
+confidentiality	term	
+integrity	term	
+availability	term	
+vulnerability	term	known vulnerability|vulnerabilities
+asset	term	
+endpoint	term	
+resource access	term	
+enterprise network	term	
+trust	optional	
+tenet	optional	basic tenet|zero trust basic tenet
+zero trust principle	optional	
+zero trust concept	optional	
+zero trust environment	optional	
+zero trust access	optional	
+zero trust architecture plan	optional	
+cybersecurity paradigm	optional	
+cybersecurity plan	optional	
+cybersecurity	optional	
+resource protection	optional	
+data security	optional	
+person entity	optional	
+non-person entity	optional	
+entity	optional	entities
+operation	optional	
+hosting environment	optional	
+interconnecting infrastructure	optional	
+minimum privilege	optional	
+privilege	optional	
+mission	optional	
+agency	optional	agencies
+federal agency	optional	federal agencies
+authenticated subject	optional	
+authorized access	optional	
+internal network	optional	
+Trusted Internet Connections	optional	TIC
+internet gateway	optional	
+attacker	optional	
+attack	optional	active attack
+enterprise perimeter	optional	
+remote worker	optional	
+cloud-based service	optional	
+edge device	optional	
+information system	optional	
+component relationship	optional	
+workflow planning	optional	
+workflow	optional	
+operational policy	optional	operational policies
+core strategy	optional	
+enterprise	optional	
+data access	optional	
+printer	optional	
+compute resource	optional	
+Internet of Things	optional	IoT
+actuator	optional	IoT actuator
+uncertainty	optional	uncertainties
+temporal delay	optional	
+authentication mechanism	optional	
+access rule	optional	
+request	optional	
+access	optional	
+abstract model of access	optional	
+level of confidence	optional	confidence level
+risk-based policy	optional	dynamic risk-based policy|risk-based policies
+resource access request	optional	resource request
+implied trustworthiness	optional	
+base authentication level	optional	
+gateway	optional	PDP/PEP gateway
+passenger screening model	optional	
+security checkpoint	optional	airport security checkpoint
+control	optional	
+traffic	optional	network traffic
+level of trust	optional	
+OASIS XACML	optional	XACML
+enterprise firewall	optional	
+functional capability	optional	functional capabilities
+data source	optional	
+computing service	optional	
+device	optional	
+small footprint device	optional	
+aggregator	optional	
+storage	optional	
+software as a service	optional	SaaS
+personally owned device	optional	
+enterprise-owned resource	optional	
+communication	optional	
+network location	optional	
+network	optional	
+legacy network perimeter	optional	network perimeter
+security requirement	optional	
+source authentication	optional	
+per-session basis	optional	
+session	optional	
+requester	optional	requestor
+transaction	optional	user transaction
+client identity	optional	
+requesting asset	optional	
+application	optional	
+service	optional	
+federated community	optional	
+user account	optional	
+service identity	optional	
+attribute	optional	
+artifact	optional	
+automated task	optional	
+device characteristic	optional	
+software version	optional	
+installed credential	optional	
+subject analytics	optional	automated subject analytics
+device analytics	optional	
+usage pattern	optional	observed usage pattern
+data asset	optional	
+business process	optional	
+acceptable level of risk	optional	level of risk
+risk	optional	
+action permission policy	optional	action permission policies
+sensitivity	optional	
+visibility	optional	
+accessibility	optional	
+patch	optional	
+associated device	optional	
+monitoring and reporting system	optional	
+actionable data	optional	
+threat	optional	
+ongoing communication	optional	
+asset management system	optional	
+continual monitoring	optional	
+reauthorization	optional	
+resource modification	optional	
+anomalous subject activity	optional	
+usability	optional	
+cost-efficiency	optional	
+security	optional	
+policy creation	optional	
+enforcement	optional	
+user identification	optional	user ID
+username	optional	
+password	optional	
+certificate	optional	
+onetime password	optional	
+partner organization	optional	
+organization	optional	
+internal policy	optional	internal policies
+external actor	optional	
+customer	optional	registered customer
+internet user	optional	
+nonenterprise user	optional	
+ZT-based policy	optional	ZT-based policies
+user	optional	
+perimeter	optional	
+state	optional	observable state
+NIST	optional	

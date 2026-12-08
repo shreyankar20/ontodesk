@@ -1,0 +1,184 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+systems engineering	defined	SE|system engineering
+system	defined	
+systems engineer	defined	
+system design process	defined	
+product realization process	defined	
+Project Planning and Control	term	PP&C
+concept of operations	term	ConOps
+system architecture	term	
+verification and validation	term	
+common technical process	term	
+technical management process	term	
+systems engineering engine	term	SE engine
+stakeholder expectations definition	term	stakeholders expectations definition
+technical requirements definition	term	technical requirement's definition
+logical decomposition	term	
+design solution definition	term	
+product implementation	term	
+product integration	term	
+product verification	term	
+product validation	term	
+product transition	term	
+technical planning	term	
+requirements management	term	requirement management
+interface management	term	
+technical risk management	term	
+configuration management	term	CM
+technical data management	term	
+technical assessment	term	
+decision analysis	term	decision analyses
+system design	term	
+product realization	term	
+technical management	term	
+stakeholder expectation	term	
+technical requirement	term	
+design solution	term	
+life cycle cost	term	
+life cycle	term	
+technical risk	term	
+interface	term	
+requirement	term	
+stakeholder	term	
+project manager	term	
+project management	term	
+technical team	term	
+end product	term	
+system structure	term	
+subsystem	term	
+design tradeoff	term	tradeoff
+risk management	term	
+element	optional	
+design	optional	
+realization	optional	
+operation	optional	
+retirement	optional	
+capability	optional	
+need	optional	
+hardware	optional	
+software	optional	
+equipment	optional	
+facility	optional	facilities
+personnel	optional	
+process	optional	
+procedure	optional	
+system-level result	optional	
+system-level quality	optional	system-level qualities
+property	optional	properties
+characteristic	optional	
+function	optional	
+behavior	optional	
+performance	optional	
+technical decision	optional	
+performance requirement	optional	operational performance requirement
+intended use environment	optional	use environment
+constraint	optional	
+cost	optional	
+schedule	optional	
+methodology	optional	
+operable system	optional	
+discipline	optional	
+structural engineer	optional	
+electrical engineer	optional	
+mechanism designer	optional	
+power engineer	optional	
+human factors engineer	optional	
+balanced design	optional	
+overall design	optional	
+assessment	optional	
+operational system	optional	
+goal	optional	operational goal
+lead systems engineer	optional	
+technical manager	optional	
+chief engineer	optional	
+role	optional	
+responsibility	optional	responsibilities
+project	optional	
+phase	optional	
+large project	optional	
+small project	optional	
+systems engineering function	optional	
+systems engineering approach	optional	
+systems engineering activity	optional	systems engineering activities
+systems engineering process	optional	
+task	optional	
+technical aspect	optional	
+concept	optional	
+product	optional	
+boundary	optional	boundaries
+verification	optional	
+validation	optional	
+technical planning effort	optional	
+technical plan	optional	
+specification document	optional	requirements and specification document
+verification and validation document	optional	
+certification package	optional	
+technical documentation	optional	
+complex system	optional	
+technical interaction	optional	
+supporting organization	optional	
+program	optional	
+cost and schedule information	optional	
+technical activity	optional	technical activities
+compromise	optional	
+crosscutting view	optional	
+project organization	optional	
+project team	optional	
+technical characteristic	optional	
+decision	optional	
+input	optional	
+practice	optional	
+NPR 7123.1	optional	NPR7123.1|NPR
+NASA Systems Engineering Processes and Requirements	optional	
+NASA	optional	
+project management activity	optional	project management activities
+programmatic stakeholder	optional	
+programmatic planning	optional	
+programmatic requirement	optional	
+programmatic risk	optional	
+technology transfer	optional	
+commercialization	optional	
+integration	optional	
+implementation	optional	
+approver	optional	
+decider	optional	
+PP&C integration	optional	
+resource management	optional	
+scheduling	optional	
+cost estimation	optional	cost estimation & assessment
+acquisition	optional	
+contract management	optional	acquisition & contract management
+data management	optional	DM
+risk	optional	
+review	optional	
+requirements definition process	optional	
+requirements flow down	optional	
+technical decision analysis process	optional	decision analysis process
+realized product	optional	
+product layer	optional	
+technical solution definition process	optional	
+technical planning process	optional	
+technical control process	optional	
+product transition process	optional	
+evaluation process	optional	
+design realization process	optional	
+technical assessment process	optional	
+crosscutting tool	optional	
+baseline	optional	
+logical model	optional	
+behavioral model	optional	
+system structure branch	optional	
+mission product	optional	operational product
+integrated product	optional	
+hierarchical level	optional	
+level	optional	
+application context	optional	
+interaction	optional	
+flow	optional	
+execution	optional	
+big picture	optional	
+skill	optional	
+relationship	optional	
+part	optional	

@@ -1,0 +1,150 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Straßenverkehr	term	
+Verkehrsregel	term	allgemeine Verkehrsregel
+Verkehrsteilnehmer	term	
+Fahrzeug	term	
+Kraftfahrzeug	term	
+Fahrbahn	term	
+Seitenstreifen	term	
+Gegenverkehr	term	
+Schienenbahn	term	
+einspuriges Kraftfahrzeug	term	
+motorisierter Krankenfahrstuhl	term	
+Geschwindigkeit	term	
+Abstand	term	
+Mindestabstand	term	
+Sichtweite	term	
+kennzeichnungspflichtiges Fahrzeug	term	
+gefährliches Gut	term	
+Fahrrad	term	
+Radweg	term	
+Gehweg	term	
+Zusatzzeichen	term	
+Radverkehr	term	
+geschlossene Ortschaft	term	
+Fußgängerverkehr	term	
+Verkehrsfluss	term	
+zulässige Höchstgeschwindigkeit	term	Höchstgeschwindigkeit
+zulässige Gesamtmasse	term	Gesamtmasse
+Personenkraftwagen	term	
+Lastkraftwagen	term	
+Kraftomnibus	term	
+Anhänger	term	
+Geschwindigkeitsbeschränkung	term	
+Autobahn	term	
+Mittelstreifen	term	
+Fahrstreifen	term	
+Fahrstreifenbegrenzung	term	
+Leitlinie	term	
+Überholen	term	
+Überholvorgang	term	
+Verkehr	optional	
+Bereifung	optional	
+Nutzfahrzeug	optional	
+Einsatzfahrzeug	optional	
+Spezialfahrzeug	optional	
+Lenkachse	optional	
+Mofa	optional	
+E-Bike	optional	
+Wohnmobil	optional	
+Schneekette	optional	
+Fahrtrichtung	optional	
+Geschwindigkeitsmesser	optional	
+Straßenverkehrs-Ordnung	optional	StVO
+Straßenverkehrs-Zulassungs-Ordnung	optional	
+Fahrzeug-Zulassungsverordnung	optional	
+Grundregel	optional	
+Teilnahme am Straßenverkehr	optional	Teilnahme
+Vorsicht	optional	ständige Vorsicht
+Rücksicht	optional	gegenseitige Rücksicht|besondere Rücksicht
+Anderer	optional	
+Umstand	optional	
+Straßenbenutzung	optional	Straßenbenutzung durch Fahrzeuge
+Bestandteil	optional	
+Überholtwerden	optional	
+Kuppe	optional	
+Kurve	optional	
+Unübersichtlichkeit	optional	
+Längsrichtung	optional	
+Führer	optional	Führer eines Kraftfahrzeuges
+Glatteis	optional	
+Schneeglätte	optional	
+Schneematsch	optional	
+Eisglätte	optional	
+Reifglätte	optional	
+Rad	optional	
+Reifen	optional	
+Anforderung	optional	allgemeine Anforderung
+Land- und Forstwirtschaft	optional	Landwirtschaft|Forstwirtschaft
+Stapler	optional	
+Krankenfahrstuhl	optional	
+Organisation	optional	
+Kategorie	optional	
+Klasse	optional	
+Wetterbedingung	optional	
+Witterungslage	optional	
+Achse	optional	permanent angetriebene Achse|angetriebene Achse|vordere Lenkachse
+Verpflichtung	optional	allgemeine Verpflichtung
+Antritt	optional	
+Fahrt	optional	
+Ziel	optional	
+Verkehrsmittel	optional	
+vorausfahrendes Fahrzeug	optional	
+Meter	optional	
+Hälfte	optional	
+Zahlenwert	optional	
+gefahrene Geschwindigkeit	optional	
+geringere Geschwindigkeit	optional	
+Gut	optional	
+Gefährdung	optional	Gefährdung Anderer
+Platz	optional	
+Parken	optional	
+Pflicht	optional	
+Zeichen	optional	
+rechter Radweg	optional	
+linker Radweg	optional	
+rechter Seitenstreifen	optional	
+zu Fuß Gehender	optional	
+Ortschaft	optional	
+Kind	optional	
+Lebensjahr	optional	
+Aufsichtsperson	optional	geeignete Aufsichtsperson
+Dauer	optional	
+Begleitung	optional	
+Überqueren	optional	Überqueren einer Fahrbahn
+Straßenverhältnis	optional	
+Verkehrsverhältnis	optional	
+Sichtverhältnis	optional	
+Wetterverhältnis	optional	Wetterverhältnisse
+persönliche Fähigkeit	optional	Fähigkeit
+Eigenschaft	optional	
+Ladung	optional	
+Nebel	optional	
+Schneefall	optional	
+Regen	optional	
+übersehbare Strecke	optional	Strecke
+entgegenkommendes Fahrzeug	optional	
+triftiger Grund	optional	Grund|zwingender Grund
+hilfsbedürftiger Mensch	optional	älterer Mensch|Mensch
+Verminderung der Fahrgeschwindigkeit	optional	Verminderung
+Fahrgeschwindigkeit	optional	
+Bremsbereitschaft	optional	
+Gepäckanhänger	optional	
+Fahrgast	optional	
+Sitzplatz	optional	
+Straße	optional	
+Richtung	optional	
+bauliche Einrichtung	optional	Einrichtung
+Regel	optional	
+Zug	optional	
+überholendes Kraftfahrzeug	optional	
+vorausfahrendes Kraftfahrzeug	optional	
+Behinderung	optional	Behinderung des Gegenverkehrs
+zu Überholender	optional	
+Satz	optional	
+Absatz	optional	
+Nummer	optional	
+Anlage	optional	
+Anwendung	optional	

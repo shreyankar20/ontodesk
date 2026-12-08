@@ -1,0 +1,216 @@
+# term<TAB>kind<TAB>other accepted forms, separated by |
+# kind: defined = the document defines it; term = a term of the field; optional = accepted when offered, not counted as missed
+# Drawn up by an assistant reading the document. Not yet checked by a second person.
+Thesaurus	defined	Wortnetz
+kontrolliertes Vokabular	defined	Attributwertebereich
+Deskriptor	defined	
+Antonym	defined	
+Indexierung	defined	
+linguistischer Thesaurus	defined	
+Thesaurus zur Dokumentation	defined	
+polyhierarchische Struktur	defined	
+interkultureller Thesaurus	defined	interkulturelle Thesauri
+Dokumentationswissenschaft	term	
+Synonym	term	
+Synonymie-Beziehung	term	
+Oberbegriff	term	OB|Broader term|BT
+Unterbegriff	term	UB|Narrower term|NT
+verwandter Begriff	term	VB|Related term|RT
+Spitzenbegriff	term	SB|Top term|TT
+Begriffssystem	term	
+Begriff	term	
+Benennung	term	
+Schlagwort	term	
+Sacherschließung	term	
+Information-Retrieval	term	Information Retrieval
+Recherche	term	
+Relation	term	
+Äquivalenzrelation	term	
+Assoziationsrelation	term	Assoziationsbeziehung
+hierarchische Relation	term	
+Dokumentationssprache	term	
+Normdatei	term	
+Vorzugsbenennung	term	
+Nicht-Vorzugsbenennung	term	
+Verweis	term	
+Meronym	term	
+Äquivokation	term	
+Wörterbuch	term	
+Wortschatz	term	
+Quasi-Synonym	term	
+Suchanfrage	term	
+Bibliothekskatalog	term	
+Nachschlagewerk	term	
+semantisches Netz	optional	
+Terminologische Datenbank	optional	
+Simple Knowledge Organisation System	optional	
+Ontologie	optional	Ontologie (Informatik)
+Verweisungsform	optional	
+Tesoro	optional	
+Benutzt für	optional	BF|Used for|UF
+Benutze Synonym	optional	BS|Use synonym|USE/SYN
+Relationsart	optional	
+Thesaurusnorm	optional	
+Thesaurus-Relation	optional	polyhierarchische Thesaurus-Relation
+Erschließung	optional	
+Enzyklopädie	optional	
+Linguistik	optional	
+Suchergebnis	optional	
+Mediensuche	optional	
+Dokument	optional	
+Abkürzung	optional	
+Attribut	optional	
+Begriffsklärung	optional	
+DIN 1463-1	optional	
+ISO 2788	optional	ISO-Standard 2788
+Thesaurus Graecae Linguae	optional	
+Roget’s Thesaurus of English Words and Phrases	optional	Roget's Thesaurus of English Words and Phrases|Roget’s Thesaurus
+Thesaurus of ASTIA Descriptors	optional	
+Thesaurus of Engineering and Scientific Terms	optional	TEST
+UNESCO’s Guidelines for the Establishment and Development of Monolingual Thesauri	optional	
+Medical Subject Headings	optional	MeSH
+Thesaurus Linguae Graecae	optional	
+Thesaurus Linguae Latinae	optional	
+Art and Architecture Thesaurus	optional	
+Europäischer Thesaurus Internationale Beziehungen und Länderkunde	optional	
+Eurovoc	optional	
+Getty Thesaurus of Geographic Names	optional	
+INFODATA Thesaurus	optional	
+OpenThesaurus	optional	
+UNESCO Thesaurus	optional	
+Getty Research Institute	optional	
+Europäische Union	optional	
+System von Du Punt	optional	
+Schatzhaus	optional	
+Schatzkammer	optional	
+Schatz	optional	
+Wortschatzsammlung	optional	wissenschaftliche Wortschatzsammlung
+Wissensspeicher	optional	
+Modell	optional	
+Themengebiet	optional	
+Sammlung	optional	
+Beziehung	optional	thematische Beziehung
+Bezeichnung	optional	
+Sprache	optional	
+Bild	optional	
+Abbild	optional	
+Abbildung	optional	
+Bildnis	optional	
+Darstellung	optional	
+Spiegelbild	optional	
+Gemälde	optional	
+Tischler	optional	
+Schreiner	optional	
+Handwerker	optional	
+Holzberuf	optional	
+Möbeltischler	optional	
+Bautischler	optional	
+Medium	optional	Medien
+System	optional	
+Format	optional	einheitliches Format
+Regel	optional	
+Aufbau	optional	
+Standard	optional	allgemeiner Standard
+Form	optional	
+Praxis	optional	
+klassischer Thesaurus	optional	
+Hilfsmittel	optional	
+Auffinden	optional	
+Vergabe	optional	
+Schreibweise	optional	
+Übersetzung	optional	
+Speichern	optional	
+Finden	optional	
+Suche	optional	
+Erweiterung	optional	automatische Erweiterung
+Funktion	optional	
+Tabelle	optional	monohierarchische Tabelle
+Datenbank	optional	
+Kürzel	optional	
+Element	optional	
+Fahrzeug	optional	
+LKW	optional	
+PKW	optional	
+Auto	optional	
+Sammelwerk	optional	wissenschaftliches Sammelwerk
+Werk	optional	
+Vokabel	optional	
+Eintrag	optional	
+Anwender	optional	
+Rückmeldung	optional	
+Rechtschreibfehler	optional	
+Erkennung	optional	
+Suchlauf	optional	
+Datenformat	optional	
+Wort-Sammlung	optional	
+Programm	optional	kommerzielles Programm
+Hersteller	optional	
+Aktualisierung	optional	
+Kunde	optional	
+Benutzer	optional	
+Worteintrag	optional	
+Plattform	optional	
+Server	optional	
+Arbeitskopie	optional	
+Handsichtung	optional	
+Vokabular	optional	
+Datensatz	optional	
+Wachstum	optional	
+Wort	optional	
+elektronischer Thesaurus	optional	
+grammatikalische Regel	optional	
+Stilregel	optional	
+Übersetzungshilfe	optional	
+Text	optional	
+Option	optional	
+Eingabehilfe	optional	
+Piktogramm-Schrift	optional	Piktogrammschrift
+Chinesische Schrift	optional	
+Computer-Tastatur	optional	
+Tastatur	optional	
+Schriftzeichen	optional	
+Zeichen	optional	
+Methode	optional	
+Silbe	optional	
+Datenbankeintrag	optional	
+Schriftsprache	optional	asiatische Schriftsprache
+Bedeutung	optional	
+Lernaufwand	optional	
+Programmlösung	optional	
+Softwarelösung	optional	
+Sprecher	optional	nativer Sprecher
+Schreibgeschwindigkeit	optional	
+Buchstabenschrift	optional	lateinische Buchstabenschrift
+Schreiber	optional	
+Lesegeschwindigkeit	optional	
+Leser	optional	
+lateinische Schrift	optional	
+Problem	optional	
+Formulierungshilfe	optional	
+Hintergrundressource	optional	
+Textverarbeitungsprogramm	optional	
+gedruckte Form	optional	
+elektronische Form	optional	
+Elektronische Textverarbeitung	optional	EDV
+Wortsinn	optional	
+Sprachraum	optional	
+Herausforderung	optional	
+Kunst	optional	
+Architektur	optional	
+Projekt	optional	
+Literatur	optional	griechische Literatur
+lateinische Sprache	optional	
+moderner Thesaurus	optional	
+einheitlicher Thesaurus	optional	
+Ober- und Unterbegriff	optional	
+Äquivalenz-, Assoziations- und hierarchische Relationen	optional	
+Vergabe von Schlagworten	optional	
+Auffinden von Dokumenten	optional	
+Aufbau von Thesauri	optional	
+Form von Thesauri	optional	
+Wortschatz einer Sprache	optional	
+eindeutige Benennung	optional	
+gegenteiliger Begriff	optional	
+Wort ähnlicher und verwandter Bedeutung	optional	
+monohierarchische Datenbank	optional	
+Grenzbereich	optional	
