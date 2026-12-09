@@ -1,7 +1,29 @@
 # User guide
 
-A tour of the screen for someone opening the app for the first time. The pictures use a small example
+A tour of the app for someone opening it for the first time. The pictures use a small example
 ontology about a library.
+
+## The app at a glance
+
+![Home](images/home.png)
+
+The list on the left holds the **stages** of the work. Each is one page, and none is required:
+
+| Stage | What it is for |
+|---|---|
+| Vocabulary | The terms of your field with their definitions |
+| Taxonomy | The terms arranged from broad to narrow |
+| Ontology | Classes, properties and individuals in Turtle files: graph, browser, Inspector and source |
+| Mapping | Which table fills which class |
+| Data | The graph engine and the instances loaded into it |
+| Check | Quality report, shapes, reasoner |
+| Publish | One package with everything, and a documentation page |
+
+**Home** shows where each stage stands and what to do next. The top bar holds **Files**, the search field, **Git**
+and the **Assistant**. The version stands at the bottom of the list; a click on it opens **About**.
+
+Sections 1 to 9 below describe the **Ontology** and **Check** pages. The other stages have their own sections
+further down.
 
 ## 1. Open a file
 
@@ -22,16 +44,20 @@ for example in a container, it receives a copy only; Export then asks once where
 
 ## 2. The screen
 
-![Overview](images/03-overview.png)
+The **Ontology** page:
+
+![The Ontology page](images/ontology.png)
 
 | Area | Where | What it is for |
 |---|---|---|
-| Top bar | top | Files, search, and display options for the graph |
-| Toolbar | second row | Read-only switch, Undo, Redo and Changes on the left; view buttons on the right |
+| Top bar | top | Files, search, Git and the Assistant |
+| Toolbar | second row | Browser and Read-only switches, Undo, Redo, Changes and New term on the left; view buttons on the right |
 | Browser | left | Trees of classes and properties, and the list of individuals |
 | Graph | middle | The ontology as a picture, with the legend in the corner |
-| Inspector, SPARQL, Quality | right, top | Details of the selected term, queries, and the quality report |
+| Inspector, SPARQL | right, top | Details of the selected term, and queries |
 | Source | right, bottom | The Turtle text of the file |
+
+The quality report is on the **Check** page.
 
 Reading the graph:
 
@@ -158,7 +184,7 @@ There the file you save is the real file, so saving is shorter:
 
 ## 8. Check quality
 
-Open the **Quality** tab. It has three parts, each with a count, or a tick when it is clean: **Checks** (what
+Open the **Check** page. It has three parts, each with a count, or a tick when it is clean: **Checks** (what
 is wrong in the files), **Shapes** (SHACL, on the files and on loaded data) and **Reasoner**. Click a term in a
 finding to select it.
 **Reasoner** checks that the ontology does not contradict itself and shows what follows
@@ -183,7 +209,7 @@ be copied as CSV. Queries can read but not change the data.
 
 ## 10. Keep instance data outside the files
 
-Master data and other instances can make a `.ttl` file large. With **Data** in the top bar they live in a graph
+Master data and other instances can make a `.ttl` file large. With the **Mapping** and **Data** pages they live in a graph
 engine, and the file keeps only the model.
 
 1. **Graph engine:** where the data is kept. With Docker this is the Fuseki server that is started for you; press
@@ -222,7 +248,7 @@ engine, and the file keeps only the model.
 5. **Remove data:** **Remove loaded data** empties what a mapping loaded and keeps the mapping; it is left out of
    **Refresh all** until you press **Load** on it. **Delete** removes the mapping together with its data.
 
-**Finding what to map.** **Suggest master data…** under **Data → Mappings** looks at the first rows of the tables
+**Finding what to map.** **Suggest master data…** on the **Mapping** page looks at the first rows of the tables
 you choose and lists the columns that hold master data: a **code list** (few values that repeat), a list **shared
 across tables** (the same values in several tables, mapped as one class), and, on their own tab, **identifiers** (a
 different value in every row). Give it SQL files and columns they filter, join or group by are marked. Amounts,
@@ -230,14 +256,14 @@ dates and free text are left out. Tick the lists you want, pick the class (the a
 same name; **New…** adds one), and press **Create mappings**. Nothing is loaded until you press **Load**. The scan
 only reads, runs when you start it, and can be stopped; **Download CSV** gives the whole list.
 
-To hand the data to an application, use **Export…** under **Data → Mappings**. It gives the loaded
+To hand the data to an application, use **Export…** on the **Mapping** page. It gives the loaded
 instances as `<model>-data.ttl`, a Turtle file that imports the model, and the mappings as `mappings.r2rml.ttl`.
 Choose a folder with **Browse…** and press **Save** on a file or **Save all**, or use **Download**. A file that is
 already in the folder is only replaced after you press **Replace**. The ontology file itself is not changed.
 The data file is a snapshot; export again after a refresh.
 
 A class with data lists its pulled instances in the Inspector, under **Instances from data**. Everything else
-about the data is under **Data** in the top bar. In the SPARQL tab,
+about the data is on the **Mapping** and **Data** pages. In the SPARQL tab,
 choose **Data store** to query the model and the data together.
 
 ### A workspace opened on another computer

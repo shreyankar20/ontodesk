@@ -112,7 +112,7 @@ function startShell() {
   // ---------- Home: the pipeline as one line of steps, what is waiting, and what happened lately ----------
   const FAM = { vocab: 'words', tax: 'words', onto: 'model', rules: 'model', map: 'data', data: 'data', check: 'out', pub: 'out' };
   const plural = (n, one, many) => `${Number(n).toLocaleString()} ${n === 1 ? one : many}`;
-  const ago = iso => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 43200 ? `${Math.round(m / 1440)} days ago` : new Date(iso).toLocaleDateString(); };
+  const ago = iso => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 43200 ? `${Math.round(m / 1440)} day${Math.round(m / 1440) === 1 ? '' : 's'} ago` : new Date(iso).toLocaleDateString(); };
   async function paintHome() {
     const page = $('#homePage');
     const f = await gather(true);

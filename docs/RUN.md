@@ -1,24 +1,8 @@
 # Run
 
-## Desktop app
+## With Docker (recommended)
 
-```bash
-uv run --extra desktop ontodesk-desktop                     # start the app in its own window
-uv run python packaging/fetch_fuseki.py                     # fetch Fuseki and make its Java runtime (once)
-uv run python packaging/fetch_ocr.py                        # fetch the model that reads text in pictures (once)
-uv run --extra build --extra data --extra snowflake --extra databricks python packaging/build.py   # build the program (result in dist/)
-```
-
-On Linux the window needs Qt: add `--with "pywebview[qt]"` to the first and the last command.
-
-The built program includes Apache Jena Fuseki, the reasoner and the drivers for PostgreSQL, Oracle, Snowflake, Databricks and Excel files, so it
-does everything the Docker setup does. Fuseki starts with the app. Its data and the saved data sources are kept
-in the user's application-data folder.
-
-Working together through Git uses the Git installed on the computer and whatever sign-in it already has (an SSH
-key, the system's credential store). Install Git from https://git-scm.com if the **Git** button says it is missing.
-
-## With Docker
+The quickest and smoothest way to run the app. On Windows and macOS, Docker Desktop must be running.
 
 ```bash
 docker compose up -d --build        # start; then open http://localhost:8010
@@ -60,11 +44,38 @@ Everything the app keeps is in folders next to the compose file. It survives res
 | `data/state/` | Saved data sources with their passwords and keys, unsaved drafts |
 | `data/fuseki/` | The instance data loaded from data sources |
 
-Data sources are added in the app under **Data → Data sources**; nothing about them is set here.
+Data sources are added in the app on the **Data** page; nothing about them is set here.
 
 `data/fuseki/configuration/ontodesk.ttl` describes the dataset Fuseki starts with and switches its SHACL service
 on. With another data folder (`ONTODESK_DATA_DIR`), copy that file to the same place there; without it the app
 validates loaded data itself.
+
+## Desktop app
+
+A ready-made program for Windows, macOS and Linux is on the
+[releases page](https://github.com/shreyankar20/ontodesk/releases/latest): unpack it and start `OntoDesk` in the folder.
+
+To run or build it from source:
+
+```bash
+uv run --extra desktop ontodesk-desktop                     # start the app in its own window
+uv run python packaging/fetch_fuseki.py                     # fetch Fuseki and make its Java runtime (once)
+uv run python packaging/fetch_ocr.py                        # fetch the model that reads text in pictures (once)
+uv run --extra build --extra data --extra snowflake --extra databricks python packaging/build.py   # build the program (result in dist/)
+```
+
+On Linux the window needs Qt: add `--with "pywebview[qt]"` to the first and the last command.
+
+The built program includes Apache Jena Fuseki, the reasoner and the drivers for PostgreSQL, Oracle, Snowflake, Databricks and Excel files, so it
+does everything the Docker setup does. Fuseki starts with the app. Its data and the saved data sources are kept
+in the user's application-data folder.
+
+The build result is a folder, `dist/OntoDesk`, with the program in it (an app folder on macOS). Nothing is unpacked
+when it starts.
+
+Working together through Git uses the Git installed on the computer and whatever sign-in it already has (an SSH
+key, the system's credential store). Install Git from https://git-scm.com if the **Git** button says it is missing.
+For a workspace inside WSL, the Windows app uses the Git of that Linux system.
 
 ## Without Docker
 
@@ -89,7 +100,7 @@ uv run --extra data --extra snowflake --extra databricks ontodesk   # and Snowfl
 docker run -d --name fuseki -p 127.0.0.1:3030:3030 -e ADMIN_PASSWORD=choose-one -e FUSEKI_DATASET_1=ontodesk stain/jena-fuseki:5.1.0
 ```
 
-Without a Fuseki server the app keeps instance data in a store of its own; choose it under **Data → Graph engine**.
+Without a Fuseki server the app keeps instance data in a store of its own; choose it on the **Data** page.
 
 ## Tests
 

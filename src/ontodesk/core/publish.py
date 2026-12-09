@@ -331,7 +331,7 @@ def _tag(version: str, notes: str) -> str:
         raise ApiError(409, "exists", f"The tag {name} is there already. Give the version another name.")
     code, _, err = gitrepo.run("tag", "-a", name, "-m", notes or f"Version {version}", check=False)
     if code != 0:
-        raise ApiError(500, "git_failed", f"Git could not set the tag: {err.strip().splitlines()[-1][:200] if err.strip() else 'unknown reason'}")
+        raise ApiError(400, "git", "The tag could not be set. " + gitrepo._plain(err))      # most often: Git does not know a name and email yet
     return name
 
 

@@ -1,6 +1,7 @@
 """Publish: one package with the vocabulary, the ontology files, the mappings and a page to read."""
 import io
 import json
+import os
 import subprocess
 import zipfile
 
@@ -87,6 +88,13 @@ def test_a_package_is_written_into_a_folder_and_the_commit_is_tagged(client, tmp
     r = client.post("/api/publish", json={"version": "2.0", "parts": {}, "tag": True}, headers=H)
     assert r.status_code == 409 and "Commit them first" in r.json()["detail"]
     git("commit", "-qm", "first")
+    # a computer where Git does not know who the user is yet: said in plain words, not as a failure of the app
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    r = client.post("/api/publish", json={"version": "2.0", "parts": {}, "tag": True}, headers=H)
+    assert r.status_code == 400 and "name and email" in r.json()["detail"]
+    git("config", "user.name", "Ada Reader")
+    git("config", "user.email", "ada@example.org")
     r = client.post("/api/publish", json={"version": "2.0", "notes": "Second.", "parts": {}, "tag": True}, headers=H)
     assert r.status_code == 200 and r.headers["x-ontodesk-tag"] == "v2.0" and "v2.0" in git("tag", "--list").stdout
     assert client.get("/api/publish").json()["history"][0]["tag"] == "v2.0" and "v2.0" in client.get("/api/publish").json()["git"]["tags"]

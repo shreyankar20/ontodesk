@@ -11,9 +11,10 @@ Browser page (HTML + CSS + plain JavaScript, vis-network for the graph)
 FastAPI application (ontodesk.main)
         │
         ├── api/        endpoints, one module per area
-        ├── core/       read Turtle, build the graph model, quality report, SPARQL
+        ├── core/       read Turtle, build the graph model, quality report, SPARQL; vocabulary, taxonomy, reading documents, publishing
         ├── editing/    change Turtle text in place, drafts, impact of a change
-        └── versions/   workspace folder, file and term versions, exchange with the ontology files
+        ├── data/       graph engine, data sources, mappings
+        └── versions/   workspace folder, file and term versions, exchange with the ontology files, Git
         │
         ▼
 Files on disk: the workspace folder, the state folder, and (optionally) the ontology folder
@@ -37,6 +38,13 @@ src/ontodesk/
     local.py           files on the user's own computer: browse, open from a path, choose where to export
     workspaces.py      list, create, switch, rename and delete workspaces
     data.py            the graph engine, data sources, mappings, and reading instance data back
+    reason.py          the reasoner
+    git.py             Git for a workspace: state, commit, pull, push, branches, history, merge
+    vocab.py           the vocabulary: terms, import, export, duplicates, terms to the ontology
+    taxonomy.py        the trees of terms and the proposals for them
+    readings.py        reading documents for terms, and the review list
+    assistant.py       the optional language model: settings and requests
+    publish.py         what there is to publish, the documentation page, the package
   core/
     vocabulary.py      IRIs of the RDF / RDFS / OWL / SKOS / SHACL / XSD terms the app knows
     turtle_scan.py     statement boundaries, subjects and line ranges of a Turtle text
@@ -45,6 +53,16 @@ src/ontodesk/
     sparql.py          read-only queries with time and row limits
     display.py         short names for terms and statements
     store.py           file lookup, parsing, caches, drafts in memory, configuration
+    reasoner.py        runs the reasoner (ELK or HermiT) on the open files
+    vocab.py           terms as SKOS in `vocabulary.ttl`
+    vocab_export.py    the vocabulary as an Excel workbook and as SKOS for other tools, and back
+    taxonomy.py        one broader term per term: trees, moves, proposals
+    promote.py         terms become classes, properties and individuals in an ontology file
+    docs.py, sheets.py, ocr.py   read documents, spreadsheets, scans and pictures with their structure
+    nlp.py, termscan.py, termfind.py   grammar, candidate terms, definitions and ranking
+    readings.py        what was read from a document, kept for review
+    assistant.py, assist_terms.py   the optional language model and what it does with terms
+    publish.py         the package, the documentation page, the list of published versions
   editing/
     turtle_cst.py      Turtle statement parser that records exact text positions
     turtle_write.py    writes single terms in the file's own style
@@ -56,17 +74,24 @@ src/ontodesk/
     sources.py         read-only data sources: CSV and Excel files, PostgreSQL, Oracle, Snowflake, Databricks
     mappings.py        table-to-class mappings, loading rows into the engine, reading instances back
     config.py          connection settings, kept in the state folder with their secrets
+    export.py          loaded instances as Turtle files
+    r2rml.py           mappings as R2RML, in both directions
+    shacl.py           validation of loaded data
+    suggest.py         suggestions for master data in a source
+    bundled.py         the Fuseki included in the desktop app
   versions/
     workspace.py       workspace folder, protection settings, safe file replacement, version store, draft store
     node_versions.py   versions of single terms
     tracking.py        keeps versions up to date when a file enters or changes
     sync.py            which actual file a workspace file belongs to, and how the two compare
     spaces.py          several workspaces: the folder the app starts with is the first, the others live in its `.workspaces` folder
+    gitrepo.py         runs Git for the workspace: the computer's own, or the one inside WSL for a folder there
   web/
     index.html         the page (markup only)
     static/css/        app.css (viewer), editor.css (editing, versions, dialogs)
     static/js/         one script per area of the page
 tests/                 pytest suite
+tests/eval/            measures term finding on public documents, with a baseline a change has to beat
 docs/                  documentation
 packaging/             desktop build: launcher, build script, icons
 .github/workflows/     builds the desktop app for Windows, macOS and Linux
@@ -95,7 +120,14 @@ ones define.
 | `main.js` | Stats, legend, search, wiring of the controls, start-up |
 | `editor.js` | Editing: dialogs, Undo / Redo, Read-only switch, Changes |
 | `versions.js` | Versions, comparisons, Update and Export dialogs |
-| `data.js` | Data dialog (graph engine, sources, mappings), the Data section of a class, lists of instances |
+| `data.js` | Mapping and Data pages (graph engine, sources, mappings), the Data section of a class, lists of instances |
+| `reason.js` | The reasoner in Check |
+| `git.js` | The Git window and the Git button |
+| `vocab.js` | Vocabulary page, review list, import and export, terms to the ontology |
+| `assistant.js` | The assistant's settings and requests |
+| `taxonomy.js` | Taxonomy page |
+| `publish.js` | Publish page |
+| `shell.js` | The list of stages, Home, About, and moving between stages |
 
 `main.js` publishes a small bridge object, `window.OntoDesk`, that `editor.js` and `versions.js` use to reach
 the viewer (selected term, reload, sections of the Inspector).
@@ -112,6 +144,9 @@ and tells the browser to check for a new copy on every load.
 | `workspace/.ontodesk/trash/` | Deleted files |
 | `workspace/.ontodesk/origins.json` | Which actual file each workspace file belongs to |
 | `workspace/.ontodesk.toml` | Optional: which files are protected or generated |
+| `workspace/vocabulary.ttl` | The terms and their trees, as SKOS |
+| `workspace/.ontodesk/mappings.json` | The mappings; no data and no passwords |
+| `workspace/.ontodesk/published.json` | The list of published versions |
 | State folder | Unsaved drafts, so they survive a restart |
 | Ontology folder (optional) | The actual ontology files; written only by Export |
 
@@ -169,6 +204,26 @@ a window (pywebview). When the page needs a file it calls `window.pywebview.api.
 the system's dialog and returns the path. In a browser the page falls back to its own folder dialog,
 served by `api/local.py`. The workspace and drafts live in the user's application-data folder.
 
+The window opens at once with a start page; the application comes up behind it and replaces the page when it
+answers. The program is a folder, so nothing is unpacked at start. On Windows the app clears the "from the
+internet" mark that unpacking a downloaded zip leaves on its own DLLs, which the window library would refuse to load.
+
+### Git
+
+`versions/gitrepo.py` runs the Git installed on the computer and never sees a password. For a workspace on the WSL
+drive opened by the Windows app, it runs the Git inside that Linux system through `wsl.exe`, and translates paths
+both ways.
+
+### From terms to a package
+
+1. `docs`, `sheets` and `ocr` read a document with its structure; `nlp` and `termscan` find candidate terms and
+   definitions and rank them. The optional assistant (`assist_terms`) filters, adds and defines; what it says is
+   checked against the text.
+2. Accepted terms go into `vocabulary.ttl` (`vocab`). `taxonomy` keeps one `skos:broader` per term.
+3. `promote` writes classes, properties and individuals into an ontology file, with a link back to each term.
+4. `publish` packs the vocabulary, the chosen ontology files, the mappings and a documentation page into one zip
+   and notes the version.
+
 ### Instance data
 
 `data/` keeps instances out of the `.ttl` files. `engine.py` talks to the graph engine through three operations
@@ -193,5 +248,7 @@ state folder (`connections.json`, readable by the user only); mappings are in th
 ## Tests
 
 `tests/` covers the Turtle parser and editor (`test_editing.py`), the endpoints (`test_api.py`),
-versions (`test_versions.py`), workspaces (`test_workspaces.py`), exchange (`test_exchange.py`) and impact analysis (`test_impact.py`).
+versions (`test_versions.py`), workspaces (`test_workspaces.py`), exchange (`test_exchange.py`), impact analysis (`test_impact.py`),
+Git (`test_git.py`, `test_git_wsl.py`), the vocabulary, taxonomy and publishing (`test_taxonomy.py`, `test_promote.py`, `test_publish.py`)
+and term finding (`test_termscan.py`).
 Run them with `uv run --extra test pytest -q`.

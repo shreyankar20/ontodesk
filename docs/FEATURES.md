@@ -1,6 +1,51 @@
 # Features
 
-OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser.
+OntoDesk is a workbench for building an ontology from start to finish: terms, taxonomy, model, data, checks and
+a published package. It runs in the browser with Docker, or as a desktop app.
+
+## The stages
+
+| Feature | What it does |
+|---|---|
+| Stages | One page per step of the work, listed on the left: Vocabulary, Taxonomy, Ontology, Mapping, Data, Check, Publish. None is required |
+| Home | Every stage with its figure and what waits there, the next thing to do, what else waits, and what happened lately |
+| About | The version shows at the bottom of the list of stages; a click opens version, author, licence and website |
+
+## Vocabulary
+
+| Feature | What it does |
+|---|---|
+| Terms | Each term has a name, a definition, other names, a source and a status: draft, reviewed or approved. Kept as SKOS in `vocabulary.ttl` |
+| Read documents | Terms and their definitions are found in PDF, Word and PowerPoint files, spreadsheets, web pages, scans and pictures, in English and German, on your computer |
+| Review list | Proposed terms with relevance and how often they stand in the text; tick what to keep |
+| Import and export | Excel and SKOS in both directions; a changed workbook comes back as changes to review |
+| Duplicates | Finds terms that mean the same and merges them |
+| To the ontology | **Add to ontology…** turns terms into classes, properties or individuals with name, definition and a link back to the term; shown as a preview before anything is written |
+
+## Taxonomy
+
+| Feature | What it does |
+|---|---|
+| Trees | The terms arranged from broad to narrow, one broader term per term, by dragging or with **Place under…** |
+| Proposals | Where a term could belong, from what a document said and from its name; nothing is placed until it is ticked |
+| One with the vocabulary | A List and Tree switch on both pages; the broader term shows beside each name; export takes the tree along |
+
+## Assistant
+
+| Feature | What it does |
+|---|---|
+| Optional | Off until switched on. Works with a model on your own computer or an outside service |
+| For terms | Removes wrong proposals, names terms the list lacks, and gives each term its definition: copied from the document where there is one, drafted and marked as such where not |
+| Checked | A term is only taken when the document contains it; a definition said to be from the document is compared with the text |
+
+## Publish
+
+| Feature | What it does |
+|---|---|
+| Package | One zip with the vocabulary (SKOS and Excel), the chosen ontology files, the mappings (R2RML) and, if wanted, the loaded data |
+| Documentation page | Terms, trees, classes and properties with a search field, in one file that opens in any browser without the app |
+| Versions | Each package gets a version and notes and is listed under **Published before**; it can mark its commit with a Git tag |
+| Open points | One line says what other stages still have open; it never blocks |
 
 ## View
 
@@ -24,6 +69,7 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 |---|---|
 | Quality report | Missing labels and definitions, duplicate labels, undeclared classes and properties, untyped resources, domain and range violations, hierarchy loops, redundant superclass links, orphan classes, deprecated terms still in use |
 | Quality download | All findings of the open files as one CSV file: severity, check, term, address, message, related terms, file |
+| Git in WSL | A workspace on the WSL drive, opened by the Windows app, uses the Git inside that Linux system with its name, email and SSH keys |
 | Git | A workspace as a Git repository: changed files and terms since the last commit, commit, push, pull, what others changed (per term), recent commits, clone a repository as a workspace, branches, history graph, merge and rebase with a side chosen per term where both changed, abort. Uses the Git installed on the computer and its sign-in |
 | Git changes per term | Each changed term compared with the last commit side by side; revert one term or a file; commit only the ticked terms |
 | Git branches and history | Switch and create branches; the list of commits; per commit the files and terms it changed; the history of one term with before and after |
@@ -57,7 +103,7 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 
 | Feature | What it does |
 |---|---|
-| Desktop app | The app in its own window, with the computer's own Open and Save dialogs |
+| Desktop app | The app in its own window, with the computer's own Open and Save dialogs and a start screen while it comes up |
 | Open a file where it lives | Open a Turtle file from any folder on the computer. You work on a copy, and the app remembers the file: Export writes back to it and Update reads it again |
 | Workspace | Every opened file becomes a working copy in the workspace folder; nothing outside it changes until you export |
 | Choose where to export | A file that arrived as a copy (dropped, or opened where the app cannot see your folders) can be given a place to export to; the choice is remembered |
@@ -98,4 +144,6 @@ OntoDesk lets you browse, check, query and edit Turtle ontologies in the browser
 - Class expressions such as `hasPart some Wheel` are shown but cannot be edited.
 - Statements that carry annotations of their own (`owl:Axiom`) cannot be edited.
 - A file with syntax errors, merge-conflict markers or RDF-star is read-only.
-- There is no reasoner and no sign-in: the app is meant for one person on their own machine.
+- There is no sign-in: the app is meant for one person on their own machine. Working together goes through Git.
+- A term has one broader term in the taxonomy.
+- Rules (SHACL shapes) in your files are checked; they cannot be written in the app yet.

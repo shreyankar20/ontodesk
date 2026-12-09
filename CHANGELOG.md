@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Publish: where Git does not know a name and email yet, setting the tag says so plainly.
+- Home says "1 day ago", no longer "1 days ago".
+- README and the documents describe the current app; Docker is the recommended way to run it.
+
 ## 2.2.1
 
 - **Windows app starts after unpacking the zip**: Windows marks unpacked files as "from the internet", and the app stopped with "Failed to resolve Python.Runtime.Loader.Initialize". The app now clears that mark on its own files at start.
