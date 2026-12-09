@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Docker needs no user setting**: the app and Fuseki run as the owner of their folders on the computer, so saving works for every user id and the files stay yours. Before, a user id other than 1000 gave "Permission denied" in the workspace folder.
 - Publish: where Git does not know a name and email yet, setting the tag says so plainly.
 - Home says "1 day ago", no longer "1 days ago".
 - README and the documents describe the current app; Docker is the recommended way to run it.

@@ -63,7 +63,10 @@ ENV ONTODESK_STATE_DIR=/app/state
 COPY --chown=viewer:viewer src ./src
 ENV PYTHONPATH=/app/src
 
-USER viewer
+# The container starts as root only to see who owns the workspace folder, then runs the app as that user
+# (docker/start.sh). Without a folder of the computer mounted, that is the user `viewer`.
+COPY --chmod=755 docker/start.sh /usr/local/bin/ontodesk-start
+ENTRYPOINT ["/usr/local/bin/ontodesk-start"]
 
 # /app/uploads is only read once, to move files uploaded with an earlier release into the workspace.
 VOLUME ["/app/workspace", "/app/state", "/app/uploads"]

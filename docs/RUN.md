@@ -35,6 +35,9 @@ docker compose up -d
 docker compose build --build-arg WITH_SNOWFLAKE=0 --build-arg WITH_DATABRICKS=0   # a smaller image without those two drivers
 ```
 
+The app and Fuseki run as the owner of their folders on the computer, so files they save are yours whatever
+your user id is. `ONTODESK_UID` and `ONTODESK_GID` in `.env` choose the user instead.
+
 Everything the app keeps is in folders next to the compose file. It survives restarts, rebuilds and
 `docker compose down`. To back up or move an installation, copy these folders:
 

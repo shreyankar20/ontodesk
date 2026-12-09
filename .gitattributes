@@ -1,0 +1,2 @@
+# Scripts that run inside the Linux containers must keep Linux line ends, also when cloned on Windows
+*.sh text eol=lf

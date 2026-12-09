@@ -50,8 +50,7 @@ docker compose up -d --build
 ```
 
 Then open http://localhost:8010. Nothing has to be set. Your files go into the `workspace` folder. The first
-start builds the app and takes a few minutes; later starts take seconds. On Linux with a user id other than
-1000, see `.env.example` first.
+start builds the app and takes a few minutes; later starts take seconds.
 
 ### As a desktop app
 
