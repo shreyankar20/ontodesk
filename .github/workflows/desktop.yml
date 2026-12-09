@@ -17,11 +17,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            file: OntoDesk-Windows.exe
+            file: OntoDesk-Windows.zip
           - os: macos-latest
             file: OntoDesk-macOS.zip
           - os: ubuntu-22.04
-            file: OntoDesk-Linux
+            file: OntoDesk-Linux.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -44,14 +44,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\OntoDesk.exe" -ArgumentList "--self-check","$PWD\check.json" -Wait -PassThru
+          $p = Start-Process -FilePath "dist\OntoDesk\OntoDesk.exe" -ArgumentList "--self-check","$PWD\check.json" -Wait -PassThru
           Get-Content check.json
           exit $p.ExitCode
       - name: Check the packaged app (macOS, Linux)
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          app="dist/OntoDesk"; [ "${{ runner.os }}" = "macOS" ] && app="dist/OntoDesk.app/Contents/MacOS/OntoDesk"
+          app="dist/OntoDesk/OntoDesk"; [ "${{ runner.os }}" = "macOS" ] && app="dist/OntoDesk.app/Contents/MacOS/OntoDesk"
           code=0; "$app" --self-check "$PWD/check.json" || code=$?
           cat check.json
           exit $code
@@ -60,9 +60,9 @@ jobs:
         run: |
           cd dist
           case "${{ runner.os }}" in
-            Windows) mv "OntoDesk.exe" "${{ matrix.file }}" ;;
+            Windows) 7z a -tzip -mx=5 -bso0 "${{ matrix.file }}" "OntoDesk" ;;
             macOS)   zip -r -y -q "${{ matrix.file }}" "OntoDesk.app" ;;
-            Linux)   mv "OntoDesk" "${{ matrix.file }}" ;;
+            Linux)   tar -czf "${{ matrix.file }}" "OntoDesk" ;;
           esac
       - uses: actions/upload-artifact@v4
         with:

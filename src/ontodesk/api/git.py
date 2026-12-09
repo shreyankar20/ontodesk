@@ -83,6 +83,12 @@ def git_init(req: RemoteRequest, request: Request) -> dict:
     return gitrepo.init(req.remote)
 
 
+@router.post("/api/git/trust")
+def git_trust(request: Request) -> dict:
+    write_guard(request)
+    return gitrepo.trust()
+
+
 @router.post("/api/git/remote")
 def git_remote(req: RemoteRequest, request: Request) -> dict:
     write_guard(request)

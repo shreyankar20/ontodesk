@@ -44,7 +44,7 @@ def test_two_people_share_a_file_through_a_repository(ws, client, tmp_path):
     subprocess.run(["git", "init", "--bare", "-b", "main", str(shared)], check=True, capture_output=True)
 
     # the first person: a workspace becomes a repository, a file is committed and pushed
-    assert client.get("/api/git").json() == {"available": True, "repo": False, "passphrase": False}
+    assert client.get("/api/git").json() == {"available": True, "repo": False, "passphrase": False, "refused": False}
     upload(client, "zoo.ttl", MODEL)
     st = post(client, "/api/git/init", {"remote": str(shared)})
     assert st["repo"] and st["branch"] == "main" and [(f["path"], f["state"], f["count"]) for f in st["changed"]] == [("zoo.ttl", "new", 2)]

@@ -25,7 +25,7 @@ function startGit() {
     const bits = [st.changed.length ? '●' + st.changed.length : '', st.ahead ? '↑' + st.ahead : '', st.behind ? '↓' + st.behind : ''].filter(Boolean);
     btn.replaceChildren(ico, lbl, h('span', { class: 'git-branch' }, st.branch), bits.length ? h('span', { class: 'git-bits' }, bits.join(' ')) : '');
     btn.classList.toggle('has', bits.length > 0);
-    btn.title = `Branch ${st.branch}: ${count(st.changed.length, 'changed file')} here, ${count(st.ahead, 'commit')} to push, ${count(st.behind, 'commit')} to pull`;
+    btn.title = (st.via ? `Git in WSL (${st.via}). ` : '') + `Branch ${st.branch}: ${count(st.changed.length, 'changed file')} here, ${count(st.ahead, 'commit')} to push, ${count(st.behind, 'commit')} to pull`;
   }
   async function refresh() {
     try { st = await api('/api/git'); } catch (_) { st = null; }
@@ -489,6 +489,16 @@ function startGit() {
     if (st && st.repo && tab === 'settings' && !st.busy) { paintSettings(error); return; }
     if (!st) { body.replaceChildren(h('h2', {}, 'Git'), h('p', { class: 'err' }, error || 'The state of the repository could not be read.'), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'))); return; }
     if (!st.available) { body.replaceChildren(h('h2', {}, 'Git'), h('p', { class: 'chg-note' }, st.reason), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'))); return; }
+    if (!st.repo && st.refused) {
+      // Git itself would not read the folder: say why, and offer the one step that settles it
+      body.replaceChildren(h('h2', {}, 'Git'),
+        h('p', { class: 'chg-note' }, 'This folder is a Git repository, but Git refuses to read it because the folder belongs to another user of this computer.'),
+        h('p', { class: 'hint' }, 'If the folder is yours, tell Git to trust it. This adds it to Git’s list of safe folders.'),
+        error ? h('p', { class: 'err' }, error) : null,
+        h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'),
+          action('Trust this folder', 'primary', () => send('/api/git/trust', {}))));
+      return;
+    }
     if (!st.repo) { paintSetup(error); return; }
     if (st.busy) { showBusy(error); return; }
     const picks = new Map();

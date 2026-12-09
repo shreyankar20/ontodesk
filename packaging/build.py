@@ -7,8 +7,8 @@
 The first step fetches Apache Jena Fuseki and makes the small Java runtime it needs; both go into the app, so
 the desktop app can do everything the Docker setup can.
 
-The result is in dist/: `OntoDesk.exe` on Windows, `OntoDesk.app` on macOS, and a single
-program file on Linux. A build is always for the system it was made on.
+The result is in dist/: the folder `OntoDesk` with the program in it (`OntoDesk.exe` on Windows, `OntoDesk` on
+Linux), and `OntoDesk.app` on macOS. A build is always for the system it was made on.
 """
 
 from __future__ import annotations
@@ -64,8 +64,8 @@ def main() -> None:
     if not (ROOT / "src" / "ontodesk" / "data" / "assets" / "ocr" / "latin_PP-OCRv5_rec_mobile.onnx").is_file():
         sys.exit("The text recognition model is missing. Run first:  python packaging/fetch_ocr.py")
     args += ["--add-data", f"{runtime}{os.pathsep}ontodesk/bundled"]
-    if sys.platform != "darwin":
-        args.append("--onefile")                        # macOS gets an .app folder instead
+    # Every system gets a folder (dist/OntoDesk/ with the program in it; an .app folder on macOS): nothing is unpacked at
+    # each start. One file would unpack over a gigabyte every time, which a virus scanner can stretch to many minutes.
     icon = ROOT / "packaging" / ICON
     if icon.exists():
         args += ["--icon", str(icon)]

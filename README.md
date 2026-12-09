@@ -23,6 +23,9 @@ were, so a Git diff shows what you changed and nothing else.
 Get the program for Windows, macOS or Linux from the
 [latest release](https://github.com/shreyankar20/ontodesk/releases/latest). There is nothing to install.
 
+Unpack the download to a folder of your choice and start the program in it: `OntoDesk.exe` on Windows
+(`OntoDesk-Windows.zip`), `OntoDesk` on Linux (`tar -xzf OntoDesk-Linux.tar.gz`), the app on macOS.
+
 The programs are not signed. On first start Windows shows "Windows protected your PC": choose **More info**,
 then **Run anyway**. On macOS, right-click the app and choose **Open**.
 

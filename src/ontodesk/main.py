@@ -41,7 +41,7 @@ def _assets_stamp() -> str:
 
 @app.get("/", include_in_schema=False)
 def index() -> HTMLResponse:
-    return HTMLResponse(INDEX_HTML.read_text(encoding="utf-8").replace("{{assets}}", _assets_stamp()))
+    return HTMLResponse(INDEX_HTML.read_text(encoding="utf-8").replace("{{assets}}", _assets_stamp()).replace("{{version}}", __version__))
 
 
 @app.exception_handler(store.ApiError)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+- **Start screen (desktop app)**: the window opens at once and shows that OntoDesk is starting, with the version. If the start fails, it says why instead of closing.
+- The version number shows at the bottom of the list of stages. A click on it opens **About**: version, author, licence and website.
+- **The desktop app starts fast**: Windows and Linux now come as a folder (`OntoDesk-Windows.zip`, `OntoDesk-Linux.tar.gz`); unpack it once and start the program in it. Before, the single program file unpacked itself at every start, which a virus scanner could stretch to many minutes.
+- **Git for a folder inside WSL (Windows app)**: a workspace on the WSL drive now uses the Git inside that Linux system, with its name, email and SSH keys. Before, Git for Windows refused such a folder and the Git button stayed empty.
+- Where Git refuses a folder because it belongs to another user, the Git window says so and offers **Trust this folder**.
+
 ## 2.1.0
 
 - **Publish**: one package as a zip file with the vocabulary (SKOS and Excel), the chosen ontology files, the mappings (R2RML), the loaded data if wanted, and a page to read that opens in any browser without the app (terms, trees, classes, properties, search). One line says what the other stages still have open, without blocking. Each package gets a version and notes, is listed under **Published before**, and can mark its commit with a Git tag. On your own computer it can be saved straight into a folder.

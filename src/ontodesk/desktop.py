@@ -164,24 +164,62 @@ def self_check(report: str) -> int:
     return 0 if all(v == "ok" for v in found.values()) else 1
 
 
+_LOGO = ('<svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2.6" fill="#D99A0B"/><circle cx="19" cy="7" r="2.6" fill="#4C8DF6"/>'
+         '<circle cx="12" cy="18" r="2.6" fill="#2BAE8E"/><path d="M7.4 6.4 16.5 7M6.3 8.2l4.4 7.6M17.6 9.3l-4.2 6.6" stroke="currentColor" stroke-width="1.3" fill="none" opacity=".55"/></svg>')
+_START_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>OntoDesk</title><style>
+:root{color-scheme:light dark; --bg:#F3F4F7; --ink:#151922; --muted:#5C6470; --line:#DDE0E6; --accent:#2F6FDB; --danger:#C0352B}
+@media (prefers-color-scheme:dark){:root{--bg:#0C0F14; --ink:#E9ECF1; --muted:#9AA3B0; --line:#252B36; --accent:#6EA2FF; --danger:#F97066}}
+html,body{height:100%} body{margin:0; display:grid; place-items:center; background:var(--bg); color:var(--ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; user-select:none; cursor:default}
+main{display:flex; flex-direction:column; align-items:center; gap:10px; max-width:520px; padding:24px; text-align:center}
+h1{margin:6px 0 0; font-size:26px; letter-spacing:-0.02em} p{margin:0; color:var(--muted)} small{color:var(--muted); font-size:12px}
+.bar{width:180px; height:3px; margin:14px 0 6px; border-radius:3px; background:var(--line); overflow:hidden}
+.bar i{display:block; width:40%; height:100%; border-radius:3px; background:var(--accent); animation:go 1.2s ease-in-out infinite}
+@keyframes go{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){.bar i{animation:none; width:100%; opacity:.5}}
+.err{color:var(--danger); user-select:text} pre{max-width:100%; margin:6px 0 0; padding:10px 12px; border:1px solid var(--line); border-radius:9px; text-align:left; white-space:pre-wrap; word-break:break-word; font-size:12px; color:var(--muted); user-select:text}
+</style></head><body><main>__LOGO__<h1>OntoDesk</h1>__BODY__<small>Version __VERSION__</small></main></body></html>"""
+
+
+def start_page(failed: str = "") -> str:
+    """What the window shows before the app is there: that it is starting, or why it could not."""
+    from html import escape
+
+    from ontodesk import __version__
+    body = (f'<p class="err">OntoDesk could not start.</p><pre>{escape(failed)}</pre><p>Close the window and start it again. If it stays, report this message.</p>' if failed
+            else '<div class="bar" role="progressbar" aria-label="Starting"><i></i></div><p>Starting…</p>')
+    return _START_PAGE.replace("__LOGO__", _LOGO).replace("__BODY__", body).replace("__VERSION__", escape(__version__))
+
+
+def boot(window) -> None:
+    """Bring the app up behind the start page, then show it. Runs beside the window, so the window is there at once."""
+    try:
+        from ontodesk.data import bundled
+        from ontodesk.main import start_up
+
+        home = data_dir()
+        start_up(home / "workspace", state_dir=str(home / "state"), local_files=True)
+        bundled.start(home / "fuseki")               # the included Fuseki, in the background; ready by the time data is loaded
+        port = free_port()
+        serve(port)
+        window.load_url(f"http://127.0.0.1:{port}/")
+    except Exception as err:                         # noqa: BLE001  (whatever stops the start is told, instead of a window that stays empty)
+        window.load_html(start_page(f"{type(err).__name__}: {err}"))
+
+
 def main() -> None:
     if len(sys.argv) >= 3 and sys.argv[1] == "--self-check":
         sys.exit(self_check(sys.argv[2]))
 
     import webview
 
-    from ontodesk.data import bundled
-    from ontodesk.main import start_up
-
-    home = data_dir()
-    start_up(home / "workspace", state_dir=str(home / "state"), local_files=True)
-    bundled.start(home / "fuseki")                   # the included Fuseki, in the background; ready by the time data is loaded
-    port = free_port()
-    serve(port)
     api = Api()
-    api._window = webview.create_window(APP_NAME, f"http://127.0.0.1:{port}/", js_api=api, width=1500, height=950, min_size=(1000, 650))
-    webview.start()
-    bundled.stop()
+    api._window = webview.create_window(APP_NAME, html=start_page(), js_api=api, width=1500, height=950, min_size=(1000, 650))
+    webview.start(boot, api._window)                 # the window first; the app comes up behind it
+    try:
+        from ontodesk.data import bundled
+        bundled.stop()
+    except Exception:                                # noqa: BLE001  (nothing was started that could be stopped)
+        pass
 
 
 if __name__ == "__main__":

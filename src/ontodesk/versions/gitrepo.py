@@ -28,8 +28,119 @@ OURS = (".ontodesk/", ".workspaces/")           # the app's own folders inside a
 _STATE = {"M": "changed", "A": "new", "D": "deleted", "R": "renamed", "C": "new", "?": "new", "U": "conflict", "T": "changed"}
 
 
-def _exe() -> str | None:
-    return shutil.which("git")
+# ---------------------------------------------------------------- which Git runs
+# A folder inside WSL, opened by the Windows app, is the Linux system's folder: its Git, its name and email, its SSH
+# keys. Windows Git refuses such a folder ("dubious ownership") and misreads line ends and file modes there. So for a
+# workspace on the WSL drive the app runs the Git inside that Linux system; everywhere else, the computer's own Git.
+_WSL_DRIVE = re.compile(r"^[\\/]{2}(wsl\.localhost|wsl\$)[\\/]([^\\/]+)", re.IGNORECASE)
+_FORWARD = ("GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "LC_ALL", "GIT_OPTIONAL_LOCKS", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_SSH_COMMAND",
+            "SSH_ASKPASS_REQUIRE", "ONTODESK_GIT_SECRET")      # what goes along into the Linux system (SSH_ASKPASS too, as a path)
+_wsl_git: dict[str, str] = {}                     # per Linux system: "" when its Git answers, else why it does not
+
+
+def _on_windows() -> bool:
+    return os.name == "nt"
+
+
+def wsl_of(folder) -> tuple[str, str] | None:
+    """(the WSL drive of a Linux system, its name) when the folder lies in one and the app runs on Windows."""
+    if not _on_windows():
+        return None
+    m = _WSL_DRIVE.match(str(folder))
+    return ("\\\\" + m.group(1) + "\\" + m.group(2), m.group(2)) if m else None
+
+
+def to_linux(text: str, drive: str) -> str:
+    """A path on the WSL drive as the Linux system names it; anything else unchanged."""
+    if len(text) >= len(drive) and text[:len(drive)].replace("/", "\\").lower() == drive.lower() and text[len(drive):len(drive) + 1] in ("", "\\", "/"):
+        return text[len(drive):].replace("\\", "/") or "/"
+    return text
+
+
+def from_linux(text: str, drive: str) -> str:
+    """A full Linux path as Windows reaches it; anything else unchanged."""
+    return drive + text.replace("/", "\\") if text.startswith("/") else text
+
+
+def _where(cwd: Path | None) -> tuple[Path, tuple[str, str] | None]:
+    folder = cwd or _root()
+    return folder, wsl_of(folder)
+
+
+def _wsl_exe() -> str | None:
+    found = shutil.which("wsl.exe") or shutil.which("wsl")
+    if found:
+        return found
+    inbox = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "wsl.exe"
+    return str(inbox) if inbox.is_file() else None
+
+
+def _exe(cwd: Path | None = None) -> str | None:
+    """The program that is started: Git itself, or the door into the Linux system the folder lies in."""
+    try:
+        linux = _where(cwd)[1]
+    except ApiError:
+        linux = None
+    return _wsl_exe() if linux else shutil.which("git")
+
+
+def _decode(raw: bytes) -> str:
+    # what the door into WSL says itself comes in two-byte characters; what Git says, in UTF-8
+    head = raw[:40]
+    if len(head) >= 8 and len(head) % 2 == 0 and not any(head[1::2]) and all(head[0::2]):      # Git's own lists use single NULs between names, never every second byte
+        return raw.decode("utf-16-le", "replace")
+    return raw.decode("utf-8", "replace")
+
+
+def _start(args: tuple[str, ...] | list[str], cwd: Path | None, *, data: bytes | None = None, timeout: int = TIMEOUT_S) -> subprocess.CompletedProcess:
+    """Start Git for a folder and hand back what it wrote, as bytes."""
+    folder, linux = _where(cwd)
+    env = _env()
+    if linux:
+        drive, name = linux
+        exe = _wsl_exe()
+        if exe is None:
+            raise ApiError(501, "no_git", "This folder is inside WSL, but WSL does not answer on this computer.")
+        argv = [exe, "-d", name, "-e", "git", "-c", "core.quotepath=off", *[to_linux(a, drive) for a in args]]
+        env["GIT_SSH_COMMAND"] = ("ssh -o StrictHostKeyChecking=accept-new -o NumberOfPasswordPrompts=1" if _secret
+                                  else "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new")       # the Linux ssh, never one named for Windows
+        also = [k for k in _FORWARD if k in env] + (["SSH_ASKPASS/p"] if "SSH_ASKPASS" in env else [])
+        env["WSLENV"] = ":".join(x for x in [os.environ.get("WSLENV", ""), *also] if x)
+    else:
+        exe = shutil.which("git")
+        if exe is None:
+            raise ApiError(501, "no_git", "Git is not installed on this computer. Install it from https://git-scm.com and start the app again.")
+        argv = [exe, "-c", "core.quotepath=off", *args]
+    try:
+        return subprocess.run(argv, cwd=str(folder), env=env, capture_output=True, timeout=timeout, input=data,
+                              stdin=subprocess.DEVNULL if data is None else None, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired as err:
+        raise ApiError(504, "git", "Git did not answer in time. Check the network connection.") from err
+    except OSError as err:
+        raise ApiError(500, "git", f"Git could not be started: {err}") from err
+
+
+def _ready(cwd: Path | None = None) -> str:
+    """Why Git cannot be used for this folder; empty when it can."""
+    try:
+        linux = _where(cwd)[1]
+    except ApiError:
+        linux = None
+    if not linux:
+        return "" if shutil.which("git") else "Git is not installed on this computer. Install it from https://git-scm.com and start the app again."
+    name = linux[1]
+    if _wsl_git.get(name) != "":
+        if _wsl_exe() is None:
+            return "This folder is inside WSL, but WSL does not answer on this computer."
+        try:
+            done = _start(["--version"], cwd, timeout=30)
+        except ApiError as err:
+            return err.detail
+        said = _decode(done.stdout + done.stderr)
+        _wsl_git[name] = "" if done.returncode == 0 else (
+            f"Git is not installed in the Linux system “{name}”. Install it there (for example: sudo apt install git) and open Git again." if "execvpe" in said or "not found" in said.lower()
+            else f"The Linux system “{name}” did not answer: {' '.join(said.split())[:200]}")
+    return _wsl_git[name]
 
 
 def _root() -> Path:
@@ -40,21 +151,26 @@ def _root() -> Path:
 
 def run(*args: str, cwd: Path | None = None, check: bool = True, timeout: int = TIMEOUT_S) -> tuple[int, str, str]:
     """Run git. It must never stop to ask for a password: what it cannot do with the sign-in the computer already has, it reports."""
-    exe = _exe()
-    if exe is None:
-        raise ApiError(501, "no_git", "Git is not installed on this computer. Install it from https://git-scm.com and start the app again.")
-    env = _env()
-    try:
-        done = subprocess.run([exe, "-c", "core.quotepath=off", *args], cwd=str(cwd or _root()), env=env, capture_output=True, text=True, timeout=timeout,
-                              stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except subprocess.TimeoutExpired as err:
-        raise ApiError(504, "git", "Git did not answer in time. Check the network connection.") from err
-    except OSError as err:
-        raise ApiError(500, "git", f"Git could not be started: {err}") from err
+    done = _start(args, cwd, timeout=timeout)
+    out, err = _decode(done.stdout).replace("\r\n", "\n"), _decode(done.stderr).replace("\r\n", "\n")
     if check and done.returncode != 0:
-        said = done.stderr or done.stdout
+        said = err or out
         raise ApiError(400, "sign_in" if _sign_in(said) else "git", _plain(said))
-    return done.returncode, done.stdout, done.stderr
+    return done.returncode, out, err
+
+
+def _via(folder: Path) -> str:
+    """Which Git works on the folder, where that is not the computer's own: the name of the Linux system."""
+    linux = wsl_of(folder)
+    return linux[1] if linux else ""
+
+
+def _path(text: str, repo: Path) -> Path:
+    """A path Git printed, as this computer reaches it."""
+    linux = wsl_of(repo)
+    if linux:
+        text = from_linux(text, linux[0])
+    return Path(text) if (Path(text).is_absolute() or text.startswith(("\\\\", "//"))) else repo / text
 
 
 # The passphrase of an SSH key, when the user gave one. Held in memory until the app closes or it is forgotten:
@@ -136,14 +252,21 @@ def _safe_url(url: str) -> str:
     return re.sub(r"(https?://)[^/@]+@", r"\1", url.strip())      # never show a token that is part of the address
 
 
+_refused: list[str] = []                           # why Git would not read the workspace folder, when it said so
+
+
 def top() -> Path | None:
     """The folder of the repository the workspace is in; None when it is not in one."""
-    if _exe() is None or store.WORKSPACE.root is None:
+    _refused.clear()
+    if store.WORKSPACE.root is None or _ready():
         return None
-    code, out, _ = run("rev-parse", "--show-toplevel", check=False)
+    code, out, err = run("rev-parse", "--show-toplevel", check=False)
     if code != 0 or not out.strip():
+        if "dubious ownership" in err:
+            _refused.append("owner")
         return None
-    repo, root = Path(out.strip()), _root()
+    root = _root()
+    repo = _path(out.strip(), root)
     # A workspace folder that a surrounding repository ignores is not part of that repository (the app's own
     # `workspace` folder inside a checkout of the app is the usual case): its files would never be committed there.
     if repo.resolve() != root.resolve() and run("check-ignore", "-q", "--", str(root / "probe.ttl"), check=False)[0] == 0:
@@ -151,12 +274,19 @@ def top() -> Path | None:
     return repo
 
 
+def trust() -> dict:
+    """Tell Git that the workspace folder is the user's own, where Git refused it for belonging to someone else."""
+    root = _root()
+    run("config", "--global", "--add", "safe.directory", str(root).replace("\\", "/"))
+    return state()
+
+
 def _exclude_ours(repo: Path) -> None:
     """Keep the app's own folders out of the repository, without touching the .gitignore people share."""
     code, out, _ = run("rev-parse", "--git-path", "info/exclude", cwd=repo, check=False)
     if code != 0:
         return
-    path = (repo / out.strip()) if not Path(out.strip()).is_absolute() else Path(out.strip())
+    path = _path(out.strip(), repo)
     try:
         have = path.read_text(encoding="utf-8") if path.is_file() else ""
         want = [x for x in OURS if x not in have.split()]
@@ -182,9 +312,7 @@ def _terms(old: bytes | None, new: bytes | None, base: str, prefixes: dict) -> d
 
 
 def _show(repo: Path, ref: str, path: str) -> bytes | None:
-    exe = _exe()
-    done = subprocess.run([exe, "show", f"{ref}:{path}"], cwd=str(repo), capture_output=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT_S,
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    done = _start(["show", f"{ref}:{path}"], repo)
     return done.stdout if done.returncode == 0 else None
 
 
@@ -205,11 +333,12 @@ def _file_row(repo: Path, path: str, state: str, old: bytes | None, new: bytes |
 
 def state() -> dict:
     """Everything the Git screen shows: is there a repository, where it stands against the shared one, and what changed here."""
-    if _exe() is None:
-        return {"available": False, "repo": False, "reason": "Git is not installed on this computer. Install it from https://git-scm.com and start the app again."}
+    why = _ready() if store.WORKSPACE.root is not None else ("" if shutil.which("git") else "Git is not installed on this computer. Install it from https://git-scm.com and start the app again.")
+    if why:
+        return {"available": False, "repo": False, "reason": why}
     repo = top()
     if repo is None:
-        return {"available": True, "repo": False, "passphrase": has_passphrase()}
+        return {"available": True, "repo": False, "passphrase": has_passphrase(), "refused": bool(_refused)}
     _exclude_ours(repo)
     get = lambda *a: run(*a, cwd=repo, check=False)[1].strip()        # noqa: E731
     branch = get("rev-parse", "--abbrev-ref", "HEAD")
@@ -253,7 +382,7 @@ def state() -> dict:
     if has_commits:
         _, out, _ = run("log", "-15", "--format=%h%x1f%an%x1f%aI%x1f%s", cwd=repo, check=False)
         log = [dict(zip(("id", "who", "when", "what"), line.split("\x1f"))) for line in out.splitlines() if line.count("\x1f") == 3]
-    return {"available": True, "repo": True, "passphrase": has_passphrase(), "folder": repo.name, "branch": branch if has_commits or branch != "HEAD" else get("symbolic-ref", "--short", "HEAD"),
+    return {"available": True, "repo": True, "via": _via(repo), "passphrase": has_passphrase(), "folder": repo.name, "branch": branch if has_commits or branch != "HEAD" else get("symbolic-ref", "--short", "HEAD"),
             "remote": remote, "upstream": upstream, "ahead": ahead, "behind": behind, "changed": changed, "incoming": incoming, "log": log,
             "name": get("config", "user.name"), "email": get("config", "user.email"), "busy": _busy(repo), "checked": _checked(repo),
             "pullMode": "rebase" if get("config", "--get", "pull.rebase") == "true" else "merge"}
@@ -675,10 +804,8 @@ def commit_chosen(message: str, files: list[dict]) -> dict:
     run("reset", "-q", cwd=repo, check=False)        # start from the last commit: only what is chosen now goes in
     if whole:
         run("add", "-A", "--", *whole, cwd=repo)
-    exe = _exe()
     for path, data in staged:
-        done = subprocess.run([exe, "hash-object", "-w", "--stdin"], cwd=str(repo), input=data, capture_output=True, timeout=TIMEOUT_S,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        done = _start(["hash-object", "-w", "--stdin"], repo, data=data)
         if done.returncode != 0:
             raise ApiError(500, "git", _plain(done.stderr.decode("utf-8", "replace")))
         mode = (run("ls-files", "-s", "--", path, cwd=repo, check=False)[1].split() or ["100644"])[0]
@@ -693,7 +820,7 @@ def commit_chosen(message: str, files: list[dict]) -> dict:
 
 def _git_dir(repo: Path) -> Path:
     out = run("rev-parse", "--absolute-git-dir", cwd=repo, check=False)[1].strip()
-    return Path(out) if out else repo / ".git"
+    return _path(out, repo) if out else repo / ".git"
 
 
 def _checked(repo: Path) -> str | None:

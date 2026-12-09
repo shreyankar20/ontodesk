@@ -253,6 +253,12 @@ Press **Git** in the top bar. The app uses the Git installed on your computer an
 passphrase, the app asks for it when signing in fails. It keeps it until the app closes and never saves it;
 **Settings → Forget** clears it at once.
 
+**A folder inside WSL, opened by the Windows app:** the app uses the Git of that Linux system, with its name, email
+and SSH keys. Git for Windows is not needed for such a folder. The Git button's tooltip then says "Git in WSL".
+
+**Git refuses the folder:** if Git says the folder belongs to another user, the Git window says so and offers
+**Trust this folder**.
+
 - **Join:** give the address of a repository that already exists (SSH or HTTPS) and press **Clone**. In the
   desktop app, **Choose…** picks the folder on your computer it is put in; it gets a folder of its own name
   there, as with `git clone`. It opens as a new workspace named after the repository.

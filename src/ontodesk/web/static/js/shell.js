@@ -190,6 +190,28 @@ function startShell() {
   R.facts = gather;
   function paintPublish() { if (R.publishStage) R.publishStage(); }
 
+  // ---------- About: what this is, which version, who made it ----------
+  const aboutBtn = $('#aboutBtn');
+  if (aboutBtn) {
+    const SITE = 'https://github.com/shreyankar20/ontodesk';
+    const about = h('dialog', { class: 'ontodesk about', 'aria-labelledby': 'aboutTitle' });
+    document.body.append(about);
+    aboutBtn.addEventListener('click', () => {
+      const logo = document.querySelector('.brand svg').cloneNode(true); logo.setAttribute('width', '44'); logo.setAttribute('height', '44');
+      about.replaceChildren(h('div', { class: 'body ab' }, logo,
+        h('h2', { id: 'aboutTitle' }, 'OntoDesk'),
+        h('p', { class: 'ab-ver' }, 'Version ' + aboutBtn.dataset.version),
+        h('p', {}, 'From terms to a published ontology, in one place.'),
+        h('dl', {},
+          h('dt', {}, 'Created by'), h('dd', {}, 'Shreyankar Roy'),
+          h('dt', {}, 'Licence'), h('dd', {}, 'MIT'),
+          h('dt', {}, 'Website'), h('dd', {}, h('a', { href: SITE, target: '_blank', rel: 'noopener' }, SITE.replace('https://', '')))),
+        h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => about.close() }, 'Close'))));
+      about.showModal();
+    });
+    about.addEventListener('click', e => { if (e.target === about) about.close(); });      // a click beside the window closes it
+  }
+
   // ---------- moving between stages by what the user does ----------
   // a term picked in the search field or in a check is shown where terms live
   $('#searchResults').addEventListener('click', () => stage('onto'));
