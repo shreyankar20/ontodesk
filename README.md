@@ -46,11 +46,13 @@ The quickest and smoothest way to run OntoDesk. With Docker and Git installed:
 ```bash
 git clone https://github.com/shreyankar20/ontodesk.git
 cd ontodesk
-docker compose up -d --build
+docker compose up -d
 ```
 
 Then open http://localhost:8010. Nothing has to be set. Your files go into the `workspace` folder. The first
-start builds the app and takes a few minutes; later starts take seconds.
+start downloads the ready-made app; later starts take seconds.
+
+To update: `git pull`, then `docker compose pull` and `docker compose up -d`.
 
 ### As a desktop app
 

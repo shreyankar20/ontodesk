@@ -1,0 +1,83 @@
+# Builds the Docker image and puts it on GitHub's container registry, so that people download it ready-made
+# instead of building it. Runs when a version tag (v1.2.3) is pushed, or when started by hand from the Actions tab.
+# The image is built for both kinds of processor (Intel/AMD and ARM, such as Apple's), each on a machine of its own
+# kind, and the two are then published under one name: the version, and `latest`.
+name: Docker image
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The version this image is
+        id: v
+        shell: bash
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          push: true
+          provenance: false                          # one plain image per processor, so the two can be joined below
+          tags: ${{ env.IMAGE }}:${{ steps.v.outputs.version }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.title=OntoDesk
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=MIT
+      # the image must start and answer before it is published under the names people use
+      - name: Check that the image starts
+        shell: bash
+        run: |
+          docker run -d --name check -p 127.0.0.1:8000:8000 "$IMAGE:${{ steps.v.outputs.version }}-${{ matrix.arch }}"
+          for i in $(seq 1 40); do curl -fs http://127.0.0.1:8000/api/files >/dev/null && break; sleep 2; done
+          curl -fs http://127.0.0.1:8000/api/files >/dev/null || { docker logs check; exit 1; }
+          docker rm -f check
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The version this image is
+        id: v
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish both under the version and as latest
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          docker buildx imagetools create -t "$IMAGE:$v" -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
+          docker buildx imagetools inspect "$IMAGE:$v"

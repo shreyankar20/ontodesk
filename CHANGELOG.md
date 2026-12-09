@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.2.2
 
+- **Ready-made Docker image**: `docker compose up -d` downloads the app from `ghcr.io/shreyankar20/ontodesk` (Intel/AMD and ARM) and no longer builds it on your computer. `--build` still builds it from the folder.
 - **Docker needs no user setting**: the app and Fuseki run as the owner of their folders on the computer, so saving works for every user id and the files stay yours. Before, a user id other than 1000 gave "Permission denied" in the workspace folder.
 - Publish: where Git does not know a name and email yet, setting the tag says so plainly.
 - Home says "1 day ago", no longer "1 days ago".

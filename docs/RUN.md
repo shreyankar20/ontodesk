@@ -5,10 +5,16 @@
 The quickest and smoothest way to run the app. On Windows and macOS, Docker Desktop must be running.
 
 ```bash
-docker compose up -d --build        # start; then open http://localhost:8010
+docker compose up -d                # start; then open http://localhost:8010
 docker compose logs -f              # watch the log
 docker compose down                 # stop
+docker compose pull                 # get the newest ready-made image (then `up -d` again)
+docker compose up -d --build        # build the image from this folder instead of downloading it
 ```
+
+The ready-made image is `ghcr.io/shreyankar20/ontodesk`, for Intel/AMD and ARM processors. `latest` is the newest
+release; a version such as `ghcr.io/shreyankar20/ontodesk:2.2.1` stays what it is. `ONTODESK_IMAGE` in `.env`
+chooses another one. Where the image cannot be downloaded, it is built from this folder.
 
 Connect the folder that holds your actual ontology files (for Update and Export):
 

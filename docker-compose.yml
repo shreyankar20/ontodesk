@@ -1,4 +1,5 @@
-# Start the viewer:   docker compose up -d --build      then open http://localhost:8010
+# Start the app:   docker compose up -d      then open http://localhost:8010
+# (add --build to build the image from this folder instead of downloading the ready-made one)
 #
 # Everything the app keeps lives in folders next to this file, so it survives restarts, rebuilds and
 # `docker compose down`, and a backup is a copy of these folders:
@@ -8,8 +9,9 @@
 # Settings (port, folders, password) go in a `.env` file next to this one: see .env.example.
 services:
   viewer:
+    # The ready-made image is downloaded. Where that is not possible, or with `--build`, it is built from this folder.
     build: .
-    image: ontodesk:latest
+    image: ${ONTODESK_IMAGE:-ghcr.io/shreyankar20/ontodesk:latest}
     container_name: ontodesk
     restart: unless-stopped
     ports:
