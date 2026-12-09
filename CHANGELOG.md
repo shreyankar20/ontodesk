@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1
+
+- **Windows app starts after unpacking the zip**: Windows marks unpacked files as "from the internet", and the app stopped with "Failed to resolve Python.Runtime.Loader.Initialize". The app now clears that mark on its own files at start.
+
 ## 2.2.0
 
 - **Start screen (desktop app)**: the window opens at once and shows that OntoDesk is starting, with the version. If the start fails, it says why instead of closing.

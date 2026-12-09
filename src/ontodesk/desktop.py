@@ -206,9 +206,29 @@ def boot(window) -> None:
         window.load_html(start_page(f"{type(err).__name__}: {err}"))
 
 
+def clear_download_mark(folder: Path | None = None) -> int:
+    """Windows marks every file unpacked from a downloaded zip as "from the internet", and the window library
+    (.NET) refuses to load a marked DLL: the app would stop with "Failed to resolve Python.Runtime.Loader.Initialize".
+    The mark is taken off the app's own DLLs. Returns how many were cleared; never stops the start."""
+    if sys.platform != "win32" and folder is None:
+        return 0
+    base = folder or (Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "frozen", False) else None)
+    if base is None or not base.is_dir():
+        return 0
+    cleared = 0
+    for dll in base.rglob("*.dll"):
+        try:
+            os.remove(f"{dll}:Zone.Identifier")       # the mark is a second stream of the file; gone when there was none
+            cleared += 1
+        except OSError:
+            pass
+    return cleared
+
+
 def main() -> None:
     if len(sys.argv) >= 3 and sys.argv[1] == "--self-check":
         sys.exit(self_check(sys.argv[2]))
+    clear_download_mark()
 
     import webview
 

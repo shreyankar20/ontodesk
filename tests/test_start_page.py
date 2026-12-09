@@ -39,3 +39,20 @@ def test_a_start_that_fails_is_told(monkeypatch, tmp_path):
     w = Window()
     desktop.boot(w)
     assert w.url is None and "could not start" in w.html and "The shelf &lt;A&gt; is full" in w.html
+
+
+def test_the_download_mark_is_taken_off_the_apps_own_dlls(tmp_path, monkeypatch):
+    (tmp_path / "pythonnet" / "runtime").mkdir(parents=True)
+    dll, other = tmp_path / "pythonnet" / "runtime" / "Python.Runtime.dll", tmp_path / "catalogue.txt"
+    dll.write_bytes(b"x")
+    other.write_bytes(b"x")
+    asked = []
+
+    def remove(path):
+        asked.append(path)
+        if "catalogue" in path:
+            raise AssertionError("only DLLs are touched")
+    monkeypatch.setattr(desktop.os, "remove", remove)
+    assert desktop.clear_download_mark(tmp_path) == 1 and asked == [f"{dll}:Zone.Identifier"]
+    monkeypatch.setattr(desktop.os, "remove", lambda path: (_ for _ in ()).throw(OSError("no such stream")))
+    assert desktop.clear_download_mark(tmp_path) == 0            # no mark, or no right to change it: the start goes on
