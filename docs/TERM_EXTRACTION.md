@@ -164,6 +164,12 @@ say where links and notes point are not read.
 
 The section path of each block is the last three headings above it.
 
+**What in a mail is no content.** Before terms are looked for, lines that are no content are left out: the head of
+a mail (From, Sent, To; of "Subject: …" the subject itself stays), the greeting, the closing words and what stands
+under them (name, title, telephone, address), a quoted "Original message" line, and the note that the mail is
+confidential. This applies where a file shows the head of a mail. Lines with an e-mail address or a telephone number
+are left out in any file.
+
 ## 2. Detect the language
 
 `nlp.language(text)` counts common small words of English and German. Each block longer than 60 characters is

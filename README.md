@@ -15,12 +15,14 @@ Each stage is one page in the app. None is required: start where your work start
 
 | Stage | What you do there |
 | --- | --- |
+| **Draft** | Let a model draft a base ontology from your documents: the kinds of thing, the concepts with their meaning, and the relations. You correct it and build on it. |
 | **Vocabulary** | Collect the terms of your field with their definitions. Type them, import them from Excel or SKOS, or let the app read them out of documents (PDF, Word, PowerPoint, Excel, web pages; English and German). Review and approve them. |
 | **Taxonomy** | Arrange the terms from broad to narrow by dragging. The app proposes places from the names and from what the documents say. |
 | **Ontology** | Model classes, properties and individuals in Turtle files. See them as a graph, with a browser, an Inspector and the source side by side. Approved terms become classes and properties with one step. |
 | **Mapping** | Say which table fills which class. Sources are CSV and Excel files, PostgreSQL, Oracle, Snowflake and Databricks. |
 | **Data** | Load the rows as instances into a graph engine, next to the model and outside your files. |
 | **Check** | A quality report, SHACL validation, a reasoner and SPARQL queries. |
+| **Competency questions** | Put competency questions to an ontology: a model says, part by part, which ones its classes and relations can answer and what is missing. |
 | **Publish** | One zip with the vocabulary, the ontology, the mappings and a documentation page that opens in any browser. Each package gets a version. |
 
 ![A class selected in the graph, with its details and its lines in the Turtle source](docs/images/ontology.png)

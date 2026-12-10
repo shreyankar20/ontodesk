@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import time
 import platform
 import re
 import shutil
@@ -361,20 +362,23 @@ def embed(texts: list[str]) -> list[list[float]] | None:
         return None
 
 
-def _try(url: str, bodies: list[dict], headers: dict) -> dict:
+def _try(url: str, bodies: list[dict], headers: dict, timeout: int = TIMEOUT_S) -> dict:
     """Ask with the first body; where the service says the request itself is wrong (a setting this model does not take), ask with the next."""
     for n, body in enumerate(bodies):
         try:
-            return _json(url, body, headers)
+            return _json(url, body, headers, timeout)
         except urllib.error.HTTPError as err:
             if err.code != 400 or n == len(bodies) - 1:
                 raise
     return {}
 
 
-def chat(system: str, user: str, *, max_tokens: int = 1200) -> dict:
-    """One question, answered as a JSON object. Raises when the assistant is off, not reachable, or answers nonsense."""
+def chat(system: str, user: str, *, max_tokens: int = 1200, model: str | None = None, timeout: int = TIMEOUT_S) -> dict:
+    """One question, answered as a JSON object. Raises when the assistant is off, not reachable, or answers nonsense.
+    `model` asks another model than the chosen one (to try it out); `timeout` is how long the answer may take."""
     s = settings()
+    if model:
+        s = {**s, "model": model}
     if s["mode"] == "off":
         raise ApiError(409, "llm_off", "The assistant is switched off. Switch it on under Assistant.")
     _needs(s)
@@ -388,16 +392,16 @@ def chat(system: str, user: str, *, max_tokens: int = 1200) -> dict:
         if s["mode"] == "local":
             body = {"model": model, "stream": False, "format": "json", "options": {"temperature": 0.1, "num_ctx": 8192, "num_predict": max_tokens},
                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-            text = (_json(where + "/api/chat", body).get("message") or {}).get("content") or ""
+            text = (_json(where + "/api/chat", body, timeout=timeout).get("message") or {}).get("content") or ""
         elif s["mode"] == "anthropic":
-            got = _json(where + "/messages", {"model": model, "max_tokens": max(max_tokens, 1024), "system": system, "messages": [{"role": "user", "content": user}]}, head)
+            got = _json(where + "/messages", {"model": model, "max_tokens": max(max_tokens, 1024), "system": system, "messages": [{"role": "user", "content": user}]}, head, timeout)
             if got.get("stop_reason") == "refusal":
                 raise ApiError(502, "llm_answer", "The model declined to answer this.")
             text = "".join(b.get("text") or "" for b in got.get("content") or [] if isinstance(b, dict) and b.get("type") == "text")
         elif s["mode"] == "gemini":
             body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
                     "generationConfig": {"temperature": 0.1, "maxOutputTokens": max(max_tokens, 4096), "responseMimeType": "application/json"}}      # room for the model's own thinking
-            got = _json(f"{where}/models/{model.removeprefix('models/')}:generateContent", body, head)
+            got = _json(f"{where}/models/{model.removeprefix('models/')}:generateContent", body, head, timeout)
             parts = (((got.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
             text = "".join(p.get("text") or "" for p in parts if isinstance(p, dict) and not p.get("thought"))
             if not text and (got.get("promptFeedback") or {}).get("blockReason"):
@@ -412,7 +416,7 @@ def chat(system: str, user: str, *, max_tokens: int = 1200) -> dict:
                      [{"model": model, "messages": msgs, "temperature": 0.1, "max_tokens": roomy, "response_format": form},
                       {"model": model, "messages": msgs, "max_completion_tokens": roomy, "response_format": form},
                       {"model": model, "messages": msgs, "max_tokens": roomy}]
-            got = _try(where + "/chat/completions", bodies, head)
+            got = _try(where + "/chat/completions", bodies, head, timeout)
             text = ((got.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     except ApiError:
         raise
@@ -441,6 +445,80 @@ def parse_json(text: str) -> dict:
 def test() -> dict:
     got = chat("You answer with JSON only.", 'Answer exactly {"ok": true}', max_tokens=20)
     return {"ok": bool(got), "model": settings()["model"]}
+
+
+# ---------------------------------------------------------------- does a model do the job
+
+# Names that say a model is for something else than answering questions about text: turning text into numbers,
+# guarding, pictures, video, speech, code. Only used to choose which models are worth trying; any model can be tried by hand.
+_OTHER_JOB = re.compile(r"embed|rerank|retriev|guard|safety|moderat|pii|detector|whisper|tts|speech|audio|transcri|image|vision|(?:^|[-_/.])(?:vl|vlm|omni|ocr|clip|video)(?:$|[-_/.])|cosmos|coder|starcoder|codestral|"
+                        r"-code|sdxl|diffusion|flux|parakeet|canary|riva|(?:^|[-_/.])(?:bge|e5)(?:$|[-_/.])|colbert|ising|earth|protein|molecul|genom|weather|cuopt", re.I)
+_CHECK_SYSTEM = "You judge phrases found in documents for a vocabulary. You answer with one JSON object and nothing else."
+_CHECK_USER = ("Phrases found in a document, each with a sentence it stands in:\n"
+               "1. Overdue fee :: An overdue fee is a charge for returning a volume late.\n"
+               "2. Next page :: See the next page for the opening hours.\n"
+               "3. Hold shelf :: Reserved volumes wait on the hold shelf.\n\n"
+               "For each phrase say whether it is a term of the field (keep) and give a definition of at most 20 words, or an empty one.\n"
+               'Answer as {"terms": [{"n": 1, "keep": true, "definition": "..."}, ...]} with one entry per phrase.')
+_survey: dict = {"running": False, "stop": False, "rows": [], "total": 0}
+
+
+def worth_trying(name: str) -> bool:
+    return not _OTHER_JOB.search(name) and not any(w in name.lower() for w in _NOT_CHAT_NAMES)
+
+
+def check(model: str | None = None, timeout: int = 60) -> dict:
+    """Put one small question to a model, in the form the app uses for terms: does an answer come, how fast, and is it
+    in the form asked for and sensible (the term kept, the page reference not)."""
+    name = model or settings()["model"]
+    start = time.time()
+    try:
+        got = chat(_CHECK_SYSTEM, _CHECK_USER, max_tokens=400, model=name, timeout=timeout)
+    except ApiError as err:
+        took = round(time.time() - start, 1)
+        why = "too many requests" if err.code == "llm_busy" else "no answer in time" if err.status == 504 else "not in the form asked for" if err.code == "llm_answer" else "failed"
+        return {"model": name, "ok": False, "seconds": took, "verdict": why, "detail": err.detail}
+    took = round(time.time() - start, 1)
+    rows = got.get("terms") if isinstance(got, dict) else None
+    by = {r.get("n"): r for r in rows if isinstance(r, dict)} if isinstance(rows, list) else {}
+    if len(by) < 3:
+        return {"model": name, "ok": False, "seconds": took, "verdict": "not in the form asked for", "detail": "The answer did not list the three phrases."}
+    right = bool(by.get(1, {}).get("keep")) and not by.get(2, {}).get("keep") and bool(str(by.get(1, {}).get("definition") or "").strip())
+    return {"model": name, "ok": True, "seconds": took, "sound": right,
+            "verdict": ("answers well" if right else "answers, but judged the example wrongly") + (", slowly" if took > 20 else ""), "detail": ""}
+
+
+def survey_state() -> dict:
+    return {"running": _survey["running"], "rows": list(_survey["rows"]), "total": _survey["total"]}
+
+
+def survey(most: int = 14) -> dict:
+    """Try the models of the service that could do the job, one after the other, in the background."""
+    if _survey["running"]:
+        return survey_state()
+    names = [m["name"] for m in models() if worth_trying(m["name"])]
+    chosen = settings()["model"]
+    names = ([chosen] if chosen in names else []) + [n for n in names if n != chosen]
+    names = names[:most]
+    _survey.update({"running": True, "stop": False, "rows": [], "total": len(names)})
+
+    def work() -> None:
+        try:
+            for n in names:
+                if _survey["stop"]:
+                    break
+                _survey["rows"].append(check(n, timeout=45))
+        finally:
+            # the ones that answer well first, the fastest of them at the top
+            _survey["rows"].sort(key=lambda r: (not r["ok"], not r.get("sound"), r["seconds"]))
+            _survey["running"] = False
+    threading.Thread(target=work, daemon=True, name="ontodesk-model-survey").start()
+    return survey_state()
+
+
+def survey_stop() -> dict:
+    _survey["stop"] = True
+    return survey_state()
 
 
 # ---------------------------------------------------------------- getting a model (local service only)

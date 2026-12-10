@@ -8,6 +8,7 @@ async function refreshFiles() {
     // the vocabulary has a stage of its own: its file is not one of the ontology files listed, opened and saved here
     FILES = listing.files.filter(f => !(f.source === 'workspace' && f.name === 'vocabulary.ttl'));
     LOCAL_FILES = !!listing.localFiles;
+    CAN_REVEAL = !!listing.canReveal;
     const waiting = FILES.filter(f => f.sync && (f.sync.state === 'ontologyChanged' || f.sync.state === 'bothChanged'));
     const fb = $('#filesBtn');
     if (fb) {
@@ -23,7 +24,7 @@ async function refreshFiles() {
     if (where) {
       where.hidden = !listing.workspace;
       showWorkspace(listing.workspace && listing.workspace.space);
-      if (listing.workspace) { where.textContent = listing.workspace.label; where.title = 'The folder of this workspace' + (listing.workspace.exportFolder ? '. Export writes to ' + listing.workspace.exportFolder : ''); }
+      if (listing.workspace) { where.textContent = listing.workspace.label; where.title = 'The folder of this workspace. Click to copy the path' + (listing.canReveal ? '; double-click to open it' : '') + (listing.workspace.exportFolder ? '. Export writes to ' + listing.workspace.exportFolder : ''); where.style.cursor = 'pointer'; where.onclick = () => copyPath(listing.workspace.label); where.ondblclick = () => { if (listing.canReveal) revealPath({ what: 'workspace' }); }; }
     }
   }
   catch (err) { toast('Could not reach the server: ' + err.message, true); FILES = []; }
@@ -74,7 +75,8 @@ function renderFilesPanel() {
     });
     const facts = f.error ? f.error : `${f.triples != null ? f.triples.toLocaleString() + ' triples · ' : ''}${fmtSize(f.size)} · ${fmtDate(f.uploaded)}`;
     return h('label', { class: 'fp-row' + (f.error ? ' broken' : '') }, cb,
-      h('span', { class: 'fp-main' }, h('span', { class: 'nm', title: f.name }, f.name), h('span', { class: 'meta' }, h('span', { class: 'ftags' }, tags), facts)),
+      h('span', { class: 'fp-main' }, h('span', { class: 'nm', title: f.name }, f.name), h('span', { class: 'meta' }, h('span', { class: 'ftags' }, tags), facts),
+        f.where ? h('span', { class: 'fl-where' }, pathChip(f.where, f.source === 'upload' ? null : { id: f.id })) : null),
       h('span', { class: 'acts' }, del));
   }));
 }
@@ -132,6 +134,7 @@ async function uploadFiles(files, dropped) {
 /* ---------- files on this computer: a file dialog, and opening a file from where it lives ---------- */
 // Whether the app may open files by their path (the desktop app, or a server started on this computer).
 let LOCAL_FILES = false;
+let CAN_REVEAL = false;          // can the app open this machine's file manager
 const localGet = path => api(path, { headers: { 'X-OntoDesk': '1' } });
 // Ask for a file. opts.save: a place to write to (the file may not exist yet); opts.name: suggested file name.
 // opts.folder: ask for a folder instead of a file.
@@ -189,6 +192,8 @@ function pickPath(opts = {}) {
   });
 }
 OntoDesk.pickPath = pickPath;
+OntoDesk.pathChip = (...a) => pathChip(...a);
+OntoDesk.copyPath = (...a) => copyPath(...a);
 async function openLocalFile() {
   if (OntoDesk.guardEdit && !OntoDesk.guardEdit()) return;          // the Read-only switch
   const path = await pickPath({});
@@ -410,4 +415,22 @@ function closeView() {
   $('#srcFile').replaceChildren(h('option', {}, 'Turtle source')); $('#srcFile').disabled = true;
   $('#srcInfo').textContent = '';
   SRC = { fid: null, chunkEls: [], hl: [], nav: [], navPos: -1 };
+}
+
+/* A path the person can paste into their file manager: a click copies it. */
+async function copyPath(text) {
+  try { await navigator.clipboard.writeText(text); toast('Path copied: ' + text); }
+  catch (_) { toast(text); }
+}
+async function revealPath(target) {
+  try { await api('/api/files/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OntoDesk': '1' }, body: JSON.stringify(target) }); }
+  catch (e) { toast(e.message, true); }
+}
+/* `target`: which file the folder button opens ({ id } of a workspace file, or { what: 'vocabulary' | 'workspace' }). */
+function pathChip(text, target) {
+  const cut = text.length > 46 ? text.slice(0, 16) + '…' + text.slice(-28) : text;      // a long path: its start and its end
+  const chip = h('button', { class: 'path-chip', type: 'button', title: text + '\nClick to copy this path', onclick: e => { e.preventDefault(); e.stopPropagation(); copyPath(text); } }, cut);
+  if (!target || !CAN_REVEAL) return chip;
+  return h('span', { class: 'path-row' }, chip,
+    h('button', { class: 'btn link path-open', type: 'button', title: 'Open the file manager at this file', onclick: e => { e.preventDefault(); e.stopPropagation(); revealPath(target); } }, 'Open folder'));
 }

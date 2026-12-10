@@ -30,16 +30,8 @@ class IdsBody(BaseModel):
     ids: list[str]
 
 
-@router.get("/api/readings")
-def readings_state() -> dict:
-    """Where the reading stands: each file, how far the whole is, how many terms wait to be gone through."""
-    return readings.state()
-
-
-@router.post("/api/readings", status_code=202)
-async def readings_add(request: Request, files: list[UploadFile] = File(...), plain: bool = False) -> dict:
-    """Put files in the queue. The reading runs in the background; a reading under way takes the new files too."""
-    write_guard(request)
+async def gather(files: list[UploadFile]) -> tuple[list, list]:
+    """The files handed over, a zip taken as the files in it: (name, content or a way to get it), and what is left out with the reason."""
     got, left = [], []
     for f in files:
         name = Path((f.filename or "file.txt").replace("\\", "/")).name
@@ -58,6 +50,20 @@ async def readings_add(request: Request, files: list[UploadFile] = File(...), pl
         got.append((name, data))
     if not got and left:
         raise ApiError(422, "empty", f"Nothing in there can be read for terms ({len(left):,} files left out). Read are PDF, Word, PowerPoint, Excel, CSV, HTML and text.")
+    return got, left
+
+
+@router.get("/api/readings")
+def readings_state() -> dict:
+    """Where the reading stands: each file, how far the whole is, how many terms wait to be gone through."""
+    return readings.state()
+
+
+@router.post("/api/readings", status_code=202)
+async def readings_add(request: Request, files: list[UploadFile] = File(...), plain: bool = False) -> dict:
+    """Put files in the queue. The reading runs in the background; a reading under way takes the new files too."""
+    write_guard(request)
+    got, left = await gather(files)
     return readings.add(got, plain, left)
 
 

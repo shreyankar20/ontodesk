@@ -128,3 +128,23 @@ def test_an_export_of_some_terms_keeps_its_trees_whole_and_a_changed_broader_ter
     assert [x["name"] for x in r["refused"]] == ["Charge"] and "its own narrower terms" in r["refused"][0]["why"]
     paths = {x["label"]: x["path"] for x in taxonomy.outline()}
     assert paths["Loan"] == "Charge > Loan" and "Daily overdue fee" not in paths and paths["Overdue fee"] == "Charge > Fee > Overdue fee"
+
+
+def test_clearing_takes_every_term_and_tree_out_and_keeps_a_copy(tmp_path):
+    from fastapi.testclient import TestClient
+    from ontodesk.core import store, vocab
+    from ontodesk.main import app, start_up
+    start_up(tmp_path / "reading-rooms", state_dir=str(tmp_path / "state"))
+    c = TestClient(app)
+    H = {"X-OntoDesk": "1"}
+    fee = c.post("/api/vocab/terms", json={"label": "Fee", "definition": "A sum a reader owes."}, headers=H).json()
+    late = c.post("/api/vocab/terms", json={"label": "Overdue fee", "definition": "A fee for a late return."}, headers=H).json()
+    c.post("/api/taxonomy/move", json={"iris": [late["iri"]], "broader": fee["iri"]}, headers=H)
+    ns = vocab.namespace()
+    assert c.get("/api/taxonomy").json()["placed"] == 2                 # the term and the one above it
+    r = c.post("/api/vocab/clear", json={}, headers=H).json()
+    assert r["removed"] == 2 and r["kept"].startswith(".ontodesk/trash/vocabulary-")
+    assert c.get("/api/vocab").json()["terms"] == [] and c.get("/api/taxonomy").json()["placed"] == 0
+    assert "Overdue fee" in (store.WORKSPACE.root / r["kept"]).read_text() and vocab.namespace() == ns      # the copy holds what was there; the address for terms stays
+    assert c.post("/api/vocab/clear", json={}, headers=H).json() == {"removed": 0, "kept": None}             # nothing there: nothing happens
+    assert c.post("/api/vocab/clear", json={}).status_code in (400, 403)

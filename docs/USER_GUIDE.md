@@ -11,16 +11,23 @@ The list on the left holds the **stages** of the work. Each is one page, and non
 
 | Stage | What it is for |
 |---|---|
+| Draft | A base ontology drafted from your documents, for you to correct |
 | Vocabulary | The terms of your field with their definitions |
 | Taxonomy | The terms arranged from broad to narrow |
 | Ontology | Classes, properties and individuals in Turtle files: graph, browser, Inspector and source |
 | Mapping | Which table fills which class |
 | Data | The graph engine and the instances loaded into it |
 | Check | Quality report, shapes, reasoner |
+| Competency questions | Questions put to the ontology: which can it answer |
 | Publish | One package with everything, and a documentation page |
 
-**Home** shows where each stage stands and what to do next. The top bar holds **Files**, the search field, **Git**
-and the **Assistant**. The version stands at the bottom of the list; a click on it opens **About**.
+**Home** shows where each stage stands and what to do next. The top bar holds **Files**, the search field, **Git**,
+the **Assistant** and the button for light or dark (without a choice, the app follows the system). The version stands at the bottom of the list; a click on it opens **About**.
+
+**Where a file is.** The Files panel shows the full path under each file, and the Vocabulary page shows the path of
+the vocabulary. A click copies it, to paste into your file manager; **Open folder** beside it opens the file manager
+with the file selected (not in a container, where the app cannot reach your desktop). When the app runs inside WSL, the path is the
+one Windows Explorer takes (`C:\…` or `\\wsl$\…`); in a container it is the folder on the host.
 
 Sections 1 to 9 below describe the **Ontology** and **Check** pages. The other stages have their own sections
 further down.
@@ -344,7 +351,7 @@ set with the first term and stays as it is.
 - **Import…** reads a spreadsheet (CSV or Excel, one term per row; you say which column holds what), a SKOS file, or
   text with one term per line such as "Overdue fee: a charge for returning an item late". You see what would come in
   first. A term that is already there is skipped. Imported terms are drafts.
-- **Find duplicates** lists terms that look like one term: the same name, a name that is another term's other name,
+- **More ▾ → Find duplicates** lists terms that look like one term: the same name, a name that is another term's other name,
   or names that differ by a letter or two. Choose the one to keep; the others become its other names.
 
 **The list** is a table: name, definition, source and status.
@@ -494,10 +501,90 @@ If other stages still have something open (draft terms, missing definitions, iss
 
 The package also holds `README.txt` and `manifest.json`, which name the version, the date, the notes and every file.
 
+## Draft a base ontology from documents
+
+The **Draft** page (under Home) makes a first ontology out of unstructured files, for you to correct and build on.
+It needs the assistant, because telling a concept of your field from mere wording is a judgement about meaning.
+
+1. **Choose the documents**: PDF, Word, PowerPoint, Excel, CSV, web pages, text, or a zip of them. Mails, reports and
+   slides are fine; the head, greeting and signature of a mail are left out. This is the only required step.
+2. **Guide the model, if you like.** Two cards, both optional:
+   - **What it is about**: a sentence or two. Left empty, the model works it out from the documents.
+   - **Questions it should answer** (competency questions): one per line, typed or pasted, or taken from an Excel or
+     CSV file with one question per row (**Sample Excel** shows the form). A question that asks several things is split into its simple parts, and
+     the draft gets a kind and a relation for every part, also where the documents seldom name it.
+3. **Draft the ontology.** The page shows the steps as they pass: reading, the kinds of thing, the concepts, the
+   tree, the relations, the questions. You can work on other pages meanwhile; the dot beside **Draft** shows it runs.
+4. **Review the draft.** On the left each kind lists its concepts as a tree, each with its meaning and whether that
+   is **from the document** or **drafted** by the model. Click a concept: on the right stand the sentences it rests
+   on, and there you change its name or meaning or move it to another kind or under another concept. Untick what is
+   wrong. Kinds can be renamed or unticked as a whole. The relations stand at the end, each with its sentence, or
+   with the question that needs it where no sentence shows it. With questions, a strip above the tree says for the
+   whole draft which are covered, part by part, and what is missing ("no concept for supplier"). A kind that only
+   the questions call for stays in the draft while it is still empty. After your changes, **Check again** recounts.
+   Every row carries a small tag for what it becomes in the file: **Class**, **Individual** or **Object property**
+   (with its domain and range). A name that stands for one particular thing, such as a case or report number, is
+   marked **Individual** and left unticked; tick it to write it as an individual of its kind, or change "Written
+   as" on the right. **Preview Turtle** shows the file before anything is written.
+   **Close gaps**, on the questions strip, asks the model what is missing for the open parts. It proposes kinds
+   (also Person or Role where a question asks for people), relations and **attributes** (a date, a number, a status,
+   a text). They come in ticked and marked "proposed", each with the question it is for; untick what you do not
+   want. The cover is then counted again. A question that asks what is absent, or for a judgement, stays open.
+5. **Write.** One button writes a new ontology file: the kinds as top classes, the concepts as classes under them,
+   the relations as properties between the kinds, the attributes as datatype properties, each with its definition and source. With the tick beside
+   it, the kinds and concepts are added to the vocabulary too, with their tree.
+   After that the Draft page is empty again: the result is in the file, the vocabulary and the taxonomy, and the
+   questions go on under **Competency questions**, with the new file ticked.
+
+A phrase whose meaning cannot be stated is left out: the draft is meant to be short and right, not complete. Meanings
+marked **drafted** should be checked. Nothing is written before you press **Write**.
+
+## Competency questions: can the ontology answer them?
+
+The **Competency questions** page (**Competency** in the list on the left) checks questions against any ontology in the workspace. It needs the assistant.
+
+1. **The questions**: each is a row of its own. Type one in the last row and press Enter; click a question to change
+   it; the × removes it. They are kept with the workspace.
+   - **Sample Excel** gives a sheet in the form the app reads: column A, the heading "Question", one question per
+     row. Fill it in and bring it back with **Import from Excel…**. CSV with the same column works too.
+   - **Export…** gives each question with where it stands, how it is answered and what is missing, and under it one
+     row per part, as Excel or CSV: as a download or into a folder you name. The questions strip of a draft has the
+     same **Export…**.
+2. **Check against**: tick the ontology files. The vocabulary is not among them.
+3. **Check the questions.** A question that asks several things is split into simple parts. Each question then shows
+   "Answered by" with the classes and relations, or "Missing" with what is lacking ("no class for supplier"); the
+   arrow opens its parts. A question counts as answered when all its parts are.
+4. After changing the ontology or the questions, press **Check again**. A check that no longer fits is marked as out
+   of date.
+
+The check reads the classes, relations and attributes of the files. It does not run the questions against data.
+
+### Clear the draft and start fresh
+
+**Clear all…** on the Draft page takes out the draft with its documents, the ontology files written from a draft, and
+the terms a draft added to the vocabulary, with their places in the taxonomy. The last two can be unticked. Terms
+and files you made yourself stay. The files and a copy of the vocabulary go to `.ontodesk/trash` in the workspace.
+The next draft writes a new file.
+
+### Clean up a vocabulary
+
+**More ▾ → Clean up with the model…** on the Vocabulary page lets the model go through the terms that are there. It lists the ones that are
+no concept of the field, each with a short reason; untick what you want to keep and remove the rest.
+
+### Clear all
+
+**Clear all…** (under **More ▾** on the Vocabulary page, and on the Taxonomy page) takes every term out, and with the terms the trees. A copy of
+the vocabulary is put in the workspace's trash folder first. Classes already made from terms stay in their files.
+
 ## Assistant
 
 The **Assistant** button in the top bar switches on a language model that helps where reading is needed. It is off
 until you switch it on, and the app works fully without it. It only suggests: nothing is added until you accept it.
+
+**Which model?** A service often offers many models, and not every one does this job: some are made for pictures,
+some only turn text into numbers, some are slow. **Find a model that works** asks each model that could do the job
+one small question and lists them: which answer well, which answer in the wrong form, and how fast. **Use** takes
+one. **Test** asks the chosen model the same kind of question.
 
 The line at the top of the window says which service is in use, with its model, or why the chosen one is not ready.
 The services are listed on the left: the one in use is marked **In use**, and others you have entered a key or a model
@@ -599,6 +686,10 @@ in the background while you work anywhere in the app.
 
 - A **chip in the top bar** shows how far it is: "Reading 2 of 5 · 40%". Click it for the list of files, where you
   can stop the reading, take a waiting file out, or add more files.
+- While the model is asked, the window shows how many questions are back and how long the next answer has been
+  awaited. If nothing comes for two minutes it says so; **Stop** loses nothing, because the files are read already.
+- **Review N terms so far** opens what the documents define and what the model has answered up to now. What you add
+  stays added; the rest follows.
 - When it is done the chip reads "**N terms to review**". Click it for one list for the whole batch. A term found
   in several files is one row; its evidence names each file, and where two documents define it differently both
   definitions are shown, with **use this** beside the other one.

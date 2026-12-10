@@ -7,9 +7,40 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 
 | Feature | What it does |
 |---|---|
-| Stages | One page per step of the work, listed on the left: Vocabulary, Taxonomy, Ontology, Mapping, Data, Check, Publish. None is required |
+| Stages | One page per step of the work, listed on the left: Draft, Vocabulary, Taxonomy, Ontology, Mapping, Data, Check, Competency questions, Publish. None is required |
 | Home | Every stage with its figure and what waits there, the next thing to do, what else waits, and what happened lately |
+| Where a file is | The Files panel, the Vocabulary page and the note after writing a draft show the full path; a click copies it, and **Open folder** opens the file manager at the file. Under WSL it is the Windows path (`C:\…` or `\\wsl$\…`), in a container the folder on the host |
+| Light and dark | A button in the top bar switches; the choice is kept in the browser, and without one the app follows the system |
 | About | The version shows at the bottom of the list of stages; a click opens version, author, licence and website |
+
+## Competency questions
+
+| Feature | What it does |
+|---|---|
+| One row per question | Typed in place, or taken from an Excel or CSV file; kept with the workspace |
+| Sample Excel | A sheet that shows the form the app reads: one question per row under the heading "Question"; also offered where a draft takes its questions |
+| Export | Each question with how it is answered, what is missing and its parts, as Excel or CSV, as a download or into a folder; also from the questions of a draft; the file can be imported again |
+| Any ontology | The questions are put to the ontology files you tick, drafted or not |
+| Part by part | A question that asks several things is split; each part is marked covered, with the path, or open, with what is missing |
+| Check again | After a change to the ontology or the questions, one button recounts; an old check is marked as out of date |
+
+## A base ontology from documents
+
+| Feature | What it does |
+|---|---|
+| Draft | A page of its own. From files or a zip, the model names the kinds of thing, tells concepts from wording, gives each a meaning, arranges them and proposes relations between the kinds |
+| Guides | Both optional: a sentence or two about the field, and competency questions. Left empty, the model works out the field from the documents |
+| Competency questions | Questions the ontology should answer, typed or from an Excel or CSV file, are split into their simple parts; each part gets a kind and a relation; the review says part by part what is covered and what is missing, and checks again after changes; they are kept in the file |
+| Review | The draft as a tree per kind; a click on a concept shows beside it the sentences it rests on, where it can be changed. Each item shows the sentence it rests on and whether its meaning is the document's or drafted; names, meanings, kinds and places can be changed, anything can be unticked |
+| Close gaps | For the open parts of the questions the model proposes kinds, relations and attributes, marked as proposed and tied to their question; the cover is counted again |
+| Attributes | Values such as a date, a number or a status become datatype properties with an xsd type |
+| OWL types | Each row shows what it becomes: Class, Individual, Object property with domain and range, or Datatype property; one particular thing (a case or report number) is marked as an individual and left out unless ticked |
+| Preview Turtle | The file as it would be written, before anything is written |
+| After writing | The Draft page clears itself; the questions go on under Competency questions with the new file chosen |
+| Write | One button writes a new ontology file (kinds, concepts as classes under them, relations as properties) and, if wanted, the concepts as terms with their tree |
+| Clear all (Draft) | Takes out the draft, the files written from it and the terms it added, with their tree; copies go to the workspace's trash |
+| Clean up | The model goes through an existing vocabulary and lists the terms that are no concept of the field, with the reason |
+| Find a model that works | The models of a service that could do the job are each asked one small question; the list shows which answer well and how fast |
 
 ## Vocabulary
 
@@ -21,6 +52,7 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 | Review list | Proposed terms with relevance and how often they stand in the text; tick what to keep |
 | Import and export | Excel and SKOS in both directions; a changed workbook comes back as changes to review |
 | Duplicates | Finds terms that mean the same and merges them |
+| Clear all | Takes every term and tree out in one action; a copy of the vocabulary goes to the workspace's trash |
 | To the ontology | **Add to ontology…** turns terms into classes, properties or individuals with name, definition and a link back to the term; shown as a preview before anything is written |
 
 ## Taxonomy

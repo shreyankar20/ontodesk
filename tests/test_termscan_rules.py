@@ -111,3 +111,80 @@ Staff use the main door once. In this text the term is a word; a technical term 
     assert "main catalogue" in got             # a describing word that says little, but keeps coming back with its noun
     assert "renewal term" in got               # "term" after a noun is the thing itself
     assert "main door" not in got and "technical term" not in got and "term" not in got
+
+
+MAIL = """**From:** Ada Reader <ada.reader@example.org>
+**Sent:** Monday, 3 March 2025 09:12
+**To:** Branch Desk
+**Subject:** RE: FW: Binding fault on returned volumes
+
+Hi Tom,
+
+The binding fault shows on volumes that went through the book drop. A binding fault is a break in the spine glue.
+We measured the spine glue on ten volumes; the spine glue was thin on six.
+
+Best regards,
+
+Ada Reader
+Senior Conservator
+Riverbend Library Network
+12 Harbour Avenue, Riverbend
+Tel: +44 20 5550 0147
+
+This e-mail and any attachments are confidential and intended solely for the addressee.
+
+-----Original Message-----
+**From:** Tom Keeper <tom.keeper@example.org>
+**Sent:** Friday, 28 February 2025 16:40
+**Subject:** Binding fault on returned volumes
+
+Dear Ada,
+
+Could you look at the returned volumes? The book drop may be the cause.
+
+Thanks,
+Tom
+"""
+
+
+def test_the_head_greeting_and_signature_of_a_mail_are_no_content():
+    got = offered(MAIL)
+    assert "binding fault" in got and "spine glue" in got
+    bad = ("ada", "reader", "tom", "keeper", "conservator", "riverbend", "harbour", "avenue", "regards", "tel", "monday", "addressee", "attachments", "original message", "thanks", "desk")
+    assert not any(b == name or b in name.split() for name in got for b in bad), sorted(got)
+    kept = [b["text"] for b in termscan._without_noise(docs.blocks_of("mail.md", MAIL.encode()))]
+    assert "Binding fault on returned volumes" in kept                                 # of the subject line, the subject stays
+    assert not any(t.startswith(("Hi ", "Dear ", "Best regards", "Thanks")) or "@" in t or "confidential" in t for t in kept)
+
+
+def test_a_document_that_is_no_mail_keeps_its_lines():
+    text = """# Notes
+
+Thanks to the new shelf plan the stock check takes a day. Dear to many readers is the reading room.
+
+To: the binding order belongs a list of volumes.
+"""
+    kept = [b["text"] for b in termscan._without_noise(docs.blocks_of("notes.md", text.encode()))]
+    assert any(t.startswith("Thanks to the new shelf plan") for t in kept) and any(t.startswith("To: the binding order") for t in kept)
+
+
+def test_a_german_mail():
+    got = offered("""**Von:** Ada Leser <ada.leser@example.org>
+**Gesendet:** Montag, 3. März 2025 09:12
+**An:** Theke
+**Betreff:** AW: Bindefehler bei zurückgegebenen Bänden
+
+Hallo Tom,
+
+der Bindefehler tritt bei Bänden aus der Rückgabeklappe auf. Ein Bindefehler ist ein Bruch im Rückenleim.
+Der Rückenleim war bei sechs Bänden zu dünn.
+
+Mit freundlichen Grüßen
+
+Ada Leser
+Restauratorin
+Stadtbücherei Auental
+Telefon: +49 30 5550147
+""")
+    assert "bindefehler" in got and "rückenleim" in got
+    assert not any(b in name.split() for name in got for b in ("ada", "leser", "tom", "restauratorin", "auental", "grüßen", "telefon", "theke"))

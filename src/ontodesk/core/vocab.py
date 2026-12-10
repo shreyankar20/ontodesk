@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from datetime import datetime
 import unicodedata
 
 from rdflib import Graph, Literal, URIRef
@@ -121,7 +122,8 @@ def listing() -> dict:
     for t in terms:
         t["duplicate"] = t["iri"] in doubles
     counts = {k: sum(1 for t in terms if t["status"] == k) for k in STATES}
-    return {"file": FILE, "exists": _path().is_file(), "namespace": namespace(g), "terms": terms, "counts": counts,
+    from ontodesk.core import places
+    return {"file": FILE, "where": places.shown(_path()), "exists": _path().is_file(), "namespace": namespace(g), "terms": terms, "counts": counts,
             "undefined": sum(1 for t in terms if not t["definition"].strip()), "sources": sorted({t["source"] for t in terms if t["source"]}, key=str.lower)}
 
 
@@ -302,6 +304,31 @@ def remove(iris: list[str]) -> dict:
         if gone:
             _write(g, namespace(g))
         return {"removed": gone}
+
+
+def clear() -> dict:
+    """Take every term out, and with the terms their trees. The address for terms stays as it is. What was there is
+    kept as a copy in the workspace's trash, so a clearing by mistake can be put back by hand."""
+    with lock:
+        g = _graph()
+        terms = _concepts(g)
+        if not terms:
+            return {"removed": 0, "kept": None}
+        p = _path()
+        kept = None
+        try:
+            trash = store.WORKSPACE.root / ".ontodesk" / "trash"
+            trash.mkdir(parents=True, exist_ok=True)
+            kept = trash / f"vocabulary-{datetime.now().strftime('%Y%m%d-%H%M%S')}.ttl"
+            kept.write_bytes(p.read_bytes())
+        except OSError:
+            kept = None                              # no copy could be made: the clearing still goes on, Git and file versions remain
+        ns = namespace(g)
+        for s_ in terms:
+            g.remove((s_, None, None))
+            g.remove((None, None, s_))
+        _write(g, ns)
+        return {"removed": len(terms), "kept": kept.relative_to(store.WORKSPACE.root).as_posix() if kept else None}
 
 
 def set_status(iris: list[str], status: str) -> dict:

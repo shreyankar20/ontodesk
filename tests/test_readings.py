@@ -130,3 +130,44 @@ def test_what_is_faint_in_each_file_can_be_clear_across_them():
     # one file alone: nothing changes
     alone = {t["name"]: t for t in rd.pool(files[:1])}
     assert set(alone) == {"Hold shelf", "Day locker"} and alone["Day locker"]["weak"]
+
+
+def test_while_the_model_is_asked_the_page_knows_how_far_it_is_and_what_is_answered_can_be_reviewed(ws, client, monkeypatch):
+    import threading
+    import time
+    hold = threading.Event()                 # the second question stays out until the test lets it go
+    calls, lock = [0], threading.Lock()
+
+    def fake(system, user, max_tokens=1200):
+        with lock:
+            calls[0] += 1
+            mine = calls[0]
+        if mine >= 2:
+            hold.wait(20)
+        lines = [ln for ln in user.split("Phrases found")[-1].splitlines() if ln[:1].isdigit() and ". " in ln[:5]]
+        return {"terms": [{"n": n + 1, "keep": True, "definition": "Defined by the stand-in."} for n, ln in enumerate(lines)]}
+    monkeypatch.setattr(assistant, "chat", fake)
+    monkeypatch.setattr(assistant, "settings", lambda: {"mode": "gateway", "url": "http://x", "model": "stand-in", "key": "", "auth": "bearer", "keyFrom": None})
+    monkeypatch.setattr(readings, "ASK_AT_ONCE", 1)
+    assert send(client, [("policy.docx", corpus.docx(corpus.EN)), ("notes.docx", corpus.docx(NOTES))], plain=False).status_code == 202
+    for _ in range(200):                     # until the first answer is in and the second question is out
+        st = client.get("/api/readings").json()
+        if st.get("questionsDone") == 1 and st.get("waitingSince") and st.get("partial"):
+            break
+        time.sleep(0.05)
+    try:
+        assert st["running"] and st["step"] == "asking" and st["questions"] >= 2 and st["questionsDone"] == 1 and 0 < st["answered"] < st["asked"]
+        assert st["waitingSince"] and st["partial"] is True and st["toReview"] > 0          # since when the question still out has been waiting; and a list is there already
+        got = client.get("/api/readings/result").json()
+        assert got["partial"] is True and all(t["definition"] for t in got["terms"])        # what a document defines and what the model answered; nothing that still waits
+        first = next(t for t in got["terms"] if t["origin"] == "assistant")
+        done = client.post("/api/readings/apply", json={"items": [{"id": first["id"], "action": "add", "name": first["name"], "definition": first["definition"], "also": [], "origin": "assistant", "files": first["files"]}]}, headers=H)
+        assert done.status_code == 201 and done.json()["added"] == 1
+    finally:
+        hold.set()
+    readings.wait()
+    st = client.get("/api/readings").json()
+    assert st["status"] == "done" and st["partial"] is False and st["waitingSince"] is None and st["questionsDone"] == st["questions"]
+    end = client.get("/api/readings/result").json()
+    assert end["partial"] is False and first["name"] not in [t["name"] for t in end["terms"]]      # what was accepted in between does not come back at the end
+    assert len(end["terms"]) > len(got["terms"]) - 1

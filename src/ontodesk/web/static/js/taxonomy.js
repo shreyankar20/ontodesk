@@ -177,6 +177,7 @@ function startTaxonomy() {
         h('p', {}, `${count(data.placed, 'term')} of ${data.total.toLocaleString()} placed` + (data.trees ? ` in ${count(data.trees, 'tree')}` : '') + (data.deepest > 1 ? `, ${data.deepest} levels deep` : '') + '. One broader term per term.')),
       h('div', { class: 'vc-acts' },
         h('button', { class: 'btn', type: 'button', title: 'Terms become classes, and the tree their hierarchy', onclick: () => R.vocabToOntology && R.vocabToOntology() }, 'Add to ontology…'),
+        h('button', { class: 'btn', type: 'button', title: 'Take every term out, and with the terms the trees', onclick: () => R.vocabClear && R.vocabClear() }, 'Clear all…'),
         h('button', { class: 'btn', type: 'button', title: 'The terms with their trees: one file holds both', onclick: () => R.vocabExport && R.vocabExport() }, 'Export…'),
         data.roots.length ? h('button', { class: 'btn', type: 'button', onclick: () => { if (everyOpen) [...byIri.values()].forEach(n => { if (n.children.length) shut.add(n.iri); }); else shut.clear(); paint(); } }, everyOpen ? 'Fold all' : 'Open all') : null,
         h('button', { class: 'btn' + (data.proposals ? ' primary' : ''), type: 'button', onclick: proposals }, data.proposals ? `Proposals · ${data.proposals}` : 'Proposals')));

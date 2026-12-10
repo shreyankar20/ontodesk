@@ -31,11 +31,8 @@ UPLOAD_READONLY = "Uploaded files are read-only. To edit, run the app with a wor
 
 def _workspace_label() -> str:
     """The folder of the active workspace as the user knows it (inside a container the path is a mount point)."""
-    label = os.environ.get("ONTODESK_WORKSPACE_LABEL")
-    if not label or store.HOME is None:
-        return str(store.WORKSPACE.root)
-    rel = store.WORKSPACE.root.relative_to(store.HOME).as_posix() if store.WORKSPACE.root != store.HOME else ""
-    return label.rstrip("/") + ("/" + rel if rel else "")
+    from ontodesk.core import places
+    return places.shown(store.WORKSPACE.root)
 
 
 @router.get("/api/files")
@@ -50,14 +47,15 @@ def list_files() -> dict:
             metas.append({**m, "source": "upload", "writable": False, "readonlyReason": UPLOAD_READONLY, "dirty": 0})
     metas.sort(key=lambda m: m.get("uploaded", ""), reverse=True)
     known = sync_load() if store.WORKSPACE.root is not None else {}
-    ws_files = sorted(({**file_summary(info), "sync": sync_state(info, known), "origin": str(origin_of(info.id) or "")}
+    from ontodesk.core import places
+    ws_files = sorted(({**file_summary(info), "sync": sync_state(info, known), "origin": str(origin_of(info.id) or ""), "where": places.shown(info.path)}
                        for info in store.WORKSPACE.files().values()), key=lambda m: m["name"].lower())
     return {"files": ws_files + metas,
             "workspace": {"root": str(store.WORKSPACE.root), "configError": store.WORKSPACE.config_error,
                           # inside a container the root is a mount point; the label says which folder it really is
                           "label": _workspace_label(), "space": spaces.active(),
                           "exportFolder": store.EXPORT_LABEL if store.EXPORT_ROOT else ""} if store.WORKSPACE.root else None,
-            "localFiles": store.LOCAL_FILES}
+            "localFiles": store.LOCAL_FILES, "canReveal": places.can_reveal() if store.WORKSPACE.root else False}
 
 
 @router.post("/api/files", status_code=201)
@@ -76,6 +74,29 @@ async def upload_file(file: UploadFile = File(...)) -> dict:
         return await run_in_threadpool(store_in_workspace, name, data)
     fid = hashlib.sha256(data).hexdigest()[:12]
     return await run_in_threadpool(store_upload, fid, name, text)
+
+
+class RevealBody(BaseModel):
+    id: str | None = None            # a workspace file
+    what: str | None = None          # "vocabulary" | "workspace"
+
+
+@router.post("/api/files/reveal", status_code=204)
+def reveal_file(body: RevealBody, request: Request) -> None:
+    """Open the file manager of this machine at a file of the workspace. Only files the app knows, never a given path."""
+    write_guard(request)
+    from ontodesk.core import places, vocab
+    if store.WORKSPACE.root is None:
+        raise HTTPException(400, "There is no workspace.")
+    if body.what == "workspace":
+        places.reveal(store.WORKSPACE.root)
+    elif body.what == "vocabulary":
+        places.reveal(vocab._path() if vocab._path().is_file() else store.WORKSPACE.root)
+    else:
+        info = file_info(body.id or "")
+        if info.source == "upload":
+            raise HTTPException(409, "An uploaded copy has no place in a folder of yours.")
+        places.reveal(info.path)
 
 
 @router.delete("/api/files/{fid}", status_code=204)

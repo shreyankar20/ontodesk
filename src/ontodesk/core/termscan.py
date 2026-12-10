@@ -210,6 +210,63 @@ def _in_sources(section: str) -> bool:
     return bool(_SOURCES_HEAD.match(section.split(" · ")[0].rsplit(" › ", 1)[-1]))
 
 
+# ---------------------------------------------------------------- what in a letter or a mail is no content
+_MAIL_HEAD = re.compile(r"^\W{0,4}(?P<field>from|to|cc|bcc|sent|date|subject|reply-to|importance|attachments?|von|an|gesendet|datum|betreff|anlagen?|wichtigkeit)\W{0,4}:\W{0,4}\s*(?P<value>.*)$", re.I | re.S)
+_GREETING = re.compile(r"^(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|hallo|guten (?:tag|morgen|abend)|sehr geehrte[rs]?|liebe[rs]?|moin)\b[^.!?]{0,60}[,!:]?$", re.I)
+_SIGN_OFF = re.compile(r"^(?:(?:best|kind|warm|with best|with kind)\s+regards|regards|many thanks|thanks(?: and regards| a lot| in advance)?|thank you(?: very much| in advance)?|cheers|sincerely|"
+                       r"yours (?:sincerely|faithfully|truly)|best wishes|best|mit freundlichen grü(?:ß|ss)en|(?:viele|beste|liebe|herzliche|freundliche) grü(?:ß|ss)e|mfg|vg|lg|gru(?:ß|ss)|danke(?: und gru(?:ß|ss))?)\b[\s,.!]*", re.I)
+_CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+|(?:\+|\b00)\d[\d ()./-]{7,}\d|\b(?:tel|phone|mobile|mob|fax|telefon|mobil)\b\.?:?\s*[\d+(]|^\W*(?:e-?mail|web|www)\b\.?:", re.I)
+# the note under a mail: it speaks of the mail itself and of who may read it ("confidential" alone is a word of many fields)
+_DISCLAIMER = re.compile(r"(?:this|diese)\s+(?:e-?mail|message|nachricht|communication)\b.{0,160}\b(?:confidential|privileged|vertraulich|intended|bestimmt)|\b(?:confidential|privileged|vertraulich)\w*\b.{0,160}\b(?:addressee|recipient|"
+                         r"empfänger|adressat)|intended (?:solely |only )?for the (?:addressee|recipient|use of)|if you (?:are not the intended|have received this (?:e-?mail|message))|"
+                         r"nicht der (?:richtige|beabsichtigte) (?:adressat|empfänger)|think before you print|caution:? (?:this is an )?external (?:e-?mail|sender|mail)", re.I | re.S)
+_QUOTED_MAIL = re.compile(r"^\W*-{2,}\s*(?:original message|forwarded message|ursprüngliche nachricht|weitergeleitete nachricht)|^(?:on|am) .{5,90} (?:wrote|schrieb)\b.{0,60}:?$", re.I)
+
+
+def _without_noise(blocks: list[dict]) -> list[dict]:
+    """A mail or a letter holds lines that are no content: who wrote to whom and when, the greeting, the closing words
+    with the name, title, telephone and address under them, the note that the mail is confidential. They are left out
+    before terms are looked for. Of "Subject: …" the subject itself is kept. Lines with an address or a telephone
+    number and legal notes are left out in any file; the rest only where the file shows the head of a mail."""
+    texts = [b for b in blocks if b["kind"] in ("text", "item") and b.get("text")]
+    heads = sum(1 for b in texts if (m := _MAIL_HEAD.match(b["text"])) and len(b["text"]) < 300 and m.group("field").lower() not in ("date", "datum", "an", "to", "attachments", "attachment", "anlagen", "anlage"))
+    mail = heads >= 2
+    out, signature = [], 0
+    for b in blocks:
+        text = (b.get("text") or "").strip()
+        if b["kind"] not in ("text", "item") or not text:
+            signature = 0 if b["kind"] == "heading" else signature
+            out.append(b)
+            continue
+        words = len(text.split())
+        if _DISCLAIMER.search(text) and words < 200:
+            continue
+        if _CONTACT.search(text) and words <= 16:
+            continue
+        if mail:
+            m = _MAIL_HEAD.match(text)
+            if m and len(text) < 300:
+                signature = 0
+                if m.group("field").lower() in ("subject", "betreff") and m.group("value").strip():
+                    out.append({**b, "text": re.sub(r"^(?:(?:re|aw|fw|fwd|wg)\s*:\s*)+", "", m.group("value").strip(), flags=re.I)})
+                continue
+            if _QUOTED_MAIL.match(text):
+                signature = 0
+                continue
+            if _GREETING.match(text) and words <= 8:
+                signature = 0
+                continue
+            if _SIGN_OFF.match(text) and words <= 30:
+                signature = 8                         # the closing words; what follows is the name and where to reach the person
+                continue
+            if signature and words <= 12 and not re.search(r"[.!?]\s+\S", text):
+                signature -= 1
+                continue
+            signature = 0
+        out.append(b)
+    return out
+
+
 def _units(blocks: list[dict]) -> list[dict]:
     """The pieces of text to parse: a block, or a cell of a table, each knowing where it stands."""
     out = []
@@ -260,6 +317,7 @@ def scan(blocks: list[dict], limit: int = 200, floor: float | None = None, faint
     """The candidate terms of a document, strongest first, and what was read on the way.
 
     Raises `nlp.Missing` where the language parts are not installed."""
+    blocks = _without_noise(blocks)
     units = _units(blocks)
     whole = " ".join(u["text"] for u in units[:400])
     main = nlp.language(whole)

@@ -67,6 +67,26 @@ def vocab_remove(body: ManyBody, request: Request) -> dict:
     return vocab.remove(body.iris)
 
 
+class ClearBody(BaseModel):
+    waiting: bool = False
+
+
+@router.post("/api/vocab/clear")
+def vocab_clear(body: ClearBody, request: Request) -> dict:
+    """Empty the vocabulary and with it the taxonomy; on request also the list of terms waiting to be reviewed."""
+    write_guard(request)
+    out = vocab.clear()
+    if body.waiting:
+        from ontodesk.core import readings
+        try:
+            readings.stop()
+            readings.discard()
+            out["waiting"] = True
+        except Exception:                             # noqa: BLE001  (the vocabulary is cleared either way)
+            out["waiting"] = False
+    return out
+
+
 @router.post("/api/vocab/status")
 def vocab_status(body: ManyBody, request: Request) -> dict:
     write_guard(request)

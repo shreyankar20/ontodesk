@@ -88,11 +88,18 @@ function startAssistant() {
       key.addEventListener('change', keyIn);
       key.addEventListener('paste', () => setTimeout(keyIn, 0));
       const now = () => ({ mode, model: model.value, key: key.value || null, ...(local || gateway ? { url: url.value } : {}), ...(gateway ? { auth: auth.value } : {}) });
-      const saveBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => save(now()) }, 'Save');
+      const saveBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => save(now(), true) }, 'Save');
       const testBtn = h('button', { class: 'btn', type: 'button' }, 'Test');
       testBtn.addEventListener('click', async () => {
         testBtn.disabled = true; testBtn.textContent = 'Asking the model…';
-        try { await send('/api/assistant', 'PUT', now()); const r = await send('/api/assistant/test', 'POST'); await refresh(); paint(null, `The model ${r.model} answered.`); }
+        // a real question in the form the app uses for terms: an answer alone is not enough, it must be usable
+        try {
+          await send('/api/assistant', 'PUT', now());
+          const r = await send('/api/assistant/check', 'POST', {});
+          await refresh();
+          if (r.ok && r.sound) paint(null, `${r.model} ${r.verdict} (${r.seconds} s).`);
+          else paint(`${r.model}: ${r.verdict} (${r.seconds} s).` + (r.detail ? ' ' + r.detail : '') + ' Try another model, or press Find a model that works.');
+        }
         catch (err) { await refresh(); paint(err.message); }
       });
       const forget = ext && s.keyFrom === 'setting' ? h('button', { class: 'btn link', type: 'button', onclick: () => save({ mode, forgetKey: true }) }, 'Forget the key') : null;
@@ -102,7 +109,8 @@ function startAssistant() {
           local && c.inDocker ? 'In Docker, the model service is another container or another computer: give its address.' : gateway ? 'For example a company gateway, LiteLLM, OpenRouter or Azure. The address usually ends in /v1.' : null) : null,
         ext ? h('div', { class: 'row' }, field('Key', key, 'Kept on this computer only, outside the workspace. Never shown again.'), gateway ? field('How the gateway takes the key', auth) : null) : null,
         forget,
-        field('Model', holder, local && st.reachable && !st.models.length ? 'The service has no model yet. Download one below.' : ext && st.reachable && st.models.length ? `${st.models.length} models offered by the service.` : null));
+        field('Model', holder, local && st.reachable && !st.models.length ? 'The service has no model yet. Download one below.' : ext && st.reachable && st.models.length ? `${st.models.length} models offered by the service.` : null),
+        st.models.length > 1 ? surveyBox(now) : null);
       if (mode === 'local') {
         const name = text('', { placeholder: 'for example llama3.1:8b' });
         const p = st.pull;
@@ -124,8 +132,44 @@ function startAssistant() {
     const all = parts.filter(Boolean), foot = all.find(x => x.classList && x.classList.contains('foot'));
     put(body, ...head, h('div', { class: 'as-two' }, seg, h('div', { class: 'as-right' }, ...all.filter(x => x !== foot))), foot);
   }
-  async function save(change) {
-    try { st = await send('/api/assistant', 'PUT', change); paintButton(); paint(null, change.model ? 'Saved.' : null); if (R.refreshShell) R.refreshShell(); }
+  // "Find a model that works": the models that could do the job are each asked one small question; the list says which answer, and how fast
+  let found = null, foundTimer = null;
+  function surveyBox(now) {
+    const box = h('div', { class: 'as-survey' });
+    const draw = () => {
+      const rows = (found && found.rows) || [];
+      const start = h('button', { class: 'btn', type: 'button' }, found && found.running ? 'Stop' : rows.length ? 'Try them again' : 'Find a model that works');
+      start.addEventListener('click', async () => {
+        try {
+          if (found && found.running) { found = await send('/api/assistant/survey/stop', 'POST', {}); }
+          else { await send('/api/assistant', 'PUT', now()); found = await send('/api/assistant/survey', 'POST', {}); watchSurvey(draw); }
+        } catch (err) { toast(err.message, true); }
+        draw();
+      });
+      put(box, h('div', { class: 'as-shead' }, start,
+        h('span', { class: 'dt-muted' }, found && found.running ? `Trying ${Math.min(rows.length + 1, found.total)} of ${found.total}…` : rows.length ? `${rows.filter(r => r.ok && r.sound).length} of ${rows.length} answer well.` : 'Asks each model that could do the job one small question.')),
+        rows.length ? h('div', { class: 'as-srows' }, rows.map(r => h('div', { class: 'as-srow ' + (r.ok && r.sound ? 'ok' : r.ok ? 'so' : 'no'), title: r.detail || null },
+          h('code', {}, r.model), h('span', { class: 'as-sv' }, r.verdict), h('span', { class: 'as-st' }, `${r.seconds} s`),
+          r.ok ? h('button', { class: 'btn link', type: 'button', onclick: () => save({ ...now(), model: r.model }) }, 'Use') : h('span', {})))) : null);
+    };
+    draw();
+    if (found && found.running) watchSurvey(draw);
+    return box;
+  }
+  function watchSurvey(draw) {
+    clearInterval(foundTimer);
+    foundTimer = setInterval(async () => {
+      try { found = await api('/api/assistant/survey'); } catch (_) { clearInterval(foundTimer); return; }
+      if (!dlg.open || !found.running) clearInterval(foundTimer);
+      draw();
+    }, 1500);
+  }
+  async function save(change, thenClose) {
+    try {
+      st = await send('/api/assistant', 'PUT', change); paintButton(); if (R.refreshShell) R.refreshShell();
+      if (thenClose) { dlg.close(); toast('Assistant saved.'); return; }      // the Save button: saved, and the window is done with
+      paint(null, change.model ? 'Saved.' : null);
+    }
     catch (err) { await refresh(); paint(err.message); }
   }
   function watch() {

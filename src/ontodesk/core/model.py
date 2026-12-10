@@ -21,6 +21,8 @@ from ontodesk.core.vocabulary import (
 def term_key(t) -> str:
     return "_:" + str(t) if isinstance(t, BNode) else str(t)
 
+_DERIVED_FROM = "http://www.w3.org/ns/prov#wasDerivedFrom"
+
 
 class Resource:
     __slots__ = ("key", "blank", "types", "out", "inc", "lits", "kind", "external", "primary_type")
@@ -122,7 +124,9 @@ class Model:
         type_counts: Counter = Counter()
         for r in R.values():
             types = set(r.types)
-            if is_meta(r.key):
+            # the term of the vocabulary a class was made from: said of the class, not a thing of the ontology itself
+            source_only = not r.out and not r.lits and not types and r.inc and all(p == _DERIVED_FROM for p, _ in r.inc)
+            if is_meta(r.key) or source_only:
                 r.kind = "meta"
             elif OWL_ONTOLOGY in types or (r.key in ontology_like and not types):
                 r.kind = "ontology"

@@ -5,8 +5,8 @@
 
 function startShell() {
   const R = window.OntoDesk;
-  const STAGES = ['home', 'vocab', 'tax', 'onto', 'rules', 'map', 'data', 'check', 'pub'];
-  const NAME = { home: 'Home', vocab: 'Vocabulary', tax: 'Taxonomy', onto: 'Ontology', rules: 'Rules', map: 'Mapping', data: 'Data', check: 'Check', pub: 'Publish' };
+  const STAGES = ['home', 'draft', 'vocab', 'tax', 'onto', 'rules', 'map', 'data', 'check', 'ask', 'pub'];
+  const NAME = { home: 'Home', draft: 'Draft', vocab: 'Vocabulary', tax: 'Taxonomy', onto: 'Ontology', rules: 'Rules', map: 'Mapping', data: 'Data', check: 'Check', ask: 'Competency questions', pub: 'Publish' };
   const tabs = [...document.querySelectorAll('#rail [role=tab]')];
   const count = (n, word) => `${Number(n).toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
   let now = null, needFit = false, openWanted = false;
@@ -24,6 +24,8 @@ function startShell() {
     if ((name === 'map' || name === 'data') && !opts.quiet && R.dataStage) R.dataStage(name);
     if (name === 'check' && S && !S.quality && !S.qualityLoading) loadQuality();
     if (name === 'pub') paintPublish();
+    if (name === 'draft' && R.draftStage) R.draftStage();
+    if (name === 'ask' && R.askStage) R.askStage();
     $('#railNow').textContent = NAME[name];
     refreshRail();
   }
@@ -105,6 +107,8 @@ function startShell() {
       const b = tabs.find(t => t.dataset.stage === k); if (b) b.querySelector('.dot').className = 'dot' + (dot ? ' ' + dot : '');
     };
     set('home', null, '');
+    { const q = R.askState && R.askState(), c = q && q.result ? q.result.coverage : null, y = c ? c.filter(x => x.covered === true).length : 0; set('ask', c ? `${y}/${c.length}` : null, c ? (y === c.length ? 'g' : 'w') : ''); }
+    { const d = R.draftState && R.draftState(); set('draft', d && !d.running && d.status === 'done' && d.concepts ? short(d.concepts) : null, d && d.running ? 'w' : d && d.status === 'done' && d.concepts ? 'g' : ''); }
     set('vocab', f.terms ? short(f.terms) : null, f.terms ? (f.drafts ? 'w' : 'g') : ''); set('tax', f.placed ? short(f.placed) : null, f.terms ? (f.proposals ? 'w' : f.placed ? 'g' : '') : ''); set('rules', null, ''); set('pub', f.published ? short(f.published) : null, f.published ? 'g' : '');
     set('onto', S ? short(f.kinds.class) : null, S ? 'g' : '');
     set('map', f.mappings ? short(f.mappings) : null, f.mappings ? (f.notLoaded ? 'w' : 'g') : '');
@@ -115,7 +119,7 @@ function startShell() {
   R.refreshShell = () => { refreshRail(true); if (now === 'home') paintHome(); };
 
   // ---------- Home: the pipeline as one line of steps, what is waiting, and what happened lately ----------
-  const FAM = { vocab: 'words', tax: 'words', onto: 'model', rules: 'model', map: 'data', data: 'data', check: 'out', pub: 'out' };
+  const FAM = { vocab: 'words', tax: 'words', onto: 'model', rules: 'model', map: 'data', data: 'data', check: 'out', ask: 'out', pub: 'out' };
   const plural = (n, one, many) => `${Number(n).toLocaleString()} ${n === 1 ? one : many}`;
   const ago = iso => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 43200 ? `${Math.round(m / 1440)} day${Math.round(m / 1440) === 1 ? '' : 's'} ago` : new Date(iso).toLocaleDateString(); };
   async function paintHome() {
@@ -172,7 +176,9 @@ function startShell() {
       : h('div', { class: 'hm-hero allok' }, h('span', { class: 'hm-heroico' }, '✓'),
         h('div', { class: 'hm-herotext' }, h('span', {}, 'Nothing is waiting'), h('strong', {}, 'Everything is in step')));
     page.replaceChildren(h('div', { class: 'home hm' },
-      h('div', { class: 'hm-head' }, h('h1', {}, 'Home'), h('p', {}, 'From words to a published model. No stage is required: start where your work starts.')),
+      h('div', { class: 'hm-head' }, h('div', {}, h('h1', {}, 'Home'), h('p', {}, 'From words to a published model. No stage is required: start where your work starts.')),
+        h('button', { class: 'btn hm-draft', type: 'button', title: 'The app reads your documents and proposes the kinds, concepts and relations of a first ontology for you to correct', onclick: () => R.draftOpen && R.draftOpen() },
+          (R.draftState && R.draftState() && R.draftState().running) ? 'Drafting the ontology…' : (R.draftState && R.draftState() && R.draftState().status === 'done' && R.draftState().concepts) ? 'Open the draft of the base ontology' : 'Draft a base ontology from documents…')),
       h('div', { class: 'hp-flow', role: 'group', 'aria-label': 'The pipeline' }, steps.map(card)),
       hero,
       rest.length || log.length ? h('div', { class: 'hm-two' + (rest.length && log.length ? '' : ' one') },
@@ -217,6 +223,16 @@ function startShell() {
     about.addEventListener('click', e => { if (e.target === about) about.close(); });      // a click beside the window closes it
   }
 
+  // light and dark: the button shows what a click leads to, and the choice is kept in this browser
+  { const b = $('#themeBtn'), root = document.documentElement;
+    const dark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const tell = () => { b.classList.toggle('is-dark', dark()); b.title = dark() ? 'Switch to light' : 'Switch to dark'; b.setAttribute('aria-label', b.title); };
+    if (b) { tell(); b.addEventListener('click', () => {
+      root.dataset.theme = dark() ? 'light' : 'dark';
+      try { localStorage.setItem('ontodesk.theme', root.dataset.theme); } catch (_) { /* not kept */ }
+      tell(); if (typeof onTheme === 'function') onTheme();
+    }); } }
+  { const b = $('#draftStart'); if (b) b.addEventListener('click', () => R.draftOpen && R.draftOpen()); }
   // ---------- moving between stages by what the user does ----------
   // a term picked in the search field or in a check is shown where terms live
   $('#searchResults').addEventListener('click', () => stage('onto'));

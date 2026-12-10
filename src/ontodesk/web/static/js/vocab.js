@@ -145,7 +145,7 @@ function startVocab() {
           } },
           tick, h('div', { class: 'vc-main' }, h('strong', { title: t.label }, t.label),
             (() => { const up = (t.broader || []).map(i => labelOf.get(i)).filter(Boolean)[0]; return up ? h('button', { class: 'vc-under', type: 'button', title: `Stands under ${up} in the tree. Click to see it there.`, onclick: e => { e.stopPropagation(); if (R.taxonomyOpen) R.taxonomyOpen(t.iri); } }, '↳ ' + up) : null; })(),
-            t.suggested ? h('span', { class: 'vc-sug', title: 'Suggested; not reviewed yet' }, 'suggested') : null, t.duplicate ? h('span', { class: 'vc-sug dup', title: 'May be the same as another term: see Find duplicates' }, 'duplicate?') : null),
+            t.duplicate ? h('span', { class: 'vc-sug dup', title: 'May be the same as another term: see Find duplicates' }, 'duplicate?') : null),
           def, h('div', { class: 'vc-alt', title: t.alt.join(', ') }, t.alt.join(', ')), h('div', { class: 'vc-source', title: t.source }, t.source), h('span', { class: 'vc-status ' + t.status, title: t.note || null }, t.status));
       });
       put(listEl, h('div', { class: 'vc-row vc-headrow', role: 'row' }, allTick, head('label', 'Name'), head('definition', 'Definition'), h('span', { class: 'vc-th plain' }, 'Also called'), head('source', 'Source'), head('status', 'Status')),
@@ -178,12 +178,27 @@ function startVocab() {
     paintDetail(detail);
     const c = data.counts;
     split.append(h('div', { class: 'vc-card' }, bulk, listEl, pager), detail);
+    // the actions used now and then, behind one button, each with a line saying what it does
+    const moreMenu = items => {
+      const list = h('div', { class: 'vt-menu', role: 'menu', hidden: '' }, items.map(it => it ? h('button', { type: 'button', role: 'menuitem', class: it[3] || null, onclick: () => { list.hidden = true; it[2](); } }, h('strong', {}, it[0]), h('span', {}, it[1])) : h('div', { class: 'sep' })));
+      const b = h('button', { class: 'btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, 'More ▾');
+      const shut = e => { if (!wrap.contains(e.target)) { list.hidden = true; b.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', shut, true); } };
+      b.addEventListener('click', () => { list.hidden = !list.hidden; b.setAttribute('aria-expanded', String(!list.hidden)); if (!list.hidden) document.addEventListener('click', shut, true); });
+      const wrap = h('div', { class: 'vt-more', onkeydown: e => { if (e.key === 'Escape') { list.hidden = true; b.focus(); } } }, b, list);
+      return wrap;
+    };
     const btn = (label, cls, run, title) => h('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', title: title || null, onclick: run }, label);
     put(page, h('div', { class: 'vocab words vt' },
       h('div', { class: 'vt-head' },
         h('div', {}, R.wordsSwitch('vocab', terms.length, terms.filter(placedIn).length), h('h1', {}, 'Vocabulary'),
-          h('p', {}, `${count(terms.length, 'term')}` + (data.undefined ? ` · ${data.undefined} without a definition` : '') + ' · kept in ', h('code', {}, data.file))),
-        h('div', { class: 'vt-acts' }, btn('Find duplicates', '', openDuplicates), btn('Add to ontology…', '', openOntology), btn('Export…', '', () => openExport(matches())), btn('Import…', '', openImport), btn('+ Term', 'primary', () => { adding = true; sel = null; paint(); }))),
+          h('p', {}, `${count(terms.length, 'term')}` + (data.undefined ? ` · ${data.undefined} without a definition` : '') + ' · kept in ', R.pathChip ? R.pathChip(data.where || data.file, { what: 'vocabulary' }) : h('code', {}, data.file))),
+        h('div', { class: 'vt-acts' }, moreMenu([
+          ['Find duplicates', 'Terms that may be the same, to merge.', openDuplicates],
+          ['Clean up with the model…', 'Lists terms that are no real concept.', () => R.vocabCleanup && R.vocabCleanup()],
+          ['Export…', 'The terms shown, as SKOS, Excel or CSV.', () => openExport(matches())],
+          null,
+          ['Clear all…', 'Removes every term. A copy is kept.', openClear, 'danger']]),
+          btn('Add to ontology…', '', openOntology), btn('Import…', '', openImport), btn('+ Term', 'primary', () => { adding = true; sel = null; paint(); }))),
       h('div', { class: 'vt-tools' },
         h('div', { class: 'vt-tabs', role: 'group', 'aria-label': 'Show terms by status' }, chip('', 'All', terms.length), ...STATES.map(([k, l]) => chip(k, l, c[k]))),
         h('span', { class: 'vc-sp' }),
@@ -601,6 +616,7 @@ function startVocab() {
       h('p', { class: 'chg-note' }, `${count(shown.length, 'term')} in ${st.batch ? count(files.length, 'file') : st.file}` + (st.kind === 'text' ? `: ${defined} defined by the ${files.length > 1 ? 'documents themselves' : 'document itself'}` + (st.plain ? '' : `, ${shown.filter(x => x.origin === 'assistant').length} defined by the assistant` + (shown.some(x => x.added) ? `, ${shown.filter(x => x.added).length} named by it` : ''))
         + (several ? `, ${several} found in more than one file` : '') + (leftOut.length ? `; the assistant left out ${count(leftOut.length, 'phrase')}, listed at the end` : '') + (st.skipped ? `; ${count(st.skipped, 'phrase')} went without the assistant, whose answer could not be read` : '') : '')
         + `. The likely ones are ticked (${sure}).` + (st.scanned || st.pictures ? ` Read as pictures: ${[st.scanned ? count(st.scanned, 'scanned page') : '', st.pictures ? count(st.pictures, 'piece') + ' from pictures' : ''].filter(Boolean).join(', ')}. Check their spelling.` : '')),
+      st.partial ? h('p', { class: 'as-partly' }, h('b', {}, 'The model is still working. '), 'These are the terms the documents define and those it has answered so far. More follow; what you add now stays added.') : null,
       (st.partly || []).length ? h('p', { class: 'as-partly' }, h('b', {}, 'Not everything was read. '), st.partly.map(x => `${x.file}: ${x.notes.join('; ')}`).join(' · ') + '.') : null,
       st.terms.length ? h('div', { class: 'as-picksrow' }, picks2, h('span', { class: 'as-sortrow' }, byFile, (() => {
         const sel = h('select', { class: 'vc-src', 'aria-label': 'Order of the list' }, h('option', { value: 'rank' }, 'Sort: most relevant first'), h('option', { value: 'uses' }, 'Sort: most used first'), h('option', { value: 'name' }, 'Sort: by name'));
@@ -824,6 +840,27 @@ function startVocab() {
     if (!dlg.open) dlg.showModal();
   }
   R.vocabToOntology = async () => { await show(); openOntology(); };
+  // ---------- start again: every term and with it the trees ----------
+  function openClear() {
+    const n = data ? data.terms.length : 0, waits = reading && reading.toReview ? reading.toReview : 0;
+    dlg.dataset.view = 'clear';
+    const also = h('input', { type: 'checkbox' }); also.checked = false;
+    const go = armed(`Clear ${count(n, 'term')}`, 'Really clear all of them?', async () => {
+      const r = await send('/api/vocab/clear', 'POST', { waiting: also.checked });
+      dlg.close(); sel = null; picks.clear();
+      toast(`Cleared ${count(r.removed, 'term')}.` + (r.kept ? ` A copy is in ${r.kept}.` : ''));
+      await show(); await refreshReadings();
+      if (R.taxonomyStage && R.stageNow && R.stageNow() === 'tax') R.taxonomyStage();
+      if (R.refreshShell) R.refreshShell();
+    });
+    put(dlg, h('div', { class: 'body' }, h('h2', {}, 'Clear the vocabulary'),
+      h('p', {}, n ? `This takes all ${count(n, 'term')} out, and with them the taxonomy: the trees are made of these terms.` : 'There are no terms to clear.'),
+      n ? h('p', { class: 'dt-muted' }, 'A copy of the vocabulary as it is now is put in the workspace’s trash folder. Classes already made from terms stay in their ontology files.') : null,
+      waits ? h('label', { class: 'vc-also' }, also, h('span', {}, `Also discard the ${count(waits, 'term')} waiting to be reviewed, and the files they came from`)) : null,
+      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Cancel'), n || waits ? go : null)));
+    if (!dlg.open) dlg.showModal();
+  }
+  R.vocabClear = async () => { await show(); openClear(); };
   function reimport(got) {
     // what a workbook that came back would change: shown row by row, ticked by default, nothing applied until Apply
     dlg.dataset.view = 'reimport';
@@ -878,7 +915,8 @@ function startVocab() {
     chip.classList.toggle('bad', !run && (s.status === 'failed' || s.status === 'interrupted'));
     chip.style.setProperty('--pct', s.percent + '%');
     put(chip, h('span', { class: 'rc-ring', 'aria-hidden': 'true' }),
-      run ? `Reading ${Math.min(done + 1, s.files.length)} of ${s.files.length} · ${s.percent}%` : s.toReview ? `${count(s.toReview, 'term')} to review`
+      run ? (s.step === 'asking' ? `Asking the model · ${s.percent}%` : `Reading ${Math.min(done + 1, s.files.length)} of ${s.files.length} · ${s.percent}%`) + (s.partial && s.toReview ? ` · ${s.toReview} ready` : '')
+        : s.toReview ? `${count(s.toReview, 'term')} to review`
         : s.status === 'interrupted' || s.status === 'stopped' ? 'Reading stopped' : s.status === 'failed' ? 'Reading failed' : 'Files read');
     chip.title = run ? (s.doing || 'Reading files in the background') : 'The files that were read, and the terms found in them';
   }
@@ -904,7 +942,19 @@ function startVocab() {
     if (!data) { try { await load(); } catch (_) { /* the list still shows */ } }
     dlg.dataset.view = 'review';
     if (!dlg.open) dlg.showModal();
-    review({ batch: true, file: '', kind: 'text', plain: got.plain, terms: got.terms, status: 'done', left_out: got.leftOut, skipped: got.skipped, scanned: got.scanned, pictures: got.pictures, files: got.files, error: got.error, partly: got.partly || [] });
+    review({ batch: true, file: '', kind: 'text', plain: got.plain, terms: got.terms, status: 'done', partial: !!got.partial, left_out: got.leftOut, skipped: got.skipped, scanned: got.scanned, pictures: got.pictures, files: got.files, error: got.error, partly: got.partly || [] });
+  }
+  // while the model is asked: how far it is, how long the question still out has waited, and a plain word when that is long
+  function askingNote(s) {
+    const waited = s.waitingSince ? Math.max(0, Math.round((Date.now() - new Date(s.waitingSince).getTime()) / 1000)) : 0;
+    const time = waited >= 90 ? `${Math.round(waited / 60)} min` : `${waited} s`;
+    const line = `Asking the model: ${s.answered || 0} of ${s.asked} phrases answered` + (s.questions ? ` · ${s.questionsDone || 0} of ${count(s.questions, 'question')} back` : '')
+      + (s.waitingSince ? ` · waiting ${time} for the next answer` : '') + '.';
+    const slow = waited >= 120 || s.busy;
+    return h('div', { class: 'rd-ask' + (slow ? ' slow' : '') }, h('p', { class: 'dt-muted' }, line),
+      slow ? h('p', { class: 'rd-slow' }, (s.trouble ? s.trouble + ' ' : waited >= 120 ? `The model has not answered for ${time}. It may be slow or overloaded. ` : '')
+        + 'You can go on waiting, or press Stop: the files are read and nothing is lost.'
+        + (s.partial && s.toReview ? ' What is answered so far can be reviewed now.' : '')) : null);
   }
   function openReadings() {
     const s = reading;
@@ -921,7 +971,7 @@ function startVocab() {
       h('p', { class: 'chg-note' }, s.running ? `${s.percent}% done. You can close this and keep working; the reading goes on.` + (s.model ? ` Model ${s.model}.` : ' No model is asked.')
         : s.toReview ? `${count(s.toReview, 'term')} wait to be reviewed.` : 'Nothing waits to be reviewed.'),
       s.running ? h('div', { class: 'as-progress' }, h('span', { style: `width:${s.percent}%` })) : null,
-      s.running && s.asked ? h('p', { class: 'dt-muted' }, `Asking the model: ${s.answered || 0} of ${s.asked} phrases answered.`) : null,
+      s.running && s.asked ? askingNote(s) : null,
       s.error && !s.running ? h('p', { class: 'err' }, s.error) : null,
       h('div', { class: 'rd-list' }, rows),
       (s.leftOutFiles || []).length ? h('details', { class: 'vi-left rd-left' }, h('summary', {}, `${count(s.leftOutFiles.length, 'file')} left out`),
@@ -930,7 +980,8 @@ function startVocab() {
         !s.running ? armed('Discard', 'Discard files and list?', async () => { await send('/api/readings', 'DELETE'); dlg.close(); await refreshReadings(); }) : null),
         h('button', { class: 'btn', type: 'button', onclick: openImport }, 'Add files…'),
         h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'),
-        s.toReview ? h('button', { class: 'btn primary', type: 'button', onclick: reviewBatch }, `Review ${count(s.toReview, 'term')}`) : null)));
+        s.toReview ? h('button', { class: 'btn primary', type: 'button', onclick: reviewBatch, title: s.running && s.partial ? 'What the documents define and what the model has answered so far. The rest follows.' : null },
+          s.running && s.partial ? `Review ${count(s.toReview, 'term')} so far` : `Review ${count(s.toReview, 'term')}`) : null)));
     if (!dlg.open) dlg.showModal();
   }
   chip.addEventListener('click', () => { if (reading && !reading.running && reading.toReview && reading.status === 'done') reviewBatch(); else openReadings(); });

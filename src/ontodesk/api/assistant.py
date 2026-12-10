@@ -59,6 +59,35 @@ def assistant_test(request: Request) -> dict:
     return assistant.test()
 
 
+class CheckBody(BaseModel):
+    model: str = ""
+
+
+@router.post("/api/assistant/check")
+def assistant_check(body: CheckBody, request: Request) -> dict:
+    """One small question to a model, in the form the app uses: does it answer, how fast, and in the right form."""
+    write_guard(request)
+    return assistant.check(body.model or None)
+
+
+@router.post("/api/assistant/survey", status_code=202)
+def assistant_survey(request: Request) -> dict:
+    """Try the models of the service that could do the job, in the background."""
+    write_guard(request)
+    return assistant.survey()
+
+
+@router.get("/api/assistant/survey")
+def assistant_survey_state() -> dict:
+    return assistant.survey_state()
+
+
+@router.post("/api/assistant/survey/stop")
+def assistant_survey_stop(request: Request) -> dict:
+    write_guard(request)
+    return assistant.survey_stop()
+
+
 @router.post("/api/assistant/pull", status_code=202)
 def assistant_pull(body: ModelBody, request: Request) -> dict:
     """Have the local model service download a model."""

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.4.0
+
+- **A base ontology drafted from documents**, on a page of its own (**Draft**, under Home): choose files or a zip. The model names the kinds of thing the field is about, tells real concepts from mere wording, gives each concept a meaning (the document's own words where it has them), arranges them, and proposes relations between the kinds. You see the draft with the sentence behind every item, take out what is wrong, and one button writes an ordinary ontology file and, if wanted, the same concepts as terms with their tree. A sentence about the field and competency questions can guide the model; both are optional. A question that asks several things is split into parts, every part gets its kind and relation, and the review shows the cover part by part, with **Check again** after changes.
+- **Questions the ontology should answer**: with a draft you can give competency questions, typed, pasted, or taken from an Excel or CSV file (one per row). The model chooses the kinds and relations so that the questions can be answered; a relation may rest on a question where no sentence shows it. The review lists each question as covered, with what answers it, or not covered, with what is missing. The questions are kept in the written file.
+- **Competency questions**: a page of its own, one row per question. A sample Excel shows the form to fill in, and the questions go out with their result as Excel or CSV. Tick the ontology files, give the questions, and the model says part by part which the classes and relations can answer and what is missing. Works on any ontology, and is kept with the workspace.
+- **Close gaps**: for questions the draft cannot answer yet, the model proposes the missing kinds (people and roles too, where asked for), relations and attributes; you keep or untick them. Attributes are written as datatype properties.
+- **The draft shows its OWL types**: each row is tagged Class, Individual or Object property; a case or report number becomes an individual instead of a class; **Preview Turtle** shows the file before it is written.
+- **A written draft clears itself**: after Write the Draft page is empty again; what it made is in the file, the vocabulary and the taxonomy, and its questions go on under Competency questions.
+- **Where a file is**: files and the vocabulary show their full path; a click copies it, and **Open folder** opens the file manager with the file selected. When the app runs inside WSL the path is given the way Windows Explorer takes it.
+- **Light and dark**: a button in the top bar switches between them and remembers the choice.
+- **Clear the draft**: one action on the Draft page takes out the draft, the ontology files written from it and the terms it added to the vocabulary and taxonomy. What you made yourself stays; copies go to the workspace's trash.
+- **Clean up a vocabulary**: the model goes through the terms that are there and lists those that are no concept of the field, with the reason; you decide which go.
+- **Clear all**: one action on the Vocabulary and Taxonomy pages takes every term and tree out. A copy of the vocabulary is kept in the workspace's trash.
+- **Find a model that works**: under Assistant, the models of the service that could do the job are each asked one small question; the list shows which answer well and how fast. **Test** now asks a real question in the form the app uses.
+- **Mails are read for their content only**: the head of a mail, the greeting, the closing words with name, title, telephone and address, and the confidentiality note are left out before terms are looked for. Of the subject line, the subject stays.
+- A class no longer shows the term it was made from as a node of its own in the graph.
+- **While the model is asked, you see what is happening**: how many questions are back, and how long the next answer has been awaited. After two minutes without an answer, or when the service says it is busy, the window says so plainly and that stopping loses nothing.
+- **Answered terms can be reviewed at once**: what the documents define and what the model has answered so far is ready while the rest is still out. What you add in between stays added and does not come back.
+
 ## 2.3.0
 
 - **Several files speak for a term together**: when several files are read in one go (also from a zip), a phrase that is too faint in each file alone is offered when the files together carry it. Such terms come without a tick and say in how many files they stand.
