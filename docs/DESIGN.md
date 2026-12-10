@@ -46,6 +46,7 @@ src/ontodesk/
     assistant.py       the optional language model: settings and requests
     publish.py         what there is to publish, the documentation page, the package
     draft.py           a base ontology drafted from documents, and the clean-up of a vocabulary
+    questions.py       competency questions put to the ontology files, their sample sheet and export
   core/
     vocabulary.py      IRIs of the RDF / RDFS / OWL / SKOS / SHACL / XSD terms the app knows
     turtle_scan.py     statement boundaries, subjects and line ranges of a Turtle text
@@ -65,6 +66,8 @@ src/ontodesk/
     assistant.py, assist_terms.py   the optional language model and what it does with terms
     publish.py         the package, the documentation page, the list of published versions
     draft.py           a base ontology from documents: kinds, concepts with meaning, tree, relations, and the file written from them
+    questions.py       competency questions: kept with the workspace, split into parts, checked against the chosen files
+    places.py          a file's path as the person's file manager takes it, and opening the file manager there
     archives.py        a zip of documents: which files in it can be read
     layouts.py         where the nodes of a graph were placed
   editing/
@@ -133,7 +136,8 @@ ones define.
 | `publish.js` | Publish page |
 | `questions.js` | The Competency questions stage: competency questions put to the ontology files |
 | `draft.js` | The Draft stage: documents, progress, review, writing; the clean-up of a vocabulary |
-| `shell.js` | The list of stages, Home, About, and moving between stages |
+| `theme.js` | Light or dark as chosen, set before the page is drawn |
+| `shell.js` | The list of stages, Home, About, the light and dark button, and moving between stages |
 
 `main.js` publishes a small bridge object, `window.OntoDesk`, that `editor.js` and `versions.js` use to reach
 the viewer (selected term, reload, sections of the Inspector).

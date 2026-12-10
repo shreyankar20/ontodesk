@@ -3,11 +3,11 @@
 [![Tests](https://github.com/shreyankar20/ontodesk/actions/workflows/tests.yml/badge.svg)](https://github.com/shreyankar20/ontodesk/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-OntoDesk is a workbench for building an ontology from start to finish: collect the terms, arrange them, model
-them, connect them to data, check the result and publish it. It runs in the browser with Docker, or as a
-desktop app, and keeps everything in plain files on your computer.
+OntoDesk is a workbench for building an ontology from start to finish: draft a first version from your
+documents, collect the terms, arrange them, model them, connect them to data, check the result and publish it.
+It runs in the browser with Docker, or as a desktop app, and keeps everything in plain files on your computer.
 
-![Home: every stage with where it stands and what to do next](docs/images/home.png)
+![The draft of a base ontology: the questions it should answer, the kinds and concepts, and the sentences behind a concept](docs/images/draft.png)
 
 ## The stages
 
@@ -29,6 +29,13 @@ Each stage is one page in the app. None is required: start where your work start
 
 ## What is special about it
 
+- **A base ontology from your documents.** Give PDFs, Word files, slides, mails or a zip. A language model
+  proposes the kinds of thing, the concepts with their meaning, the relations and the attributes, each with the
+  sentence it rests on. You correct the draft, see it as Turtle, and write it as an ordinary OWL file.
+- **Competency questions that are checked.** Say what the ontology must be able to answer. Each question is split
+  into simple parts, and you see part by part what is answered, by which classes and relations, and what is
+  missing. One button proposes what would close the gaps. Questions come from and go to Excel.
+
 - **Clean files.** When you save, only the lines you edited change. Comments, order and layout stay, so a Git
   diff shows what you changed and nothing else.
 - **Nothing is lost.** You work on a copy, with undo, earlier versions of every file and every term, and a
@@ -38,6 +45,8 @@ Each stage is one page in the app. None is required: start where your work start
 - **An assistant, if you want one.** A language model can suggest terms and definitions. It is off until you
   switch it on, and works with a model on your own computer or an outside service.
 - **Your data stays yours.** The app runs on your computer. Data sources are only read, never written.
+
+![Competency questions: each with how the ontology answers it, and what is missing](docs/images/competency.png)
 
 ## Get it
 
