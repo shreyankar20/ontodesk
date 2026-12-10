@@ -22,7 +22,7 @@ Each stage is one page in the app. None is required: start where your work start
 | **Mapping** | Say which table fills which class. Sources are CSV and Excel files, PostgreSQL, Oracle, Snowflake and Databricks. |
 | **Data** | Load the rows as instances into a graph engine, next to the model and outside your files. |
 | **Check** | A quality report, SHACL validation, a reasoner and SPARQL queries. |
-| **Competency questions** | Put competency questions to an ontology: a model says, part by part, which ones its classes and relations can answer and what is missing. |
+| **Competency questions** | Put competency questions to an ontology file: a model says, part by part, which ones its classes and relations can answer and what is missing. Every file has its own questions. |
 | **Publish** | One zip with the vocabulary, the ontology, the mappings and a documentation page that opens in any browser. Each package gets a version. |
 
 ![A class selected in the graph, with its details and its lines in the Turtle source](docs/images/ontology.png)
@@ -35,6 +35,8 @@ Each stage is one page in the app. None is required: start where your work start
 - **Competency questions that are checked.** Say what the ontology must be able to answer. Each question is split
   into simple parts, and you see part by part what is answered, by which classes and relations, and what is
   missing. One button proposes what would close the gaps. Questions come from and go to Excel.
+- **One place to choose files.** The files you open in the Files panel are what every page works on: the graph
+  shows them together, and Check, Competency questions, Mapping and Data show a section per file.
 
 - **Clean files.** When you save, only the lines you edited change. Comments, order and layout stay, so a Git
   diff shows what you changed and nothing else.

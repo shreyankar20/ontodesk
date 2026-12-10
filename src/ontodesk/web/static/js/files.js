@@ -347,7 +347,7 @@ async function viewFiles(ids, { reload = false, reselect = null } = {}) {
   const typeColor = new Map();
   g.typeCounts.filter(t => t.type).forEach((t, i) => typeColor.set(t.type, PALETTE[i % PALETTE.length]));
   S = {
-    fileIds: g.files.map(f => f.id), files: g.files, stats: g.stats,
+    fileIds: g.files.map(f => f.id), files: g.files, classFiles: g.classFiles || {}, stats: g.stats,
     nodes: new Map(g.nodes.map(n => [n.id, n])), edges: g.edges,
     preds: new Map(Object.entries(g.predicates)), refs: new Map(), details: new Map(),
     typeCounts: g.typeCounts, typeColor, symmetric: new Set(g.symmetric),

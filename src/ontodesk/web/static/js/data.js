@@ -77,6 +77,22 @@ function start() {
     catch (err) { frame(h('p', { class: 'err' }, err.message)); }
   }
 
+  // The Files panel says which files are shown. A mapping, or a class of loaded data, belongs to the file that defines
+  // its class: a section per open file, and what belongs to no open file closed under "Other files". With no file
+  // open, or one file that everything belongs to, the rows stand as they are.
+  function byFile(items, classOf, none, draw) {
+    const flat = () => h('div', { class: 'dt-list dt-byfile' }, items.map(draw));
+    if (!S || !S.files || !S.files.length) return flat();
+    const cf = S.classFiles || {}, here = x => (cf[classOf(x)] || []);
+    const rest = items.filter(x => !here(x).some(id => S.fileIds.includes(id)));
+    if (S.files.length === 1 && !rest.length) return flat();
+    const part = (name, rows, open, cls) => h('details', { class: 'dt-file' + (cls ? ' ' + cls : ''), open: open ? '' : null },
+      h('summary', {}, h('span', { class: 'dt-fname' }, name), h('span', { class: 'ct' }, String(rows.length))),
+      rows.length ? h('div', { class: 'dt-list' }, rows.map(draw)) : h('p', { class: 'dt-empty' }, none));
+    return h('div', { class: 'dt-files dt-byfile' }, S.files.map(f => part(f.name, items.filter(x => here(x).includes(f.id)), true)),
+      rest.length ? part('Other files', rest, false, 'dt-other') : null);
+  }
+
   // "in 3 tables", or "in 2 columns" when one table was read once per key column
   const readsOf = tables => { const names = new Set(tables.map(t => t.table.replace(/ \([^)]*\)$/, ''))); return names.size === tables.length ? `${tables.length} tables` : names.size === 1 ? `${tables.length} columns` : `${names.size} tables, ${tables.length} columns`; };
   // --- mappings ---
@@ -142,7 +158,7 @@ function start() {
           mappings.length > 1 ? all : null,
           h('button', { class: 'btn', type: 'button', title: 'Make mappings from an R2RML file', onclick: importR2rml }, 'Import R2RML…'),
           h('button', { class: 'btn primary', type: 'button', onclick: () => editMapping(null) }, '+ New mapping'))),
-      mappings.length ? h('div', { class: 'dt-list' }, mappings.map(m => {
+      mappings.length ? byFile(mappings, m => m.class, 'No mapping for a class of this file yet.', m => {
         const loaded = m.lastLoad && m.lastLoad.ok && !m.lastLoad.removed;
         const refresh = h('button', { class: 'btn', type: 'button', title: 'Read the source again and replace what the engine holds for this mapping' }, loaded ? 'Refresh' : 'Load');
         // empties the mapping's data and keeps the mapping: it stays out of "Refresh all" until it is loaded again
@@ -162,7 +178,7 @@ function start() {
             h('div', { class: 'dt-sub' }, loadLine(m.lastLoad))),
           h('div', { class: 'dt-acts' }, refresh, unload, h('button', { class: 'btn', type: 'button', onclick: () => editMapping(m) }, 'Edit'),
             armed('Delete', 'Delete with its data?', async () => { await send('/api/data/mappings/' + m.id, 'DELETE'); toast(`Deleted the mapping ${m.name} and the instances it loaded.`); await refreshSummary(); open('mappings'); })));
-      })) : h('p', { class: 'dt-empty' }, 'No mappings yet. Add a data source, then a mapping.')]);
+      }) : h('p', { class: 'dt-empty' }, 'No mappings yet. Add a data source, then a mapping.')]);
   }
 
   // --- mappings from an R2RML file ---
@@ -447,16 +463,16 @@ function start() {
       await refreshSummary(); open('loaded');
     });
     frame([
-      h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, sum.available === false ? 'The graph engine is not set up or not reachable. See Graph engine.' : `${plural(total, 'instance')} in ${plural(classes.filter(c => sum.counts[c]).length, 'class')}`),
+      h('div', { class: 'dt-bar' }, h('span', { class: 'dt-muted' }, sum.available === false ? 'The graph engine is not set up or not reachable. See Graph engine.' : `${plural(total, 'instance')} in ${(n => `${n.toLocaleString()} class${n === 1 ? '' : 'es'}`)(classes.filter(c => sum.counts[c]).length)}`),
         h('span', { class: 'dt-acts' }, h('button', { class: 'btn', type: 'button', title: 'Ask the data a question', onclick: () => { R.stage('onto'); showRTab('sparql'); const t = $('#sqTarget'); if (t) { t.value = 'data'; t.dispatchEvent(new Event('change')); } } }, 'Query…'), maps.length ? all : null)),
-      classes.length ? h('div', { class: 'dt-list' }, classes.map(c => {
+      classes.length ? byFile(classes, c => c, 'Nothing is loaded for a class of this file.', c => {
         const x = byClass.get(c), n = sum.counts[c] || 0;
         return h('div', { class: 'dt-row' },
           h('div', { class: 'dt-main' }, h('div', { class: 'dt-name' }, h('strong', {}, displayName(c)), h('span', { class: 'ftag' }, plural(n, 'instance'))),
             h('div', { class: 'dt-sub' }, x ? [`from ${plural(x.maps.length, 'mapping')}`, x.when ? ' · loaded ' + ago(x.when) : ' · not loaded yet'] : 'no mapping (loaded another way)')),
           h('div', { class: 'dt-acts' }, n ? h('button', { class: 'btn', type: 'button', onclick: () => showInstances(c) }, 'Browse') : null,
             x ? h('button', { class: 'btn', type: 'button', onclick: () => open('mappings') }, 'Mapping') : null));
-      })) : h('p', { class: 'dt-empty' }, 'Nothing is loaded yet. Make a mapping in the Mapping stage and press Load.')]);
+      }) : h('p', { class: 'dt-empty' }, 'Nothing is loaded yet. Make a mapping in the Mapping stage and press Load.')]);
   }
 
   // --- data sources ---
@@ -1114,7 +1130,10 @@ function start() {
     const rest = id.slice('lit:data:'.length);
     if (rest.startsWith('more:')) showInstances(rest.slice(5)); else showInstance(rest);
   };
-  R.hooks.view.push(() => { refreshSummary(); });
+  // the open files changed: the lists that are sorted by file are drawn again (not a form or a table that is being looked at)
+  const follow = () => { if (visible() && (tab === 'mappings' || tab === 'loaded') && (body.querySelector('.dt-byfile') || body.querySelector(':scope > .dt-empty'))) open(tab); };
+  R.hooks.view.push(() => { refreshSummary(); follow(); });
+  R.hooks.close.push(() => setTimeout(follow, 0));
 
   // ---------- Quality, Shapes part: the loaded instances checked against the shapes of the open files ----------
   R.hooks.quality.push(async (qd, ui) => {

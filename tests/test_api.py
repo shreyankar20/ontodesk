@@ -190,6 +190,26 @@ def test_same_blank_label_in_two_files_is_not_merged(ws, client):
     assert sum(1 for n in g["nodes"] if n["kind"] == "blank") == 2
 
 
+def test_with_several_files_open_the_view_and_the_checks_say_which_file_a_term_belongs_to(ws, client):
+    head = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+    (ws / "press.ttl").write_text(head + "@prefix : <http://ex.org/press#> .\n:Press a owl:Class ; rdfs:label \"Press\" ; rdfs:comment \"A machine that presses.\" .\n")
+    (ws / "glue.ttl").write_text(head + "@prefix : <http://ex.org/glue#> .\n:Glue a owl:Class .\n:HotMelt a owl:Class ; rdfs:subClassOf :Glue .\n")
+    store.WORKSPACE.invalidate()
+    press, glue = fid("press.ttl"), fid("glue.ttl")
+    g = client.get("/api/graph", params={"files": f"{press},{glue}"}).json()
+    assert g["classFiles"] == {"http://ex.org/press#Press": [press], "http://ex.org/glue#Glue": [glue], "http://ex.org/glue#HotMelt": [glue]}
+    q = client.get("/api/quality", params={"files": f"{press},{glue}"}).json()
+    by = {x["name"]: x for x in q["byFile"]}
+    assert set(by) == {"press.ttl", "glue.ttl"}                                          # no group for terms of no file when there are none
+    count = lambda x: sum(c["count"] for c in x["checks"])                               # noqa: E731
+    assert count(by["glue.ttl"]) > count(by["press.ttl"])                                # the terms without label and definition are in glue.ttl
+    assert all(it["iri"].startswith("http://ex.org/glue#") for c in by["glue.ttl"]["checks"] for it in c["items"])
+    assert sum(count(x) for x in q["byFile"]) >= sum(c["count"] for c in q["checks"])    # nothing is lost by sorting per file
+    assert all("_all" not in c for x in q["byFile"] for c in x["checks"])
+    # one file open: the report is that file's, there is nothing to sort
+    assert client.get("/api/quality", params={"files": glue}).json()["byFile"] == []
+
+
 def test_external_change_is_picked_up_without_restart(ws, client):
     f = fid("onto/main.ttl")
     assert "Changed outside" not in client.get(f"/api/files/{f}/source").json()["text"]

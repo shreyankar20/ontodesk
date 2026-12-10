@@ -391,6 +391,7 @@ class Model:
         kinds = Counter(r.kind for r in self.R.values() if r.kind != "meta")
         return {
             "files": self.files,
+            "classFiles": {k: self.defined_in[k] for k, r in self.R.items() if r.kind == "class" and k in self.defined_in},     # which open file(s) define each class
             "prefixes": self.prefixes,
             "stats": {"triples": self.triple_count, "kinds": dict(kinds), "edges": len(self.edges)},
             "nodes": nodes,

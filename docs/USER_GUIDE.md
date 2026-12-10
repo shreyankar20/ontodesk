@@ -44,6 +44,9 @@ for example in a container, it receives a copy only; Export then asks once where
 ![Files panel](images/02-files.png)
 
 - Tick one or more files and click **View selected** to change what is shown.
+- The files you open here are the files every page works on. **Ontology** shows them together. **Check**,
+  **Competency**, **Mapping** and **Data** show what belongs to them: with several files open, one section (or tab)
+  per file. Opening a file from one of these four pages leaves that page showing.
 - Opening a file with the same name replaces the copy; the earlier content is kept as a version.
 - **Delete** moves the file to the workspace trash.
 - **Workspace** at the top of the panel shows which workspace you are in. A workspace holds its own set of files with their history, unsaved edits and export locations. Use the menu to switch, to make a **New workspace…**, or to rename or delete the one you are in. Switching closes the open graph; unsaved edits wait in the workspace you left. The app starts in the workspace you used last. The first workspace cannot be deleted.
@@ -198,7 +201,9 @@ There the file you save is the real file, so saving is shorter:
 
 Open the **Check** page. It has three parts, each with a count, or a tick when it is clean: **Checks** (what
 is wrong in the files), **Shapes** (SHACL, on the files and on loaded data) and **Reasoner**. Click a term in a
-finding to select it.
+finding to select it. With several files open, each file has a tab with its count: **Checks** and **Shapes**
+then show the findings of that file (a finding belongs to the file that defines its term). The reasoner works on
+all open files together.
 **Reasoner** checks that the ontology does not contradict itself and shows what follows
 from it. Choose **ELK** (fast, covers the simpler part of OWL) or **HermiT** (complete, slower) and press **Run
 reasoner**. A class that can never have a member is listed with the statements that cause it. Inferred
@@ -228,7 +233,9 @@ engine, and the file keeps only the model.
    **Test connection** to check. Without Fuseki, choose **Built into the app**.
 2. **Data sources:** add a CSV or Excel file, or a PostgreSQL, Oracle, Snowflake or Databricks connection. Sources are only read.
    Passwords and keys stay on this computer and are not shown again.
-3. **Mappings:** press **+ New mapping**. All mappings, for every class, are listed and managed here.
+3. **Mappings:** press **+ New mapping**. All mappings, for every class, are listed and managed here. With files
+   open, the list has a section per file, holding the mappings for the classes of that file; mappings for classes
+   of no open file stand under **Other files**, closed. **Loaded data** on the Data page is sorted the same way.
    - Choose the source, the class the rows become, and the **Address of each instance**: where an instance lives;
      `{key}` is replaced by the key. Keep it stable.
    - Each table has its own box. Choose the table (or tick **Use a query instead**), its **Key column**, which
@@ -534,30 +541,36 @@ It needs the assistant, because telling a concept of your field from mere wordin
    the relations as properties between the kinds, the attributes as datatype properties, each with its definition and source. With the tick beside
    it, the kinds and concepts are added to the vocabulary too, with their tree.
    After that the Draft page is empty again: the result is in the file, the vocabulary and the taxonomy, and the
-   questions go on under **Competency questions**, with the new file ticked.
+   questions go on under **Competency questions**, as the questions of the new file.
 
 A phrase whose meaning cannot be stated is left out: the draft is meant to be short and right, not complete. Meanings
 marked **drafted** should be checked. Nothing is written before you press **Write**.
 
 ## Competency questions: can the ontology answer them?
 
-The **Competency questions** page (**Competency** in the list on the left) checks questions against any ontology in the workspace. It needs the assistant.
+The **Competency questions** page (**Competency** in the list on the left) checks questions against an ontology
+file. Every file has its own questions and its own result. It needs the assistant.
 
-1. **The questions**: each is a row of its own. Type one in the last row and press Enter; click a question to change
-   it; the × removes it. They are kept with the workspace.
+1. **The file**: open an ontology file in the **Files** panel. With several files open, each has a tab with its
+   score. The vocabulary is no ontology and is not shown.
+2. **The questions** stand on the left, one line each, with a mark for where they stand. Type a new one at the
+   bottom and press Enter. A click on a question shows it in full on the right, where it can be changed or removed.
+   They are kept with the workspace.
    - **Sample Excel** gives a sheet in the form the app reads: column A, the heading "Question", one question per
      row. Fill it in and bring it back with **Import from Excel…**. CSV with the same column works too.
+   - A file without questions can copy those of another file, or take those of the open draft.
    - **Export…** gives each question with where it stands, how it is answered and what is missing, and under it one
-     row per part, as Excel or CSV: as a download or into a folder you name. The questions strip of a draft has the
-     same **Export…**.
-2. **Check against**: tick the ontology files. The vocabulary is not among them.
-3. **Check the questions.** A question that asks several things is split into simple parts. Each question then shows
-   "Answered by" with the classes and relations, or "Missing" with what is lacking ("no class for supplier"); the
-   arrow opens its parts. A question counts as answered when all its parts are.
+     row per part, as Excel or CSV: as a download or into a folder you name. With several files open, Excel has
+     one sheet per file and CSV a first column that names the file. The questions strip of a draft has the same
+     **Export…**.
+3. **Check the questions.** A question that asks several things is split into simple parts. On the right each part
+   says **answered**, with the relations and attributes that answer it as small boxes
+   (`Defect has cause → Cause`), or **missing**, with what is lacking ("no class for supplier"). A question counts
+   as answered when all its parts are.
 4. After changing the ontology or the questions, press **Check again**. A check that no longer fits is marked as out
    of date.
 
-The check reads the classes, relations and attributes of the files. It does not run the questions against data.
+The check reads the classes, relations and attributes of the file. It does not run the questions against data.
 
 ### Clear the draft and start fresh
 

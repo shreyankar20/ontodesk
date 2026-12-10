@@ -8,6 +8,7 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 | Feature | What it does |
 |---|---|
 | Stages | One page per step of the work, listed on the left: Draft, Vocabulary, Taxonomy, Ontology, Mapping, Data, Check, Competency questions, Publish. None is required |
+| One file switcher | The Files panel says which files every page works on. Ontology shows them together; Check, Competency questions, Mapping and Data show one section or tab per open file, and what belongs to no open file stands closed under "Other files" |
 | Home | Every stage with its figure and what waits there, the next thing to do, what else waits, and what happened lately |
 | Where a file is | The Files panel, the Vocabulary page and the note after writing a draft show the full path; a click copies it, and **Open folder** opens the file manager at the file. Under WSL it is the Windows path (`C:\…` or `\\wsl$\…`), in a container the folder on the host |
 | Light and dark | A button in the top bar switches; the choice is kept in the browser, and without one the app follows the system |
@@ -17,10 +18,11 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 
 | Feature | What it does |
 |---|---|
-| One row per question | Typed in place, or taken from an Excel or CSV file; kept with the workspace |
+| Questions per file | Every ontology file has its own questions, typed in place or taken from an Excel or CSV file; kept with the workspace. A file can copy the questions of another |
+| Two panes | The questions on the left with a mark each; the chosen question in full on the right, part by part, the answer as small boxes (`Defect has cause → Cause`) and what is missing |
 | Sample Excel | A sheet that shows the form the app reads: one question per row under the heading "Question"; also offered where a draft takes its questions |
-| Export | Each question with how it is answered, what is missing and its parts, as Excel or CSV, as a download or into a folder; also from the questions of a draft; the file can be imported again |
-| Any ontology | The questions are put to the ontology files you tick, drafted or not |
+| Export | Each question with how it is answered, what is missing and its parts, as Excel or CSV, as a download or into a folder; one sheet per open file; also from the questions of a draft; the file can be imported again |
+| Any ontology | The page shows the ontology files open in the Files panel, drafted or not, a tab each with its score |
 | Part by part | A question that asks several things is split; each part is marked covered, with the path, or open, with what is missing |
 | Check again | After a change to the ontology or the questions, one button recounts; an old check is marked as out of date |
 
@@ -36,7 +38,7 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 | Attributes | Values such as a date, a number or a status become datatype properties with an xsd type |
 | OWL types | Each row shows what it becomes: Class, Individual, Object property with domain and range, or Datatype property; one particular thing (a case or report number) is marked as an individual and left out unless ticked |
 | Preview Turtle | The file as it would be written, before anything is written |
-| After writing | The Draft page clears itself; the questions go on under Competency questions with the new file chosen |
+| After writing | The Draft page clears itself; the questions go on under Competency questions as the questions of the new file |
 | Write | One button writes a new ontology file (kinds, concepts as classes under them, relations as properties) and, if wanted, the concepts as terms with their tree |
 | Clear all (Draft) | Takes out the draft, the files written from it and the terms it added, with their tree; copies go to the workspace's trash |
 | Clean up | The model goes through an existing vocabulary and lists the terms that are no concept of the field, with the reason |

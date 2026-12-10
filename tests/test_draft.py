@@ -206,10 +206,10 @@ def test_questions_the_ontology_should_answer_guide_the_draft_and_are_checked(cl
     notes = {str(o) for o in g.objects(next(g.subjects(RDF.type, OWL.Ontology)), SKOS.scopeNote)}
     assert notes == {"Should answer: " + q for q in QUESTIONS}
     assert "Needed to answer: " + QUESTIONS[1] == str(g.value(A.measures, SKOS.scopeNote)) and g.value(A.hasCause, SKOS.example) is not None
-    # the draft is done with: it is cleared, and its questions go on at the Questions page, with the written file chosen
+    # the draft is done with: it is cleared, and its questions go on at the Competency page as the questions of the written file
     assert client.get("/api/draft").json()["status"] == "none"
     kept = client.get("/api/questions").json()
-    assert kept["questions"] == QUESTIONS and kept["files"] == ["asked.ttl"]
+    assert kept["files"]["asked.ttl"]["questions"] == QUESTIONS
 
 
 def test_questions_are_read_from_a_sheet_a_table_or_text(client):

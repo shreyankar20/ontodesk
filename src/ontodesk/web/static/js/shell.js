@@ -107,7 +107,7 @@ function startShell() {
       const b = tabs.find(t => t.dataset.stage === k); if (b) b.querySelector('.dot').className = 'dot' + (dot ? ' ' + dot : '');
     };
     set('home', null, '');
-    { const q = R.askState && R.askState(), c = q && q.result ? q.result.coverage : null, y = c ? c.filter(x => x.covered === true).length : 0; set('ask', c ? `${y}/${c.length}` : null, c ? (y === c.length ? 'g' : 'w') : ''); }
+    { const c = R.askScore && R.askScore(); set('ask', c ? `${c.yes}/${c.all}` : null, c ? (c.yes === c.all ? 'g' : 'w') : ''); }
     { const d = R.draftState && R.draftState(); set('draft', d && !d.running && d.status === 'done' && d.concepts ? short(d.concepts) : null, d && d.running ? 'w' : d && d.status === 'done' && d.concepts ? 'g' : ''); }
     set('vocab', f.terms ? short(f.terms) : null, f.terms ? (f.drafts ? 'w' : 'g') : ''); set('tax', f.placed ? short(f.placed) : null, f.terms ? (f.proposals ? 'w' : f.placed ? 'g' : '') : ''); set('rules', null, ''); set('pub', f.published ? short(f.published) : null, f.published ? 'g' : '');
     set('onto', S ? short(f.kinds.class) : null, S ? 'g' : '');
@@ -242,8 +242,9 @@ function startShell() {
   for (const id of ['#viewSelected', '#openFile', '#openFileStart', '#recent', '#filesList']) { const el = $(id); if (el) el.addEventListener('click', () => { openWanted = true; setTimeout(() => { openWanted = false; }, 8000); }, true); }
   R.hooks.view.push(view => {
     if (view && now !== 'onto') {
-      // a file opened from the Check page is opened to be checked: the page stays, and runs its checks
-      if (openWanted && now === 'check') { openWanted = false; needFit = true; }
+      // the Files panel is the file switcher of the pages that show what belongs to the open files: a file opened
+      // from Check, Competency, Mapping or Data leaves that page showing, now for that file
+      if (openWanted && ['check', 'ask', 'map', 'data'].includes(now)) { openWanted = false; needFit = true; }
       else if (openWanted) { openWanted = false; needFit = true; stage('onto'); }
       else needFit = true;
     }

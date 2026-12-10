@@ -430,11 +430,11 @@ def _covered(questions: list[str], parts: list[list[str]], got: dict | None) -> 
         for text in ps:
             n += 1
             r = said.get(n)
-            rows.append({"text": text, "covered": None if r is None else bool(r.get("covered")), "how": " ".join(str((r or {}).get("how") or "").split())[:200],
+            rows.append({"text": text, "covered": None if r is None else bool(r.get("covered")), "how": " ".join(str((r or {}).get("how") or "").split())[:400],
                          "missing": " ".join(str((r or {}).get("missing") or "").split())[:200]})
         states = [r["covered"] for r in rows]
         out.append({"question": q, "covered": False if False in states else None if None in states else True,
-                    "how": "; ".join(dict.fromkeys(r["how"] for r in rows if r["covered"] and r["how"]))[:300],
+                    "how": "; ".join(dict.fromkeys(r["how"] for r in rows if r["covered"] and r["how"]))[:600],
                     "missing": "; ".join(dict.fromkeys(r["missing"] or "not covered" for r in rows if r["covered"] is False))[:300],
                     "parts": rows if len(rows) > 1 else []})
     return out

@@ -320,7 +320,36 @@ def run_quality_checks(m: Model) -> dict:
         if c["count"]:
             summary[c["severity"]] += c["count"]
     return {"summary": {"error": summary["error"], "warning": summary["warning"], "info": summary["info"]},
-            "checks": checks, "shapes": shape_count, "note": shacl_note}
+            "checks": checks, "shapes": shape_count, "note": shacl_note, "byFile": _by_file(m, checks)}
+
+
+def _by_file(m: Model, checks: list[dict]) -> list[dict]:
+    """The findings once more, per open file: a finding belongs to the file(s) that define its term; those about a
+    term no open file defines come last, under no file. Empty when one file is open (the report is that file's)."""
+    names = {f["id"]: f["name"] for f in m.files}
+    if len(names) < 2:
+        return []
+    groups: dict = {fid: {} for fid in names}
+    groups[None] = {}
+    for c in checks:
+        for it in c["_all"]:
+            key = it.get("iri") or it.get("node") or ""
+            for fid in [f for f in m.defined_in.get(key, []) if f in names] or [None]:
+                groups[fid].setdefault(c["id"], []).append(it)
+    out = []
+    for fid, got in groups.items():
+        if fid is None and not got:
+            continue
+        tally = Counter()
+        mine = []
+        for c in checks:
+            items = got.get(c["id"])
+            if not items:
+                continue
+            tally[c["severity"]] += len(items)
+            mine.append({"id": c["id"], "severity": c["severity"], "title": c["title"], "description": c["description"], "count": len(items), "items": items[:ITEM_CAP]})
+        out.append({"id": fid, "name": names.get(fid, ""), "summary": {k: tally[k] for k in ("error", "warning", "info")}, "checks": mine})
+    return out
 
 
 def quality_csv(m: Model, more: list[list[str]] | None = None) -> str:

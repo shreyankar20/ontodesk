@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0
+
+- **The Files panel is the file switcher of every page.** Ontology shows the open files together. Check, Competency questions, Mapping and Data show what belongs to them: with several files open, one section or tab per file. Opening a file from one of these pages leaves the page showing.
+- **Competency questions per file**: every ontology file has its own questions and its own result. The page has two panes: the questions on the left, the chosen question in full on the right, part by part, with the answer as small boxes (`Defect has cause → Cause`) and what is missing. A file can copy the questions of another. Export gives one sheet per open file. Questions kept before go to the file they were checked against.
+- **Check per file**: with several files open, each file has a tab with its count; Checks and Shapes show the findings of that file.
+- **Mapping and Data per file**: mappings and loaded data stand under the file that defines their class; those of no open file stand closed under "Other files".
+
 ## 2.4.0
 
 - **A base ontology drafted from documents**, on a page of its own (**Draft**, under Home): choose files or a zip. The model names the kinds of thing the field is about, tells real concepts from mere wording, gives each concept a meaning (the document's own words where it has them), arranges them, and proposes relations between the kinds. You see the draft with the sentence behind every item, take out what is wrong, and one button writes an ordinary ontology file and, if wanted, the same concepts as terms with their tree. A sentence about the field and competency questions can guide the model; both are optional. A question that asks several things is split into parts, every part gets its kind and relation, and the review shows the cover part by part, with **Check again** after changes.

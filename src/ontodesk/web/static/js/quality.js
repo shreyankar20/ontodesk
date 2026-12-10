@@ -10,6 +10,7 @@ async function loadQuality() {
   const view = S;
   S.qualityLoading = true;
   $('#qList').replaceChildren(h('p', { class: 'loading' }, 'Checking…'));
+  { const ft = $('#qFiles'); if (ft) ft.hidden = true; }      // the tabs of the files come back with the answer
   try {
     const qd = await api('/api/quality?files=' + S.fileIds.join(','));
     if (S !== view) return;
@@ -52,13 +53,25 @@ function renderQuality() {
   // a count in the colour of the worst finding; a tick when there is none; nothing when the part has not been looked at
   const mark = (k, n, sev) => { marks[k].textContent = n == null ? '' : n ? Number(n).toLocaleString() : '✓'; marks[k].className = 'q-mark ' + (n == null ? '' : n ? (sev || 'warning') : 'ok'); };
 
+  // --- several files open: a tab per file; Checks and Shapes then show what belongs to the chosen file ---
+  const groups = qd.byFile || [];
+  const group = groups.length ? (groups.find(g => (g.id || '') === S.qFile) || groups[0]) : null;
+  const total = g => g.summary.error + g.summary.warning;
+  let fileTabs = $('#qFiles');
+  if (!fileTabs) { fileTabs = h('div', { id: 'qFiles', class: 'cq-tabs q-files', role: 'tablist', 'aria-label': 'Open files' }); $('#qSummary').parentNode.before(fileTabs); }
+  fileTabs.hidden = !group;
+  fileTabs.replaceChildren(...groups.map(g => h('button', { type: 'button', role: 'tab', class: 'cq-tab' + (g === group ? ' on' : ''), 'aria-selected': String(g === group), onclick: () => { S.qFile = g.id || ''; renderQuality(); } },
+    h('span', {}, g.id ? g.name : 'Other terms'),
+    h('span', { class: 'cq-pill ' + (g.summary.error ? 'bad' : total(g) ? 'no' : 'ok'), title: `${g.summary.error} errors, ${g.summary.warning} warnings, ${g.summary.info} info` }, total(g) ? total(g).toLocaleString() : '✓'))));
+
   // --- Checks: what the app finds wrong in the files (SHACL has its own part) ---
-  const checks = qd.checks.filter(c => c.id !== 'shacl');
-  const failing = checks.filter(c => c.count).sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count);
-  const passed = checks.filter(c => !c.count);
+  const mine = group ? group.checks : qd.checks;
+  const failing = mine.filter(c => c.id !== 'shacl' && c.count).sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || b.count - a.count);
+  const passed = qd.checks.filter(c => c.id !== 'shacl' && !failing.some(f => f.id === c.id));
   const tally = { error: 0, warning: 0, info: 0 };
   failing.forEach(c => { tally[c.severity] += c.count; });
   panes.checks.append(
+    group && !group.id ? h('p', { class: 'q-desc' }, 'Findings about terms that none of the open files defines.') : '',
     h('p', { class: 'q-line' }, ['error', 'warning', 'info'].map(k => h('span', { class: 'q-tally' }, h('span', { class: 'q-dot ' + k }), `${tally[k].toLocaleString()} ${k}${k !== 'info' && tally[k] !== 1 ? 's' : ''}`))),
     ...(failing.length ? failing.map(c => {
       const det = h('details', { class: 'q-check' },
@@ -80,14 +93,14 @@ function renderQuality() {
   mark('checks', tally.error + tally.warning, tally.error ? 'error' : 'warning');
 
   // --- Shapes: SHACL on the files; add-ons add the loaded data below ---
-  const shacl = qd.checks.find(c => c.id === 'shacl');
+  const shacl = mine.find(c => c.id === 'shacl');
   const counts = { files: shacl ? shacl.count : 0, filesSev: shacl && shacl.items.some(i => (i.severity || shacl.severity) === 'error') ? 'error' : 'warning', loaded: 0, loadedSev: 'warning' };
   const markShapes = () => mark('shapes', qd.shapes ? counts.files + counts.loaded : null, counts.files && counts.filesSev === 'error' || counts.loaded && counts.loadedSev === 'error' ? 'error' : 'warning');
   const loaded = h('div', { class: 'q-group', hidden: true });
   if (!qd.shapes) panes.shapes.append(h('p', { class: 'q-empty' }, 'No shapes in the open files. Open a shapes .ttl together with your files to validate against it.'));
   else {
     panes.shapes.append(h('p', { class: 'q-line' }, `${qd.shapes} shape${qd.shapes === 1 ? '' : 's'} in the open files.`),
-      h('div', { class: 'q-group' }, h('div', { class: 'q-gh' }, h('span', {}, 'In the files'), h('span', { class: 'ct' }, shacl && shacl.count ? shacl.count.toLocaleString() : '✓')),
+      h('div', { class: 'q-group' }, h('div', { class: 'q-gh' }, h('span', {}, group ? (group.id ? 'In ' + group.name : 'In terms no open file defines') : 'In the files'), h('span', { class: 'ct' }, shacl && shacl.count ? shacl.count.toLocaleString() : '✓')),
         qd.note ? h('div', { class: 'sq-err' }, qd.note) : null,
         shacl && shacl.count ? [h('div', { class: 'q-rows' }, shacl.items.map(it => qRow(it.severity || shacl.severity, qItemTerms(it), it.message))),
           shacl.count > shacl.items.length ? h('p', { class: 'q-desc q-more' }, `Showing the first ${shacl.items.length} of ${shacl.count.toLocaleString()}. Download has them all.`) : null]
@@ -98,6 +111,7 @@ function renderQuality() {
 
   // --- Reasoner: filled by its add-on; without it, said plainly ---
   panes.reason.append(h('p', { class: 'q-empty' }, 'The reasoner is not part of this installation.'));
+  if (group) marks.reason.title = 'The reasoner works on all open files together';
 
   $('#qSummary').replaceChildren(...Q_TABS.map(([k]) => tabs[k]));
   $('#qList').replaceChildren(...Q_TABS.map(([k]) => panes[k]));
