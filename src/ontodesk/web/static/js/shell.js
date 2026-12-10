@@ -70,11 +70,16 @@ function startShell() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !viewPop.hidden) { setView(false); viewBtn.focus(); } });
 
   // ---------- what the app knows about each stage ----------
-  let facts = null, factsAt = 0;
-  async function gather(force) {
-    if (!force && facts && Date.now() - factsAt < 3000) return facts;
+  let facts = null, factsAt = 0, gathering = null;
+  // several parts ask at once (the list of stages, Home, Publish): they share one round of questions
+  function gather(force) {
+    if (!force && facts && Date.now() - factsAt < 3000) return Promise.resolve(facts);
+    if (!gathering) gathering = collect().finally(() => { gathering = null; });
+    return gathering;
+  }
+  async function collect() {
     const get = path => api(path).catch(() => null);
-    const [files, maps, sum, git, voc, tax, pub] = await Promise.all([get('/api/files'), get('/api/data/mappings'), get('/api/data/summary'), get('/api/git'), get('/api/vocab'), get('/api/taxonomy'), get('/api/publish')]);
+    const [files, maps, sum, git, voc, tax, pub] = await Promise.all([get('/api/files'), get('/api/data/mappings'), get('/api/data/summary'), (R.gitRecent ? R.gitRecent().catch(() => null) : get('/api/git')), get('/api/vocab'), get('/api/taxonomy'), get('/api/publish')]);
     const kinds = { class: 0, property: 0, individual: 0 };
     if (S) for (const n of S.nodes.values()) if (!n.id.startsWith('_:') && n.kind in kinds) kinds[n.kind]++;
     const mappings = (maps && maps.mappings) || [];

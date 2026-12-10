@@ -117,14 +117,42 @@ _STOP_BUT_FINE = {"due", "full", "top", "bottom", "front", "back", "empty", "sid
 _META = {"en": {"term", "expression", "word", "phrase", "definition", "abbreviation"}, "de": {"begriff", "bezeichnung", "ausdruck", "wort", "definition", "abkürzung"}}
 
 
+# a file name or path (CHANGELOG.md, docs/design.md) or a name out of a program (blocks_of, max_files): written for a machine, no word of a term
+_MACHINE = re.compile(r"^[\w\-]{3,}\.[A-Za-z][A-Za-z0-9]{0,4}$|^[\w.\-]*[/\\][\w./\\\-]*\.[A-Za-z0-9]{1,5}$|^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$|[(){}\[\]=<>]")
+
+
+_PATH = re.compile(r"^[\w\-]{3,}\.[A-Za-z][A-Za-z0-9]{0,4}$|^[\w.\-]*[/\\][\w./\\\-]*\.[A-Za-z0-9]{1,5}$|^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$")
+
+
+def _written_for_a_machine(t) -> bool:
+    """Whether a word is, or is a piece of, a file name, a path or a name out of a program: the grammar cuts
+    "docs/rules/lending.md" into pieces, so the whole run of signs without a space is looked at."""
+    if _MACHINE.search(t.text):
+        return True
+    doc, i, j = t.doc, t.i, t.i
+    while i > 0 and not doc[i - 1].whitespace_:
+        i -= 1
+    while j < len(doc) - 1 and not doc[j].whitespace_:
+        j += 1
+    return i != j and bool(_PATH.match(doc[i:j + 1].text.strip(".,;:!?()[]{}\"'“”„‘’«»")))
+
+
 def _role(t, lang: str) -> str | None:
     """What a word can be inside a term: its noun, or something that belongs to the noun."""
     if not any(c.isalpha() for c in t.text) or len(t.text) < 2 and not t.text.isupper():
         return None
     low = t.text.lower()
+    if t.like_url or t.like_email or "://" in low or low.startswith("www.") or _written_for_a_machine(t):
+        return None                                   # an address, a file name or a name out of a program is no word of a term
     stop = t.is_stop and low not in _STOP_BUT_FINE
     if t.pos_ in ("NOUN", "PROPN"):
-        return None if stop or t.lemma_.lower() in _META[lang] or low in _META[lang] else "noun"
+        if t.lemma_.lower() in _META[lang] or low in _META[lang]:
+            # these words speak about the text, not the subject. "term" after a noun is the exception: there it is a span
+            # of time or a condition, the thing itself ("renewal term", "lease term")
+            return "noun" if lang == "en" and t.lemma_.lower() == "term" and not stop and t.i > 0 and t.doc[t.i - 1].pos_ in ("NOUN", "PROPN") and not t.doc[t.i - 1].is_stop else None
+        return None if stop else "noun"
+    if lang == "en" and t.tag_ == "VBG" and not stop and any(c.i == t.i - 1 and c.dep_ == "compound" and c.pos_ in ("NOUN", "PROPN") for c in t.children):
+        return "noun"                                 # a noun and an -ing word that name an activity together: "load balancing", "incident handling"
     if lang == "en":
         if t.pos_ == "ADJ" or (t.tag_ in ("VBG", "VBN") and t.dep_ in ("amod", "compound")):
             return None if stop else "mod"
@@ -224,7 +252,11 @@ def _glossary_tables(blocks: list[dict]) -> list[tuple[str, str, dict]]:
     return out
 
 
-def scan(blocks: list[dict], limit: int = 200) -> dict:
+FAINT = 0.2                   # below ASK and from here: nothing by itself, but kept so that several files can speak for it together
+MOST_FAINT = 1500
+
+
+def scan(blocks: list[dict], limit: int = 200, floor: float | None = None, faint: bool = False) -> dict:
     """The candidate terms of a document, strongest first, and what was read on the way.
 
     Raises `nlp.Missing` where the language parts are not installed."""
@@ -262,6 +294,10 @@ def scan(blocks: list[dict], limit: int = 200) -> dict:
             people = {t.i for e in doc.ents if e.label_ in ("PERSON", "PER") for t in e if all(x.pos_ == "PROPN" for x in e)}
             # a name: what the model marks as an organisation or place and which holds a word ordinary language does not know (Riverbend, Auental)
             names = {t.i for e in doc.ents if e.label_ in ("ORG", "GPE", "LOC", "FAC", "NORP") for t in e if t.pos_ == "PROPN" and nlp.zipf(t.text, lang) < 3.0}
+            # a place or a person is a name whatever the word: Venice, Hong Kong, Pacioli
+            names |= {t.i for e in doc.ents if e.label_ in ("GPE", "LOC", "PERSON", "PER") for t in e if t.pos_ == "PROPN"}
+            # a date, a time or a count is no term: "14th century", "January", "three days"
+            names |= {t.i for e in doc.ents if e.label_ in ("DATE", "TIME", "CARDINAL", "ORDINAL", "PERCENT", "MONEY", "QUANTITY") for t in e}
             strong = {_key(s) for s in u["strong"]}
             for sent in doc.sents:
                 stats["sentences"] += 1
@@ -285,10 +321,33 @@ def scan(blocks: list[dict], limit: int = 200) -> dict:
                 for run in runs:
                     while run and _role(run[-1], lang) != "noun":
                         run = run[:-1]                # a term ends in its noun
+                    full = run
                     while run and _role(run[0], lang) == "mod" and (run[0].lemma_.lower() in _GENERIC_MOD[lang] or run[0].text.lower() in _GENERIC_MOD[lang]):
                         run = run[1:]                 # "the following items", "eine weitere Frist": the describing word says nothing
                     if not run:
                         continue
+                    extra = []
+                    if lang == "en" and len(full) == len(run) + 1 and len(full) <= 4:
+                        extra.append((full, "generic", " ".join(_word_key(t, lang, k == len(full) - 1) for k, t in enumerate(full))))      # ... unless the two keep coming back together: "general ledger", "main entry"
+                    for part, mark, key in extra:
+                        f = entry(key, lang, len(key.split()))
+                        f.count += 1
+                        f.alone += 1
+                        f.tail += 1
+                        f.forms[doc[part[0].i:part[-1].i + 1].text] += 1
+                        f.where[u["where"]] += 1
+                        f.where[mark] += 1
+                        if _key(doc[part[0].i:part[-1].i + 1].text) in strong:
+                            f.where["strong"] += 1
+                        if u["glossary"]:
+                            f.where["glossary"] += 1
+                        f.sections.add(u["section"])
+                        if u["page"]:
+                            f.pages.add(u["page"])
+                        if len(f.sentences) < 14:
+                            f.sentences.append((sent.text.strip(), u["page"], u["section"], part[-1].dep_, u["where"], part[0].i - sent.start <= 2))
+                        f.heads[part[-1].lemma_.lower()] += 1
+                        f.named += any(t.i in names for t in part)
                     run = run[-6:]
                     for j in range(len(run)):
                         if _role(run[j], lang) != "noun":
@@ -346,7 +405,7 @@ def scan(blocks: list[dict], limit: int = 200) -> dict:
             value = " ".join(row[0].split())
             if not 2 <= len(value) <= 60 or len(value.split()) > 5:
                 continue
-            key = _lookup(found, value, main, whole=True) or _add_plain(found, value, main, b)
+            key = _lookup(found, value, main, whole=True) or (_add_plain(found, value, main, b) if _nameable(value, main) else None)
             if key:
                 found[key].where["category"] += 1
                 found[key].forms[value] += 3
@@ -354,8 +413,9 @@ def scan(blocks: list[dict], limit: int = 200) -> dict:
                     hints.append((key, column))
     # a table of terms and meanings, and lines that read "Term: meaning"
     for term, meaning, b in _glossary_tables(blocks):
+        term = term.strip().rstrip(".:;,")              # "Reading pass." in a table cell is the name "Reading pass"
         # the table names the term itself: it is taken as written there, not as the last words of it that the grammar knows
-        key = _lookup(found, term, main, whole=True) or _add_plain(found, term, main, b)
+        key = _lookup(found, term, main, whole=True) or (_add_plain(found, term, main, b) if _nameable(" ".join(term.split()).strip(" " + _Q), main) else None)
         if key:
             found[key].where["glossary"] += 1
             found[key].forms[" ".join(term.split()).strip(" " + _Q)] += 5
@@ -422,7 +482,16 @@ def scan(blocks: list[dict], limit: int = 200) -> dict:
     for narrow, broad in hints:
         if narrow in found and broad in found and narrow != broad and found[narrow].broader is None:
             found[narrow].broader = broad
-    return {"terms": _rank(found, limit), **stats}
+    terms = _rank(found, limit, floor)
+    if not faint:
+        return {"terms": terms, **stats}
+    # the phrases that did not make the list: in short, for a reading of several files, where what is faint in each
+    # file may be clear across them
+    have = {t["key"] for t in terms}
+    rest = [{"key": t["key"], "lang": t["lang"], "name": t["name"], "count": t["count"], "score": t["score"],
+             "text": (t["evidence"][0]["text"][:200] if t["evidence"] else ""), "page": t["evidence"][0]["page"] if t["evidence"] else None}
+            for t in _rank(found, 100000, FAINT) if t["key"] not in have]
+    return {"terms": terms, "faint": rest[:MOST_FAINT], **stats}
 
 
 def _title_case(text: str) -> bool:
@@ -534,13 +603,44 @@ def _add_plain(found: dict, text: str, lang: str, block: dict, words: int = 6) -
     return key
 
 
+_FINITE = {"en": {"VBZ", "VBP", "VBD", "MD"}, "de": {"VVFIN", "VAFIN", "VMFIN"}}
+_NO_START = {"CCONJ", "SCONJ", "PRON", "ADP", "AUX", "INTJ", "PUNCT", "SYM"}
+_NO_END = {"CCONJ", "SCONJ", "PRON", "ADP", "AUX", "PART", "DET", "PUNCT", "SYM"}
+
+
+def _nameable(text: str, lang: str) -> bool:
+    """Whether words can be the name of a term at all, by their grammar: no sentence or piece of one (no verb in a
+    personal form, nothing after a full stop), nothing that opens with a joining or pointing word or a superlative,
+    and nothing that ends in a word that only leads on to the next ("… with the", "… provides an")."""
+    if re.search(r"(?:[^\W\d_]{3,}|\))[.!?]\s+\S", text) or len(text.split()) > 7 or any(_MACHINE.search(w) for w in text.split()) or not re.search(r"[^\W\d_]{2}", text):
+        return False                                  # more than one sentence, something written for a machine, or figures only
+    doc = nlp.get(lang)(text)
+    words = [t for t in doc if not t.is_space]
+    if not words:
+        return False
+    first, last = words[0], words[-1]
+    joined = "-" in text.split()[0]                   # "On-demand self-service": the first word is one word, whatever its parts are
+    if (first.pos_ in _NO_START and not joined) or last.pos_ in _NO_END or (first.pos_ == "DET" and len(words) == 1):
+        return False
+    if lang == "en" and first.tag_ in ("JJS", "RBS"):
+        return False
+    return not any(t.tag_ in _FINITE[lang] for t in words)
+
+
 def _named_term(found: dict, text: str, lang: str, unit: dict) -> str | None:
     """The phrase a document names outright (the headword of a definition): the phrase the grammar saw, or else the
     words as they are written. A term with "of" or a genitive inside (Einschränkung der Verarbeitung) is only got this way."""
     text = re.sub(rf"^(?:{'|'.join(sorted(_DET[lang], key=len, reverse=True))})\s+", "", " ".join(text.split()).strip(" " + _Q), flags=re.I)
+    if not re.search(r"(?:^|[\s.])[A-ZÄÖÜ]\.$", text):
+        text = text.rstrip(".:;,")                    # "Software as a Service (SaaS)." names "Software as a Service (SaaS)"; "U.S." keeps its stop
     if not 2 <= len(text) <= 90 or len(text.split()) > 7 or not any(c.isalpha() for c in text):
         return None
-    return _lookup(found, text, lang, whole=True) or _add_plain(found, text, lang, {"section": unit.get("section"), "page": unit.get("page")}, words=7)
+    known = _lookup(found, text, lang, whole=True)
+    if known:
+        return known
+    if not _nameable(text, lang):
+        return None                                   # not written as a name: a sentence in bold, a line of a list
+    return _add_plain(found, text, lang, {"section": unit.get("section"), "page": unit.get("page")}, words=7)
 
 
 def _other_name(found: dict, long: str, other: str, lang: str) -> None:
@@ -711,7 +811,7 @@ def _specific(f: _Found) -> float:
     return sum(each) / len(each) if each else 0.0
 
 
-def _rank(found: dict, limit: int) -> list[dict]:
+def _rank(found: dict, limit: int, floor: float | None = None) -> list[dict]:
     scored = []
     for key, f in found.items():
         words = key.split()
@@ -720,6 +820,8 @@ def _rank(found: dict, limit: int) -> list[dict]:
         # how often it stands for itself: all its uses, less the share that belongs to longer phrases that come back themselves
         if f.named >= max(1, f.count * 0.5) and not f.definition:
             continue                                  # the name of an organisation or a place, or a piece of one
+        if f.where["generic"] and f.count < 2 and not f.definition and not f.also and not f.where["strong"]:
+            continue                                  # words that stand together once: a free combination, not a term
         longer = [(k, found[k].count) for k in f.inside if k in found and found[k].count >= 2]
         own = f.count - (sum(n for _, n in longer) / len(longer) if longer else 0)       # C-value: less the average use of the longer phrases it is part of
         own = max(0.0, own)
@@ -767,6 +869,12 @@ def _rank(found: dict, limit: int) -> list[dict]:
             # of two words (a describing word and a noun: the language forms its terms as one word), about as few.
             # in a section of definitions every term is listed once by design: how often it stands says nothing there
             apart = f.where["strong"] or f.where["heading"] or f.where["thead"] or f.where["category"] or f.where["glossary"]
+            if f.forms and len(f.forms.most_common(1)[0][0].split()) >= (2 if f.lang == "de" else 3) and not (f.where["strong"] or f.where["heading"] or f.where["thead"] or f.where["category"]):
+                # In a section of definitions the terms defined are listed once by design. The other phrases of those
+                # definitions are ordinary text, and standing in such a section says nothing for them: for a German phrase
+                # of two words and more, for an English one of three and more (measured: an English pair of words used
+                # once in a definition is a term about as often as not, so it keeps the benefit of the doubt).
+                apart = 0
             if f.tail == 0 and f.alone == 0:
                 score *= 0.3                          # never the end of its run of words: a piece that lacks the noun the run is about
             length = len(f.forms.most_common(1)[0][0].split()) if f.forms else f.n      # as written: "multi-tenant model" is two words
@@ -778,10 +886,22 @@ def _rank(found: dict, limit: int) -> list[dict]:
                 elif f.alone and spec >= 1.0:
                     score *= 1.25                     # one rare word standing by itself: in German usually a compound, and those are the terms
         scored.append((score, f, why, own, spec))
+    # An English word that the document uses almost only inside longer phrases which are terms themselves is a piece of
+    # those terms, not a term of its own: "infrastructure" beside "cloud infrastructure" and "infrastructure as a service".
+    # (German writes such terms as one word; there the single word is the term.)
+    offered = {f.key for score, f, *_ in scored if score >= KEEP or f.definition or f.also}
+    again = []
+    for score, f, why, own, spec in scored:
+        if f.lang == "en" and f.n == 1 and not f.definition and not f.also and not f.where["strong"] and f.inside:
+            held = sum(n for run, n in f.inside.items() if run in offered)
+            if held >= 0.5 * f.count and f.alone <= 0.2 * f.count:      # at least half its uses inside such terms, at most a fifth by itself
+                score *= 0.3
+        again.append((score, f, why, own, spec))
+    scored = again
     scored.sort(key=lambda x: (-x[0], x[1].key))
     out, names = [], {}
     for score, f, why, own, spec in scored:
-        if score < ASK and not f.definition and not f.also:
+        if score < (ASK if floor is None else floor) and not f.definition and not f.also:
             continue
         name = _name(f)
         # the sentences that say most: a defining one first, then where it is the subject, from different sections

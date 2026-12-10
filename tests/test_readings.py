@@ -106,3 +106,27 @@ def test_the_model_is_asked_once_per_term_for_the_whole_batch_several_questions_
     terms = {t["name"]: t for t in client.get("/api/readings/result").json()["terms"]}
     assert terms["Courier run"]["definition"] == "Defined by the stand-in." and terms["Courier run"]["origin"] == "assistant"
     assert terms["Branch desk"]["dropped"] is True and st["leftOut"] >= 1 and terms["Hold request"]["origin"] == "document"      # left out, and kept apart in the list
+
+
+def test_what_is_faint_in_each_file_can_be_clear_across_them():
+    from ontodesk.core import readings as rd, termscan
+
+    def faint(name, score):
+        return {"key": name.lower(), "lang": "en", "name": name, "count": 1, "score": score, "text": f"The {name.lower()} is checked each week.", "page": None}
+
+    def listed(name, score, weak):
+        return {"key": name.lower(), "lang": "en", "name": name, "also": [], "count": 2, "sections": 1, "score": score, "weak": weak, "sure": False, "definition": "",
+                "evidence": [{"text": f"A {name.lower()} is kept.", "page": None, "section": ""}], "why": [], "broader": None}
+    files = [("stacks.pdf", {"terms": [listed("Hold shelf", 2.0, False), listed("Day locker", 0.7, True)], "faint": [faint("Courier run", 0.5), faint("Reading slip", 0.3), faint("Night box", 0.45)]}),
+             ("desk.pdf", {"terms": [listed("Day locker", 0.6, True)], "faint": [faint("Courier run", 0.4), faint("Night box", 0.4)]}),
+             ("branch.pdf", {"terms": [], "faint": [faint("Courier run", 0.4), faint("Reading slip", 0.3)]})]
+    got = {t["name"]: t for t in rd.pool(files)}
+    assert 0.5 + 0.4 + 0.4 >= termscan.KEEP > 0.45 + 0.4
+    assert not got["Hold shelf"]["weak"]                                    # one file offers it
+    assert not got["Day locker"]["weak"]                                    # two files list it, each only weakly
+    assert not got["Courier run"]["weak"] and not got["Courier run"]["sure"] and got["Courier run"]["files"] == ["stacks.pdf", "desk.pdf", "branch.pdf"]      # faint in three files, together over the bar: offered, not ticked
+    assert got["Courier run"]["evidence"] and "in 3 files" in got["Courier run"]["why"]
+    assert "Night box" not in got and "Reading slip" not in got            # faint, and the files together do not carry it
+    # one file alone: nothing changes
+    alone = {t["name"]: t for t in rd.pool(files[:1])}
+    assert set(alone) == {"Hold shelf", "Day locker"} and alone["Day locker"]["weak"]

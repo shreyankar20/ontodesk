@@ -113,8 +113,8 @@ def contents() -> dict:
     try:
         from ontodesk.versions import gitrepo
         if gitrepo.top() is not None:
-            code, out, _ = gitrepo.run("status", "--porcelain", check=False)
-            tags = gitrepo.run("tag", "--list", check=False)[1].split()
+            (code, out, _), tagged = gitrepo._together(lambda: gitrepo.run("status", "--porcelain", check=False), lambda: gitrepo.run("tag", "--list", check=False))
+            tags = tagged[1].split()
             repo = {"changed": len([ln for ln in out.splitlines() if ln.strip()]) if code == 0 else 0, "tags": tags[-20:]}
     except Exception:                                 # noqa: BLE001
         repo = None

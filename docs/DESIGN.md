@@ -147,6 +147,7 @@ and tells the browser to check for a new copy on every load.
 | `workspace/vocabulary.ttl` | The terms and their trees, as SKOS |
 | `workspace/.ontodesk/mappings.json` | The mappings; no data and no passwords |
 | `workspace/.ontodesk/published.json` | The list of published versions |
+| `workspace/.ontodesk/layouts/` | Where the nodes of each view were placed, so a file opens in the shape it was left in |
 | State folder | Unsaved drafts, so they survive a restart |
 | Ontology folder (optional) | The actual ontology files; written only by Export |
 

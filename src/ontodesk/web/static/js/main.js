@@ -136,6 +136,7 @@ $('#ctxMenu').addEventListener('click', e => e.stopPropagation());
 $('#ctxMenu').addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#ctxMenu')) hideCtx(); });
 $('#resetBtn').addEventListener('click', () => { if (S) setMode('explore'); });
+$('#arrangeBtn').addEventListener('click', arrangeAgain);
 $('#optType').addEventListener('change', () => { if (S) { S.token++; S.selected = null; renderGraph(true); renderOverview(); clearSourceHighlight(); } });
 $('#optLabels').addEventListener('change', () => {
   if (!S || !edgesDS) return;

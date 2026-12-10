@@ -6,8 +6,9 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from ontodesk.core import layouts
 from ontodesk.core.sparql import run_sparql, SPARQL_MAX_ROWS
-from ontodesk.core.store import get_model, parse_file_ids
+from ontodesk.core.store import get_model, parse_file_ids, write_guard
 
 router = APIRouter()
 
@@ -22,6 +23,30 @@ class SparqlRequest(BaseModel):
     limit: int = Field(1000, ge=1, le=SPARQL_MAX_ROWS)
 
 
+
+
+class LayoutRequest(BaseModel):
+    files: list[str] = Field(..., min_length=1, max_length=20)
+    positions: dict[str, list[float]] = Field(default_factory=dict)
+
+
+@router.get("/api/layout")
+def layout(files: str = Query(..., description="Comma-separated file ids shown together")) -> dict:
+    """Where the nodes of this view were placed last time."""
+    return {"positions": layouts.read(parse_file_ids(files))}
+
+
+@router.put("/api/layout")
+def keep_layout(req: LayoutRequest, request: Request) -> dict:
+    write_guard(request)
+    return {"kept": layouts.write(parse_file_ids(",".join(req.files)), req.positions)}
+
+
+@router.delete("/api/layout", status_code=204)
+def forget_layout(request: Request, files: str = Query(...)) -> Response:
+    write_guard(request)
+    layouts.forget(parse_file_ids(files))
+    return Response(status_code=204)
 
 
 @router.get("/api/graph")

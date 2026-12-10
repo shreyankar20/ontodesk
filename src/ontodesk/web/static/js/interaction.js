@@ -78,20 +78,31 @@ function placeNode(id, x, y) {
 }
 function restoreMovedNow(except = null) {
   if (!S || !S.moved || !network) return;
+  const stay = except instanceof Set ? except : new Set(except == null ? [] : [String(except)]);
   const here = network.getPositions();
   for (const [id, p] of [...S.moved]) {
-    if (id === except) continue;                      // the node now selected stays under the pointer; it returns later
+    if (stay.has(String(id))) continue;               // the node now selected stays under the pointer; it returns later
     if (here[id]) placeNode(id, p.x, p.y);
     S.moved.delete(id);
   }
 }
-function restoreMoved() { return quietDraw(() => restoreMovedNow()); }
-function gatherNeighbours(key) { return quietDraw(() => gatherNeighboursNow(key)); }
-function gatherNeighboursNow(key) {
+function restoreMoved() { return moving(() => quietDraw(() => restoreMovedNow())); }
+function gatherNeighbours(key, hub) { return moving(() => quietDraw(() => gatherNeighboursNow(key, hub))); }
+function gatherNeighboursNow(key, hub = null) {
   if (!network || !nodesDS.get(key)) return false;
-  restoreMovedNow(key);
-  const ids = [...new Set(network.getConnectedNodes(key).map(String))].filter(id => !id.startsWith('lit:') && id !== String(key));
-  if (!ids.length) return false;
+  // Stepping from a node (the hub) to one of its neighbours keeps the hub's other neighbours lit. They stay where
+  // they were gathered, around the hub: sent home they could lie far across the graph, at the end of long lines.
+  const stay = new Set([String(key)]);
+  const withHub = hub != null && String(hub) !== String(key) && !!nodesDS.get(hub);
+  if (withHub) { stay.add(String(hub)); for (const n of network.getConnectedNodes(hub)) stay.add(String(n)); }
+  restoreMovedNow(stay);
+  const ids = [...new Set(network.getConnectedNodes(key).map(String))].filter(id => !id.startsWith('lit:') && !stay.has(id));
+  const hubAt = withHub ? network.getPositions([hub])[hub] : null;
+  if (!ids.length) {
+    if (!withHub) return false;
+    network.fit({ nodes: [key, hub], minZoomLevel: 0.62, maxZoomLevel: 1.1, animation: glide(450) });
+    return true;
+  }
   const pos = network.getPositions([key, ...ids]);
   const c = pos[key];
   if (!c) return false;
@@ -100,13 +111,27 @@ function gatherNeighboursNow(key) {
   if (!all.length) return false;
   const byAngle = all.map(id => [Math.atan2(pos[id].y - c.y, pos[id].x - c.x), id]).sort((a, b) => a[0] - b[0]);
   // room for each name along the ring; two alternating radii keep neighbouring names apart
-  const radius = Math.max(190, Math.min(430, (byAngle.length * 52) / (2 * Math.PI)));
-  const step = (Math.PI * 2) / byAngle.length;
   if (!S.moved) S.moved = new Map();
+  const n = byAngle.length;
+  if (hubAt) {
+    // beside a hub: the new neighbours fan out on the side away from it, clear of the hub's own ring
+    const out = Math.atan2(c.y - hubAt.y, c.x - hubAt.x), arc = Math.min(Math.PI * 1.15, Math.max(0.6, n * 0.34));
+    const radius = Math.max(170, Math.min(430, (n * 52) / arc));
+    byAngle.forEach(([, id], i) => {
+      const a = n === 1 ? out : out - arc / 2 + (i / (n - 1)) * arc;
+      const r = radius + (n < 6 ? 0 : (i % 2) * 64);
+      if (!S.moved.has(id)) S.moved.set(id, { x: pos[id].x, y: pos[id].y });
+      placeNode(id, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r);
+    });
+    network.fit({ nodes: [key, hub, ...all], minZoomLevel: 0.5, maxZoomLevel: 1.1, animation: glide(450) });
+    return true;
+  }
+  const radius = Math.max(190, Math.min(430, (n * 52) / (2 * Math.PI)));
+  const step = (Math.PI * 2) / n;
   byAngle.forEach(([angle, id], i) => {
     // few nodes: keep the direction each came from; many: spread them evenly so they do not pile up
-    const a = byAngle.length < 6 ? angle : -Math.PI + i * step;
-    const r = radius + (byAngle.length < 6 ? 0 : (i % 2) * 64);
+    const a = n < 6 ? angle : -Math.PI + i * step;
+    const r = radius + (n < 6 ? 0 : (i % 2) * 64);
     if (!S.moved.has(id)) S.moved.set(id, { x: pos[id].x, y: pos[id].y });
     placeNode(id, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r);
   });
@@ -304,7 +329,7 @@ async function selectNode(key, { focus = false, fromSource = false, nb = null, k
   const drawn = nodesDS && nodesDS.get(key);
   removeSatellites();
   if (drawn) {
-    const gathered = gatherNeighbours(key);       // neighbours on a ring around it, the view fitted to them
+    const gathered = gatherNeighbours(key, hub);  // neighbours on a ring around it, the view fitted to them
     highlightSelection(S.selected, true);
     if (!gathered && focus) {
       const around = nb ? nb.warm.filter(id => nodesDS.get(id)) : [];

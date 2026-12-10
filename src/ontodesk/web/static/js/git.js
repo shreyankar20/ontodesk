@@ -27,14 +27,23 @@ function startGit() {
     btn.classList.toggle('has', bits.length > 0);
     btn.title = (st.via ? `Git in WSL (${st.via}). ` : '') + `Branch ${st.branch}: ${count(st.changed.length, 'changed file')} here, ${count(st.ahead, 'commit')} to push, ${count(st.behind, 'commit')} to pull`;
   }
-  async function refresh() {
-    try { st = await api('/api/git'); } catch (_) { st = null; }
-    paintButton();
-    if (R.renderEditBar) R.renderEditBar();          // saving looks different in a workspace that is a repository
-    return st;
+  // Asking Git is slow on Windows. Several parts of the page ask at the same moment (the button, Home, a switch of
+  // workspace): they share one question, and an answer of the last two seconds is good for those who only read it.
+  let asking = null, askedAt = 0;
+  function refresh() {
+    if (asking) return asking;
+    asking = (async () => {
+      try { st = await api('/api/git'); } catch (_) { st = null; }
+      askedAt = Date.now(); asking = null;
+      paintButton();
+      if (R.renderEditBar) R.renderEditBar();          // saving looks different in a workspace that is a repository
+      return st;
+    })();
+    return asking;
   }
   R.gitOn = () => !!(st && st.repo);
   R.gitRefresh = refresh;
+  R.gitRecent = () => (asking || (Date.now() - askedAt < 2000 ? Promise.resolve(st) : refresh()));
   R.gitOpen = () => btn.click();
 
   const KIND = { changed: 'changed', added: 'new', removed: 'removed' };

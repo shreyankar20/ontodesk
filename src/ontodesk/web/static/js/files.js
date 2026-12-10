@@ -331,6 +331,8 @@ async function viewFiles(ids, { reload = false, reselect = null } = {}) {
   const seq = ++viewSeq;  // a slower earlier request must not overwrite the file the user picked last
   let g;
   $('#progress').hidden = false; $('#progressPct').textContent = 'loading';
+  // with a new view comes where its nodes were placed last time; a reload keeps the places it has
+  const kept = reload ? null : api('/api/layout?files=' + ids.map(encodeURIComponent).join(',')).catch(() => null);
   try { g = await api('/api/graph?files=' + ids.map(encodeURIComponent).join(',')); }
   catch (err) { if (seq === viewSeq) { $('#progress').hidden = true; toast('Could not load graph: ' + err.message, true); } return; }
   if (seq !== viewSeq) return;
@@ -349,6 +351,10 @@ async function viewFiles(ids, { reload = false, reselect = null } = {}) {
     mode: 'all', visible: new Set(), base: new Set(), exp: new Map(), addedBy: new Map(), manual: new Set(), viaEdge: new Set(),
     adj: new Map(), fullDegree: new Map(), prefixes: g.prefixes || {}
   };
+  const was = kept ? await kept : null;
+  if (seq !== viewSeq) return;
+  S.savedLayout = old ? old.savedLayout : (was && was.positions && Object.keys(was.positions).length ? was.positions : null);
+  S.heavy = old ? old.heavy : false;
   initExplore(!!old);
   if (old) {
     const keep = set => new Set([...set].filter(id => S.nodes.has(id)));

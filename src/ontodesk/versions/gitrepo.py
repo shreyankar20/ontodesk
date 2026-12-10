@@ -253,6 +253,28 @@ def _safe_url(url: str) -> str:
 
 
 _refused: list[str] = []                           # why Git would not read the workspace folder, when it said so
+# Starting Git is slow on Windows (and slower through WSL), so what cannot change while the app runs is asked once:
+# where the repository of a workspace is, where its own folder is, and whether the app's folders are kept out of it.
+_where_is: dict[str, dict] = {}
+
+
+def _located(root: Path) -> dict | None:
+    """The repository a folder is in, and that repository's own folder: one question to Git, then remembered."""
+    key = str(root)
+    known = _where_is.get(key)
+    if known is not None and (known["repo"] / ".git").exists():
+        return known
+    _where_is.pop(key, None)
+    code, out, err = run("rev-parse", "--show-toplevel", "--absolute-git-dir", cwd=root, check=False)
+    lines = out.strip().splitlines()
+    if code != 0 or len(lines) < 2:
+        if "dubious ownership" in err:
+            _refused.append("owner")
+        return None
+    repo = _path(lines[0].strip(), root)
+    found = {"repo": repo, "git_dir": _path(lines[1].strip(), repo), "ignored": None, "excluded": False}
+    _where_is[key] = found
+    return found
 
 
 def top() -> Path | None:
@@ -260,17 +282,19 @@ def top() -> Path | None:
     _refused.clear()
     if store.WORKSPACE.root is None or _ready():
         return None
-    code, out, err = run("rev-parse", "--show-toplevel", check=False)
-    if code != 0 or not out.strip():
-        if "dubious ownership" in err:
-            _refused.append("owner")
-        return None
     root = _root()
-    repo = _path(out.strip(), root)
+    found = _located(root)
+    if found is None:
+        return None
+    repo = found["repo"]
     # A workspace folder that a surrounding repository ignores is not part of that repository (the app's own
     # `workspace` folder inside a checkout of the app is the usual case): its files would never be committed there.
-    if repo.resolve() != root.resolve() and run("check-ignore", "-q", "--", str(root / "probe.ttl"), check=False)[0] == 0:
-        return None
+    if repo.resolve() != root.resolve():
+        # asked until the answer is "it belongs to the repository", which is then remembered
+        if found["ignored"] is not False:
+            found["ignored"] = run("check-ignore", "-q", "--", str(root / "probe.ttl"), check=False)[0] == 0
+        if found["ignored"]:
+            return None
     return repo
 
 
@@ -283,6 +307,11 @@ def trust() -> dict:
 
 def _exclude_ours(repo: Path) -> None:
     """Keep the app's own folders out of the repository, without touching the .gitignore people share."""
+    known = next((k for k in _where_is.values() if k["repo"] == repo), None)
+    if known is not None:
+        if known["excluded"]:
+            return
+        known["excluded"] = True
     code, out, _ = run("rev-parse", "--git-path", "info/exclude", cwd=repo, check=False)
     if code != 0:
         return
@@ -331,6 +360,67 @@ def _file_row(repo: Path, path: str, state: str, old: bytes | None, new: bytes |
     return row
 
 
+def _status(repo: Path) -> dict:
+    """Branch, shared branch, how far ahead and behind, and the changed files: one question to Git."""
+    _, out, _ = run("status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", cwd=repo, check=False)
+    got = {"branch": "", "has_commits": True, "upstream": "", "ahead": 0, "behind": 0, "entries": []}
+    parts = out.split("\0")
+    i = 0
+    while i < len(parts):
+        entry = parts[i]
+        i += 1
+        if entry.startswith("# branch.oid "):
+            got["has_commits"] = entry[13:].strip() != "(initial)"
+        elif entry.startswith("# branch.head "):
+            got["branch"] = "HEAD" if entry[14:].strip() == "(detached)" else entry[14:].strip()
+        elif entry.startswith("# branch.upstream "):
+            got["upstream"] = entry[18:].strip()
+        elif entry.startswith("# branch.ab "):
+            m = re.match(r"\+(\d+) -(\d+)", entry[12:].strip())
+            if m:
+                got["ahead"], got["behind"] = int(m.group(1)), int(m.group(2))
+        elif entry.startswith("? "):
+            got["entries"].append(("??", entry[2:]))
+        elif entry[:2] in ("1 ", "2 ", "u "):
+            fields = {"1": 8, "2": 9, "u": 10}[entry[0]]
+            bits = entry.split(" ", fields)
+            if len(bits) > fields:
+                got["entries"].append((bits[1].replace(".", " "), bits[fields]))
+            if entry[0] == "2":
+                i += 1                               # the old name of a renamed file follows
+    return got
+
+
+def _show_many(repo: Path, wanted: list[tuple[str, str]]) -> dict[tuple[str, str], bytes | None]:
+    """Several files as they are in a commit, with one start of Git instead of one each."""
+    wanted = [w for w in dict.fromkeys(wanted) if "\n" not in w[1]]
+    if not wanted:
+        return {}
+    done = _start(["cat-file", "--batch"], repo, data="".join(f"{ref}:{path}\n" for ref, path in wanted).encode("utf-8"))
+    raw, at, found = done.stdout, 0, {}
+    for want in wanted:
+        end = raw.find(b"\n", at)
+        if done.returncode != 0 or end < 0:
+            found[want] = _show(repo, *want)          # an answer that cannot be read: ask for this one by itself
+            continue
+        head = raw[at:end].split(b" ")
+        at = end + 1
+        if len(head) == 3 and head[2].isdigit():
+            size = int(head[2])
+            found[want] = raw[at:at + size] if head[1] == b"blob" else None
+            at += size + 1
+        else:
+            found[want] = None                       # "… missing": the file is not in that commit
+    return found
+
+
+def _together(*jobs):
+    """Run questions to Git side by side: each start of Git is slow on Windows, so they should not wait for each other."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=max(1, len(jobs))) as pool:
+        return [f.result() for f in [pool.submit(job) for job in jobs]]
+
+
 def state() -> dict:
     """Everything the Git screen shows: is there a repository, where it stands against the shared one, and what changed here."""
     why = _ready() if store.WORKSPACE.root is not None else ("" if shutil.which("git") else "Git is not installed on this computer. Install it from https://git-scm.com and start the app again.")
@@ -340,52 +430,48 @@ def state() -> dict:
     if repo is None:
         return {"available": True, "repo": False, "passphrase": has_passphrase(), "refused": bool(_refused)}
     _exclude_ours(repo)
-    get = lambda *a: run(*a, cwd=repo, check=False)[1].strip()        # noqa: E731
-    branch = get("rev-parse", "--abbrev-ref", "HEAD")
-    has_commits = run("rev-parse", "--verify", "HEAD", cwd=repo, check=False)[0] == 0
-    upstream = get("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
-    remote = _safe_url(get("remote", "get-url", "origin"))
-    ahead = behind = 0
-    if upstream:
-        counts = get("rev-list", "--left-right", "--count", f"HEAD...{upstream}").split()
-        if len(counts) == 2:
-            ahead, behind = int(counts[0]), int(counts[1])
+    st = _status(repo)
+    has_commits, upstream, behind = st["has_commits"], st["upstream"], st["behind"]
     # what differs from the last commit: one row per file, with its terms
-    changed = []
-    _, out, _ = run("status", "--porcelain=v1", "-z", "--untracked-files=all", cwd=repo, check=False)
-    parts = out.split("\0")
-    i = 0
-    while i < len(parts):
-        entry = parts[i]
-        i += 1
-        if len(entry) < 4:
-            continue
-        xy, path = entry[:2], entry[3:]
-        if "R" in xy or "C" in xy:
-            i += 1                                   # the old name of a renamed file follows
+    rows = []
+    for xy, path in st["entries"]:
         if any(path.startswith(o) or f"/{o}" in "/" + path for o in OURS):
             continue
         conflict = "U" in xy or xy in ("AA", "DD")
-        kind = "conflict" if conflict else _STATE.get(xy[1] if xy[1] != " " else xy[0], "changed")
-        full = repo / path
-        new = full.read_bytes() if full.is_file() else None
-        changed.append(_file_row(repo, path, kind, _show(repo, "HEAD", path) if has_commits and kind != "new" else None, new))
-    # what others pushed that is not here yet (as of the last time the shared repository was looked at)
-    incoming = []
-    if upstream and behind:
-        _, out, _ = run("diff", "--name-status", "-z", f"HEAD...{upstream}", cwd=repo, check=False)
+        rows.append((path, "conflict" if conflict else _STATE.get(xy[1] if xy[1] != " " else xy[0], "changed")))
+
+    def settings() -> dict:
+        out = run("config", "--get-regexp", r"^(user\.name|user\.email|pull\.rebase|remote\.origin\.url)$", cwd=repo, check=False)[1]
+        return {k.lower(): v for k, _, v in (line.partition(" ") for line in out.splitlines() if line.strip())}      # a later line (the repository's own) wins
+
+    def history() -> list:
+        if not has_commits:
+            return []
+        out = run("log", "-15", "--format=%h%x1f%an%x1f%aI%x1f%s", cwd=repo, check=False)[1]
+        return [dict(zip(("id", "who", "when", "what"), line.split("\x1f"))) for line in out.splitlines() if line.count("\x1f") == 3]
+
+    def before() -> dict:
+        return _show_many(repo, [("HEAD", path) for path, kind in rows if has_commits and kind != "new"])
+
+    def theirs() -> list:
+        # what others pushed that is not here yet (as of the last time the shared repository was looked at)
+        if not (upstream and behind):
+            return []
+        out = run("diff", "--name-status", "-z", f"HEAD...{upstream}", cwd=repo, check=False)[1]
         bits = [b for b in out.split("\0") if b]
-        for k in range(0, len(bits) - 1, 2):
-            st, path = bits[k][:1], bits[k + 1]
-            incoming.append(_file_row(repo, path, _STATE.get(st, "changed"), _show(repo, "HEAD", path), _show(repo, upstream, path)))
-    log = []
-    if has_commits:
-        _, out, _ = run("log", "-15", "--format=%h%x1f%an%x1f%aI%x1f%s", cwd=repo, check=False)
-        log = [dict(zip(("id", "who", "when", "what"), line.split("\x1f"))) for line in out.splitlines() if line.count("\x1f") == 3]
-    return {"available": True, "repo": True, "via": _via(repo), "passphrase": has_passphrase(), "folder": repo.name, "branch": branch if has_commits or branch != "HEAD" else get("symbolic-ref", "--short", "HEAD"),
-            "remote": remote, "upstream": upstream, "ahead": ahead, "behind": behind, "changed": changed, "incoming": incoming, "log": log,
-            "name": get("config", "user.name"), "email": get("config", "user.email"), "busy": _busy(repo), "checked": _checked(repo),
-            "pullMode": "rebase" if get("config", "--get", "pull.rebase") == "true" else "merge"}
+        pairs = [(bits[k][:1], bits[k + 1]) for k in range(0, len(bits) - 1, 2)]
+        blobs = _show_many(repo, [(ref, path) for _, path in pairs for ref in ("HEAD", upstream)])
+        return [_file_row(repo, path, _STATE.get(kind, "changed"), blobs.get(("HEAD", path)), blobs.get((upstream, path))) for kind, path in pairs]
+
+    conf, log, old, incoming = _together(settings, history, before, theirs)
+    changed = []
+    for path, kind in rows:
+        full = repo / path
+        changed.append(_file_row(repo, path, kind, old.get(("HEAD", path)), full.read_bytes() if full.is_file() else None))
+    return {"available": True, "repo": True, "via": _via(repo), "passphrase": has_passphrase(), "folder": repo.name, "branch": st["branch"],
+            "remote": _safe_url(conf.get("remote.origin.url", "")), "upstream": upstream, "ahead": st["ahead"], "behind": behind, "changed": changed, "incoming": incoming, "log": log,
+            "name": conf.get("user.name", ""), "email": conf.get("user.email", ""), "busy": _busy(repo), "checked": _checked(repo),
+            "pullMode": "rebase" if conf.get("pull.rebase", "") == "true" else "merge"}
 
 
 def _need_repo() -> Path:
@@ -819,6 +905,9 @@ def commit_chosen(message: str, files: list[dict]) -> dict:
 # ---------------------------------------------------------------- merge, rebase, and choosing a side where both changed
 
 def _git_dir(repo: Path) -> Path:
+    known = next((k for k in _where_is.values() if k["repo"] == repo), None)
+    if known is not None:
+        return known["git_dir"]
     out = run("rev-parse", "--absolute-git-dir", cwd=repo, check=False)[1].strip()
     return _path(out, repo) if out else repo / ".git"
 

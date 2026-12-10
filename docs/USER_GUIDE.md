@@ -90,6 +90,11 @@ Type in the search box (or press `/`), or click a row in the Browser, or click a
 | See the whole picture | **Fit** |
 | Start again | **Reset view** |
 | Draw every node | **Show everything** (large files open in schema view) |
+| Compute a new layout | **View → Arrange again** |
+
+The layout is kept: a file opens in the shape you left it, and a node you drag stays where you put it.
+Selecting a term moves the view to it and brings its neighbours onto a ring around it; they go back when the
+selection moves on.
 
 ## 5. Edit a term
 
@@ -598,7 +603,14 @@ in the background while you work anywhere in the app.
   in several files is one row; its evidence names each file, and where two documents define it differently both
   definitions are shown, with **use this** beside the other one.
 - The list can be narrowed to one file. What you add leaves the list; the rest waits, also after the app is closed.
+- A phrase that is too faint in each file alone is offered when several files use it and together carry it. It comes
+  without a tick and says in how many files it stands.
 - A file that was read before (the same content) is not read again.
+- **A zip of documents** is taken as the files in it: every PDF, Word, PowerPoint, Excel, CSV, web page and text
+  file, in whatever folder it lies, and from a zip inside the zip (two levels deep). As soon as the zip is chosen the
+  window says how many documents it holds and lists the files left out with the reason. A term's evidence names the
+  file with its folder. A zip may be up to 500 MB and each file in it up to 20 MB; a zip with a password is refused.
+- Up to 200 files are read in one go.
 - Closing the app stops a reading. Files that were finished are kept; **Read the rest** takes up the others.
 
 ## 12. Keep things safe

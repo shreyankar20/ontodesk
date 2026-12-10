@@ -17,6 +17,7 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 |---|---|
 | Terms | Each term has a name, a definition, other names, a source and a status: draft, reviewed or approved. Kept as SKOS in `vocabulary.ttl` |
 | Read documents | Terms and their definitions are found in PDF, Word and PowerPoint files, spreadsheets, web pages, scans and pictures, in English and German, on your computer |
+| Read a zip | A zip of documents is read as the files in it, through all its folders and inner zips, up to 200 files in one go; what is left out is listed with the reason |
 | Review list | Proposed terms with relevance and how often they stand in the text; tick what to keep |
 | Import and export | Excel and SKOS in both directions; a changed workbook comes back as changes to review |
 | Duplicates | Finds terms that mean the same and merges them |
@@ -54,7 +55,8 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 | Graph | Classes, properties, individuals and the ontology header drawn as a graph, coloured by kind and by type |
 | Schema view | Large files open showing the schema only; expand a node to reveal its neighbours a batch at a time, collapse it again |
 | Show everything | Draws every node at once |
-| Neighbours come to you | Selecting a node arranges its neighbours around it and fades everything else |
+| Neighbours come to you | Selecting a node arranges its neighbours around it and fades everything else; the move is animated where the graph is drawn fast enough |
+| Layout kept | A file opens in the shape it was left in; dragged nodes stay; **Arrange again** computes a new layout |
 | Legend | Counts per kind; tick a kind to hide or show it; click a type to highlight its individuals |
 | Search | Find a term by name or label (`/` jumps to the search box) |
 | Browser | Trees of classes, object properties and data properties, and a list of individuals, each with a filter |

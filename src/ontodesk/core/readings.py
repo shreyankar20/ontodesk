@@ -26,7 +26,7 @@ from ontodesk.core import taxonomy, assist_terms, assistant, docs, nlp, store, t
 from ontodesk.core.store import ApiError, now_iso
 from ontodesk.versions import workspace as wsmod
 
-VERSION = 6                    # of what a file gives: raised when the reading changes, so kept results are made anew
+VERSION = 10                    # of what a file gives: raised when the reading changes, so kept results are made anew
 MAX_FILES = 30
 ASK_AT_ONCE = 4                # questions to an outside model that are under way together
 KINDS = (".pdf", ".docx", ".pptx", ".html", ".htm", ".txt", ".md", ".csv", ".tsv", ".xlsx", ".xlsm")
@@ -91,11 +91,14 @@ def state() -> dict:
         waiting = 0
     return {**{k: s.get(k) for k in ("status", "step", "plain", "model", "asked", "answered", "leftOut", "skipped", "error", "started", "finished", "doing", "outside")},
             "files": [{k: f.get(k) for k in ("id", "name", "state", "error", "words", "pages", "terms", "scanned", "pictures", "kept", "notes")} for f in files],
-            "percent": 100 if s.get("status") == "done" else int(100 * min(0.99, part)), "toReview": waiting, "running": live}
+            "percent": 100 if s.get("status") == "done" else int(100 * min(0.99, part)), "toReview": waiting, "running": live,
+            "leftOutFiles": s.get("leftOutFiles") or []}
 
 
-def add(files: list[tuple[str, bytes]], plain: bool) -> dict:
-    """Put files in the queue and start reading, or let a reading that is under way take them too."""
+def add(files: list[tuple], plain: bool, left: list[dict] | None = None) -> dict:
+    """Put files in the queue and start reading, or let a reading that is under way take them too. A file is its
+    name and its content, or its name and a way to get the content (the files of an archive are fetched one at a
+    time). `left` names files that were handed over but are not read, with the reason: they are listed with the batch."""
     if store.WORKSPACE.root is None:
         raise ApiError(400, "no_workspace", "Reading files needs a workspace.")
     s = assistant.settings()
@@ -107,22 +110,26 @@ def add(files: list[tuple[str, bytes]], plain: bool) -> dict:
         fresh = st.get("status") in ("none", "done", None) and not _running(root)
         if fresh:                                    # a new batch: the files of the last one are gone, its list stays until it is dealt with
             shutil.rmtree(_dir(root) / "in", ignore_errors=True)
-            st = {"files": [], "status": "none"}
+            st = {"files": [], "status": "none", "leftOutFiles": []}
         have = {f["sha"] for f in st["files"]}
         bad = [name for name, _ in files if not name.lower().endswith(KINDS)]
         if bad:
             raise ApiError(415, "bad_file", f"{bad[0]} cannot be read this way. Files read in the background are PDF, Word, PowerPoint, Excel, CSV, HTML or text.")
         if len(st["files"]) + len(files) > MAX_FILES:
-            raise ApiError(413, "too_many", f"At most {MAX_FILES} files are read in one go.")
+            raise ApiError(413, "too_many", f"That makes {len(st['files']) + len(files):,} files. At most {MAX_FILES} are read in one go: hand them over in parts.")
         (_dir(root) / "in").mkdir(parents=True, exist_ok=True)
         for name, data in files:
+            if callable(data):
+                data = data()                        # out of an archive: fetched now, one at a time
             sha = hashlib.sha256(data).hexdigest()
             if sha in have or not data.strip():
                 continue                             # the same file twice, or an empty one
             have.add(sha)
             fid = uuid.uuid4().hex[:10]
             (_dir(root) / "in" / fid).write_bytes(data)
-            st["files"].append({"id": fid, "name": Path(name).name[:160], "sha": sha, "state": "waiting", "error": None})
+            shown = name.replace("\\", "/").strip("/")
+            st["files"].append({"id": fid, "name": (shown if len(shown) <= 160 else "…" + shown[-159:]) or "file", "sha": sha, "state": "waiting", "error": None})
+        st["leftOutFiles"] = ((st.get("leftOutFiles") or []) + list(left or []))[:400]
         if not st["files"]:
             raise ApiError(422, "empty", "Those files hold nothing to read.")
         st.update({"status": "running", "step": "reading", "plain": plain, "model": "" if plain else s["model"], "outside": (not plain) and s["mode"] in assistant.EXTERNAL,
@@ -232,10 +239,10 @@ def _scan_file(root: Path, f: dict) -> dict:
     if not words:
         raise ApiError(422, "empty", "This file has no text.")
     try:
-        scan = termscan.scan(blocks)
+        scan = termscan.scan(blocks, faint=True)
     except nlp.Missing as err:
         raise ApiError(501, "missing", "Reading documents for terms needs the language parts of the app, which this copy does not have.") from err
-    out = {"terms": scan["terms"], "words": scan["words"], "language": scan["language"], "pages": max((b["page"] or 0 for b in blocks), default=0),
+    out = {"terms": scan["terms"], "faint": scan.get("faint") or [], "words": scan["words"], "language": scan["language"], "pages": max((b["page"] or 0 for b in blocks), default=0),
            "scanned": len({b["page"] for b in blocks if b.get("scan")}), "pictures": sum(1 for b in blocks if b.get("picture")),
            "notes": [n for b in blocks for n in b.get("notes") or []][:8],
            # the text in parts that each fit one question; a sheet's rows are never handed to a model as text
@@ -253,17 +260,22 @@ def pool(per_file: list[tuple[str, dict]]) -> list[dict]:
     """The phrases of all files as one list: the same phrase in several files is one entry, with what each file says."""
     by: dict[tuple, dict] = {}
     for name, got in per_file:
-        for c in got["terms"]:
+        # what did not make a file's list is taken along in short: faint in each file, a phrase may be clear across them
+        rest = [{"key": c["key"], "lang": c.get("lang") or "", "name": c["name"], "also": [], "count": c["count"], "sections": 0, "score": c["score"], "weak": True, "sure": False,
+                 "definition": "", "evidence": [{"text": c["text"], "page": c.get("page"), "section": ""}] if c.get("text") else [], "why": [], "broader": None, "faint": True} for c in got.get("faint") or []]
+        for c in list(got["terms"]) + rest:
             k = (c.get("lang") or "", c["key"])
             p = by.get(k)
             if p is None:
-                p = by[k] = {"key": c["key"], "lang": c.get("lang") or "", "names": Counter(), "also": [], "count": 0, "score": 0.0, "files": [], "weak": True, "sure": False,
+                p = by[k] = {"key": c["key"], "lang": c.get("lang") or "", "names": Counter(), "also": [], "count": 0, "score": 0.0, "sum": 0.0, "listed": 0, "files": [], "weak": True, "sure": False,
                              "definitions": [], "evidence": [], "why": [], "broader": None, "sections": 0}
             p["names"][c["name"]] += max(1, c["count"])
             p["also"] += [a for a in c["also"] if a not in p["also"]]
             p["count"] += c["count"]
             p["sections"] += c.get("sections") or 0
             p["score"] = max(p["score"], c["score"])
+            p["sum"] += c["score"]
+            p["listed"] += not c.get("faint")
             p["files"].append(name)
             p["weak"] = p["weak"] and c["weak"]
             p["sure"] = p["sure"] or c["sure"]
@@ -275,6 +287,8 @@ def pool(per_file: list[tuple[str, dict]]) -> list[dict]:
     out = []
     for p in by.values():
         n = len(p["files"])
+        if not p["listed"] and (n < 2 or p["sum"] < termscan.KEEP):
+            continue                                  # faint everywhere, and not enough of it
         kinds = Counter(_norm(d["text"]) for d in p["definitions"])
         first = max(p["definitions"], key=lambda d: kinds[_norm(d["text"])])["text"] if p["definitions"] else ""
         others = [d for d in p["definitions"] if _norm(d["text"]) != _norm(first)]
@@ -285,7 +299,10 @@ def pool(per_file: list[tuple[str, dict]]) -> list[dict]:
             seen_files.add(e["file"])
         why = p["why"] + ([f"in {n} files"] if n > 1 else [])
         out.append({"key": p["key"], "lang": p["lang"], "name": p["names"].most_common(1)[0][0], "also": p["also"][:8], "count": p["count"], "sections": p["sections"],
-                    "score": round(p["score"] + 0.6 * (n - 1), 2), "weak": p["weak"] and n < 2, "sure": p["sure"] or bool(first) or n >= 3, "definition": first,
+                    "score": round(p["score"] + 0.6 * (n - 1), 2),
+                    # offered: when one file offers it, when two files list it, or when the files together carry it over the bar
+                    "weak": p["weak"] and p["listed"] < 2 and not (n >= 2 and p["sum"] >= termscan.KEEP),
+                    "sure": p["sure"] or bool(first) or p["listed"] >= 3, "definition": first,
                     "origin": "document" if first else "", "otherDefinitions": others[:4], "evidence": (front + back)[:6], "why": why, "broader": p["broader"], "files": p["files"]})
     return sorted(out, key=lambda t: (-t["score"], t["name"].lower()))
 

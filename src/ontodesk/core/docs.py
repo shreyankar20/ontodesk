@@ -866,6 +866,151 @@ def is_document(name: str) -> bool:
 _MARKER = re.compile(r"^\(?(?:\d{1,3}|[a-z]{1,2}|[ivxlc]{1,5})[.)]$|^[-•–·*]$", re.I)
 
 
+# ---------------------------------------------------------------- Markdown
+
+_MD_FENCE = re.compile(r"^\s{0,3}(```|~~~)")
+_MD_RULE = re.compile(r"^\s{0,3}([-*_])(?:\s*\1){2,}\s*$")
+_MD_REF = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*\S")                 # "[1]: https://…" and "[^1]: a note": where links and notes point to
+_MD_ITEM = re.compile(r"^(\s*)(?:[-*+•]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?")
+_MD_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
+_MD_IMAGE = re.compile(r"!\[[^\]]*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])")
+_MD_NOTE = re.compile(r"\[\^[^\]]+\]")
+_MD_LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)")
+_MD_REFLINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\[[^\]]*\]")
+_MD_SUP = re.compile(r"<sup\b[^>]*>(.*?)</sup>", re.I | re.S)
+_MD_TAG = re.compile(r"</?[a-zA-Z][^<>]*>|<https?://[^<>\s]+>|<!--.*?-->", re.S)
+_MD_CODE = re.compile(r"`+([^`]+?)`+")
+_MD_ITALIC = re.compile(r"(?<![*\w\\])\*(?![\s*])([^*\n]+?)(?<![\s\\])\*(?![*\w])|(?<![_\w\\])_(?![\s_])([^_\n]+?)(?<![\s\\])_(?![_\w])")
+_MD_ESCAPE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|>~])")
+
+
+def _md_inline(text: str) -> tuple[str, list[str]]:
+    """A line of Markdown as the words a reader sees, and the names it sets apart. A link is its text, not its
+    address; a picture, a pointer to a note and a raised mark such as "[12]" are no text at all."""
+    def link(m: re.Match) -> str:
+        inner = m.group(1)
+        return "" if _CITE_MARK.match(inner) else inner
+    text = _MD_IMAGE.sub("", text)
+    text = _MD_NOTE.sub("", text)
+    text = _MD_SUP.sub(lambda m: "" if _CITE_MARK.match(_MD_TAG.sub("", _MD_LINK.sub(lambda k: k.group(1), m.group(1)))) else m.group(1), text)
+    for _ in range(3):                               # a link inside a link's text
+        text, n = _MD_LINK.subn(link, text)
+        text, k = _MD_REFLINK.subn(link, text)
+        if not n and not k:
+            break
+    text = _MD_TAG.sub("", text)
+    # words set as code are read when they are words ("`due date`"); a call, a path or a file name is left out
+    text = _MD_CODE.sub(lambda m: m.group(1) if re.fullmatch(r"[^\W\d_][^\W\d_ \-]*(?: [^\W\d_][^\W\d_\-]*){0,4}", m.group(1).strip()) else " ", text)
+    strong = [a or b for a, b in _MD_BOLD.findall(text)]
+    text = _MD_BOLD.sub(lambda m: m.group(1) or m.group(2), text)
+
+    def italic(m: re.Match) -> str:
+        inner = m.group(1) or m.group(2)
+        # italics are for titles and stress and say nothing, except where they open the paragraph or entry: that is
+        # how a term is set before its meaning (the same rule as for a web page)
+        if _OPENS.match(text[:m.start()]):
+            strong.append(inner)
+        return inner
+    text = _MD_ITALIC.sub(italic, text)
+    text = _MD_ESCAPE.sub(lambda m: m.group(1), text)
+    return html.unescape(text), [_tidy(html.unescape(_MD_ESCAPE.sub(lambda m: m.group(1), x))) for x in strong if x.strip()]
+
+
+def _md_cells(line: str) -> list[str]:
+    row = line.strip()
+    row = row[1:] if row.startswith("|") else row
+    row = row[:-1] if row.endswith("|") and not row.endswith("\\|") else row
+    return [_tidy(_md_inline(c.replace("\\|", "|"))[0]) for c in re.split(r"(?<!\\)\|", row)]
+
+
+def _markdown(text: str) -> list[dict]:
+    """A Markdown file as blocks: headings (with # or underlined), paragraphs, list entries with the lines that
+    continue them, and tables. Code set apart in a block, the settings at the top of the file and the lines that say
+    where links point are not read."""
+    lines = text.splitlines()
+    if lines and lines[0].strip() == "---":           # settings at the top ("front matter")
+        end = next((i for i in range(1, min(len(lines), 80)) if lines[i].strip() in ("---", "...")), None)
+        if end:
+            lines = lines[end + 1:]
+    out: list[dict] = []
+    para: list[str] = []
+    item: list[str] | None = None
+
+    def emit(kind: str, raw: str, **more) -> None:
+        shown, strong = _md_inline(raw)
+        if shown.strip():
+            out.append(_block(kind, shown, strong=strong, **more))
+
+    def flush() -> None:
+        nonlocal item
+        if item is not None:
+            emit("item", " ".join(item))
+            item = None
+        if para:
+            emit("text", " ".join(para))
+            para.clear()
+    i, fence = 0, None
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        m = _MD_FENCE.match(line)
+        if fence:
+            if m and m.group(1) == fence:
+                fence = None
+            continue
+        if m:
+            flush()
+            fence = m.group(1)
+            continue
+        line = re.sub(r"^\s{0,3}(?:>\s?)+", "", line)        # a quotation is read as what it says
+        s = line.strip()
+        if not s:
+            flush()
+            continue
+        if _MD_REF.match(line):
+            continue
+        if re.fullmatch(r"=+|-+", s) and len(s) >= 2 and len(para) == 1 and item is None and _looks_like_heading(_md_inline(para[0])[0]):
+            title = para.pop()                        # a line underlined with === or --- is a heading
+            flush()
+            emit("heading", title, level=1 if s[0] == "=" else 2)
+            continue
+        if _MD_RULE.match(line):
+            flush()
+            continue
+        head = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", s)
+        if head:
+            flush()
+            emit("heading", head.group(2), level=len(head.group(1)))
+            continue
+        if "|" in s and i < len(lines) and _MD_TABLE_RULE.match(lines[i]) and "-" in lines[i] and "|" in lines[i]:
+            flush()
+            rows = [_md_cells(s)]
+            i += 1
+            while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                rows.append(_md_cells(lines[i]))
+                i += 1
+            rows = [r for r in rows if any(r)]
+            if rows:
+                out.append(_block("table", "", rows=rows))
+            continue
+        entry = _MD_ITEM.match(line)
+        if entry:
+            flush()
+            item = [line[entry.end():].strip()]
+            continue
+        if item is not None and line[:1] in (" ", "\t"):
+            item.append(s)                            # an indented line goes on with the entry above it
+            continue
+        if item is not None:
+            flush()
+        if re.match(r"^[^:–—=]{2,70}(?::|\s[–—-]\s|\s=\s)\s*\S", _md_inline(s)[0]) and not para:
+            emit("text", s)                           # "Term: meaning" on a line of its own stays a block of its own
+            continue
+        para.append(s)
+    flush()
+    return out
+
+
 def _lists_from_tables(blocks: list[dict]) -> list[dict]:
     """A numbered list set with a hanging indent looks like a table of two columns, the numbers and the text. It is a
     list: each row becomes an item, without its number."""
@@ -898,6 +1043,8 @@ def blocks_of(name: str, data: bytes, progress=None) -> list[dict]:
             out = _pptx(data)
         elif low.endswith((".html", ".htm")):
             out = _html(data)
+        elif low.endswith((".md", ".markdown")):
+            out = _markdown(data.decode("utf-8-sig", "replace"))
         else:
             out = _plain(data.decode("utf-8-sig", "replace"))
         if not low.endswith((".csv", ".tsv", ".xlsx", ".xlsm")):

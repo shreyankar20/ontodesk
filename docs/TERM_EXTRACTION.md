@@ -156,6 +156,12 @@ is a raised mark in square brackets (`[12]`). Italics count like bold only where
 entry, which is how a term is set before its meaning. In plain text, `#` headings, bullets and
 `**bold**` are understood, and a line of the form `Term: meaning` stays a block of its own.
 
+**Markdown (`.md`).** Read as what a reader sees. A link is its text, not its address; pictures, footnote marks
+and raised marks such as "[12]" are left out. Headings with `#` or underlined with `===` or `---`, list entries
+with the lines that continue them, quotations and `|` tables are kept as such. Bold sets a name apart; italics do
+so only where they open a paragraph or entry. Code blocks, the settings at the top of the file and the lines that
+say where links and notes point are not read.
+
 The section path of each block is the last three headings above it.
 
 ## 2. Detect the language
@@ -203,6 +209,11 @@ found inside.
 **Names are left out.** A phrase that holds a proper noun inside an entity marked as organisation or place, where
 that word is rare in ordinary language, is counted as a name. A phrase that is a name in half its uses or more is
 dropped.
+
+In English, three kinds of phrase are taken that the plain rule would miss: a noun with an -ing word that names an
+activity together with it ("load balancing", "incident handling"); a describing word that says little by itself
+("general", "main", "normal") where it comes back with the same noun at least twice ("general ledger"); and "term"
+after a noun, where it is a span of time or a condition and not a word about the text ("renewal term").
 
 ## 5. Read what the document says about its terms
 
@@ -320,6 +331,23 @@ The score sorts the result into three bands:
 Each term carries up to three evidence sentences: the defining sentence first, then sentences that open with the
 term or have it as their subject, then by a middling length. Sentences from different places are preferred.
 
+**What is no term.** Some things the grammar sees as a phrase are left out whatever their score:
+
+- A web address, an e-mail address, a file name or path (`CHANGELOG.md`, `docs/rules.md`) and a name out of a
+  program (`load_plan`): they are written for a machine.
+- The name of a place or a person, and a date, a time or a count ("Vienna", "19th century", "March"), unless the
+  document defines it.
+- In English, a single word that the document uses almost only inside longer phrases which are terms themselves:
+  "infrastructure" beside "cloud infrastructure" and "infrastructure as a service". At least half its uses must lie
+  inside such terms and at most a fifth stand by themselves. German writes such terms as one word, so there the
+  single word is the term and the rule does not apply.
+- A label that does not read as a name: more than one sentence, a verb in a personal form, an opening "and", "it" or
+  superlative, an ending such as "with the", or figures only. This catches a sentence set in bold, and running text
+  in two columns that looks like a table of terms and meanings.
+- In a section of definitions, the terms defined are listed once by design, so standing there once counts for them.
+  It does not count for the other phrases of the definitions: German phrases of two words and more, English ones of
+  three and more.
+
 ## 7. Ask the model (optional)
 
 Only when **Read with the assistant** is used.
@@ -393,8 +421,11 @@ Accepted terms are written to `vocabulary.ttl` as `skos:Concept`:
    - other names from every file;
    - every definition the documents give it: the one most files agree on is taken, the others are shown beside it;
    - evidence sentences from different files first, each naming its file;
-   - a score that is the best of its files plus 0.6 for every further file. A weak phrase found in two files is no
-     longer weak; one found in three is ticked.
+   - a score that is the best of its files plus 0.6 for every further file. A weak phrase listed by two files is no
+     longer weak; one listed by three is ticked.
+   - Each file also keeps, in short, the phrases too faint for its own list (a score from 0.2). Such a phrase is
+     offered when at least two files have it and their scores together reach the bar of 1.15. It comes without a
+     tick. A document read by itself is not affected.
 3. **The model, once per term.** Terms no document defines are put to the model in groups, each with up to three
    sentences taken from different files. Four questions are under way together with an outside service, one with a
    model on this computer. "Too many requests" makes a question wait and try again; an answer that cannot be read

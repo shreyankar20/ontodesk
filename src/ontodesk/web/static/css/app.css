@@ -1060,3 +1060,9 @@ dialog.ontodesk.about{width:min(380px, calc(100vw - 32px))}
 .ab dt{color:var(--muted)} .ab dd{margin:0; min-width:0; overflow-wrap:anywhere; user-select:text}
 .ab .foot{width:100%}
 .ab a{color:var(--accent)}
+.vi-zips{display:flex; flex-direction:column; gap:6px; width:100%; margin-top:8px; text-align:left; font-size:12.5px}
+.vi-zip{display:block; color:var(--muted)} .vi-zip strong{color:var(--ink); font-weight:600} .vi-zip.bad{color:var(--danger)}
+.vi-left{margin-top:4px; font-size:12.5px} .vi-left summary{cursor:pointer; color:var(--accent); width:max-content}
+.vi-leftlist{display:flex; flex-direction:column; gap:3px; max-height:160px; overflow:auto; margin-top:6px; padding:8px 10px; border:1px solid var(--line); border-radius:9px; background:var(--bg)}
+.vi-leftlist div{display:flex; gap:10px; justify-content:space-between; min-width:0} .vi-leftlist code{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px} .vi-leftlist span{color:var(--muted); white-space:nowrap}
+.rd-left{margin:8px 0 0}

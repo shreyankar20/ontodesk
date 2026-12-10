@@ -53,9 +53,96 @@ function quietDraw(fn) {
     }, 0);
   }
 }
-// The view goes straight to its target, in a file of any size. Gliding there redraws the whole graph for every
-// frame, which a heavy graph cannot do smoothly; one behaviour everywhere, and the one that never drags.
-function glide() { return false; }
+// Motion. The view glides to its target and moved nodes travel to their place, as long as the graph is drawn fast
+// enough for that to be smooth. Every animated frame is timed: when frames come too slowly (a heavy graph, a slow
+// computer), the move is finished at once and this view moves without animation from then on. So it never drags.
+const SLOW_FRAME_MS = 45, MOVE_MS = 240;
+let CAMERA = null;              // while the view glides: { last, slow, frames }
+let MOTION = null;              // while nodes travel: { end() }
+function motionOk() {
+  return !!(S && !S.heavy && network && nodesDS && nodesDS.length <= 1500 && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+}
+function tooSlow() {
+  if (S) S.heavy = true;
+  if (network && network.view && 'easingTime' in network.view) network.view.easingTime = 1;      // the library's own counter of a glide: at 1 it is over
+  CAMERA = null;
+  endMotion();
+}
+function glide(ms) {
+  if (!motionOk()) return false;
+  const duration = Math.min(ms || 280, 280);
+  CAMERA = { last: 0, slow: 0, frames: 0 };
+  return { duration, easingFunction: 'easeInOutCubic' };
+}
+// called for every frame the graph draws: times the frames of a glide
+function watchFrame() {
+  if (!CAMERA) return;
+  // The library moves the view a fixed step per frame, so slow frames stretch a glide far beyond its time: that is
+  // the dragging to prevent. The first frame is not counted (it follows the work of the click itself).
+  const now = performance.now();
+  if (++CAMERA.frames > 90) { CAMERA = null; return; }          // no glide lasts that long: the end was not reported
+  if (CAMERA.last && now - CAMERA.last > SLOW_FRAME_MS && ++CAMERA.slow >= 2) { tooSlow(); return; }
+  CAMERA.last = now;
+}
+function endMotion() { if (MOTION) MOTION.end(); }
+// Run something that puts nodes in new places, and let them travel there instead of jumping. What `fn` does is
+// unchanged and complete when it returns (the places are final for everything that reads them); only what is
+// shown runs from the old places to the new ones.
+function moving(fn) {
+  endMotion();
+  if (!motionOk()) return fn();
+  const net = network, before = net.getPositions();
+  const out = fn();
+  if (net !== network) return out;
+  const after = net.getPositions(), list = [];
+  for (const id in after) {
+    const a = after[id], b = before[id];
+    if (b && (Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5)) list.push({ id, fx: b.x, fy: b.y, tx: a.x, ty: a.y });
+  }
+  if (!list.length || list.length > 140) return out;
+  const put = (id, x, y) => { const n = net.body.nodes[id]; if (n) { n.x = x; n.y = y; } };
+  for (const m of list) put(m.id, m.fx, m.fy);
+  const t0 = performance.now();
+  let last = 0, slow = 0;
+  const mine = MOTION = { end() { if (MOTION !== mine) return; MOTION = null; if (net !== network) return; for (const m of list) put(m.id, m.tx, m.ty); net.redraw(); } };
+  const step = now => {
+    if (MOTION !== mine || net !== network) return;
+    if (last && now - last > SLOW_FRAME_MS && ++slow >= 2) { tooSlow(); return; }
+    last = now;
+    const k = Math.min(1, (now - t0) / MOVE_MS), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    for (const m of list) put(m.id, m.fx + (m.tx - m.fx) * e, m.fy + (m.ty - m.fy) * e);
+    if (k >= 1) { MOTION = null; net.redraw(); return; }
+    if (!CAMERA) net.redraw();                       // a gliding view draws every frame by itself
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return out;
+}
+
+// ---------- the layout is kept: a file opens in the shape it was left in ----------
+let layoutTimer = null;
+function keepLayoutSoon() { clearTimeout(layoutTimer); layoutTimer = setTimeout(keepLayout, 900); }
+function keepLayout() {
+  if (!S || !network || !nodesDS) return;
+  endMotion();
+  const here = network.getPositions(), positions = {};
+  let n = 0;
+  for (const id of S.drawn) {
+    const p = (S.moved && S.moved.get(id)) || here[id];          // a neighbour borrowed onto a ring is kept at its own place
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { positions[id] = [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; n++; }
+  }
+  if (!n || n > 6000) return;
+  S.savedLayout = { ...(S.savedLayout || {}), ...positions };
+  api('/api/layout', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: S.fileIds, positions }) }).catch(() => { /* not kept this time: the layout is computed again next time */ });
+}
+async function arrangeAgain() {
+  if (!S) return;
+  clearTimeout(layoutTimer);
+  S.savedLayout = null;
+  try { await api('/api/layout?files=' + S.fileIds.map(encodeURIComponent).join(','), { method: 'DELETE' }); } catch (_) { /* nothing was kept */ }
+  S.token++; S.selected = null;
+  renderGraph(false); renderOverview(); clearSourceHighlight();
+}
 // Expanding and collapsing change the graph without building it again: keep the canvas settings in step.
 // (Dashes and label outlines are part of each item and follow at the next full redraw.)
 function tuneDrawing() {
@@ -142,7 +229,18 @@ function renderGraph(keepPositions) {
   DRAW = drawBudget(g.nodes.length, g.edges.length);
   let positions = null, camera = null;
   // a redraw that keeps the nodes where they are also keeps what the user was looking at
+  endMotion(); CAMERA = null;
   if (network) { if (keepPositions) { positions = network.getPositions(); camera = { position: network.getViewPosition(), scale: network.getScale() }; } network.destroy(); network = null; }
+  // drawn afresh: the places kept from last time, when they cover most of what is drawn now (a few new terms are put
+  // beside their neighbours below); otherwise the layout is computed
+  let fromKept = false;
+  if (!positions && S.savedLayout) {
+    const known = g.nodes.filter(id => S.savedLayout[id]);
+    if (known.length && known.length >= g.nodes.length * 0.6) {
+      positions = {}; fromKept = true;
+      for (const id of known) positions[id] = { x: S.savedLayout[id][0], y: S.savedLayout[id][1] };
+    }
+  }
   nodeBase.clear(); nodeCol.clear(); edgeBase.clear(); forgetStyles();
   S.sat = []; S.satE = [];
   if (!keepPositions) S.moved = new Map();          // a fresh layout: nothing is away from its place
@@ -204,12 +302,18 @@ function renderGraph(keepPositions) {
       // the user drags one; the neighbours of a selected node are borrowed onto a ring around it and go back afterwards.
       network.setOptions({ physics: { enabled: false } });
       S.firstRender = false;
+      keepLayoutSoon();
     });
     if (!g.nodes.length) $('#progress').hidden = true;
   } else {
     $('#progress').hidden = true; S.firstRender = false;
     if (camera) { network.moveTo({ ...camera, animation: false }); network.once('afterDrawing', () => network.moveTo({ ...camera, animation: false })); }
+    else if (fromKept) { network.fit({ animation: false }); network.once('afterDrawing', () => network.fit({ animation: false })); if (g.nodes.some(id => !S.savedLayout[id])) keepLayoutSoon(); }
   }
+  network.on('afterDrawing', watchFrame);
+  network.on('animationFinished', () => { CAMERA = null; });
+  network.on('dragStart', endMotion);
+  network.on('dragEnd', p => { if (p.nodes && p.nodes.length) keepLayoutSoon(); });
   network.on('click', p => {
     if (p.nodes.length) {
       const id = String(p.nodes[0]);
@@ -422,7 +526,7 @@ function syncGraphNow(placements = {}) {
     }
     addN.push(p ? { ...b, x: p.x, y: p.y } : { ...b });
   }
-  if (addN.length) nodesDS.add(addN);
+  if (addN.length) { nodesDS.add(addN); keepLayoutSoon(); }
   const perParent = new Map();
   for (const p of ph) {
     const i = perParent.get(p.parent) || 0; perParent.set(p.parent, i + 1);

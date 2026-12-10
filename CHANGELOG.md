@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.0
+
+- **Several files speak for a term together**: when several files are read in one go (also from a zip), a phrase that is too faint in each file alone is offered when the files together carry it. Such terms come without a tick and say in how many files they stand.
+- **Fewer wrong proposals when reading documents**: left out are the names of places and people, dates and counts, web addresses, file names and program names; an English word that only occurs inside longer terms ("infrastructure" beside "cloud infrastructure"); labels that do not read as a name (a sentence in bold, a line of running text taken for a table row, "It", "They"); and, in a section of definitions, the ordinary phrases of the definitions themselves. On the test documents, right proposals rose from 67% to 71% (working set) and from 72% to 77% (set kept aside), with as many terms found as before.
+- In Markdown, code such as a call or a file name is not read as text.
+- Three more kinds of English phrases are recognised: a noun with an -ing word ("load balancing"), a describing word that keeps coming back with its noun ("general ledger", "main entry"), and "term" after a noun ("renewal term").
+- **Markdown files are read properly**: a link is read as its text, not its address; pictures, footnote marks and raised marks such as "[12]" are left out; `|` tables are read as tables; headings underlined with `===` or `---`, list entries that run over several lines, quotations and italics at the start of a paragraph are understood; code blocks and the settings at the top of a file are not read. On the test documents converted to Markdown, terms found rose from 59% to 69% and right proposals from 43% to 57%, level with the same content as a web page.
+- **A zip of documents can be read for terms**: choose or drop a `.zip` in **Vocabulary → Import…**. Every readable file in it is taken, in whatever folder it lies and also from a zip inside the zip. The window says how many documents it holds and which files are left out, before anything is read. Each term names the file and folder it came from. Up to 200 files are read in one go (before: 30); a zip may be up to 500 MB.
+- **The graph keeps its layout**: a file opens in the shape it was left in, at once, without computing a layout again. Nodes you drag stay where you put them. **View → Arrange again** computes a new layout.
+- **Stepping from a term to its neighbour keeps the group together**: the first term's other neighbours stay lit and now stay beside it. Before, they went back to their own places, which in a large graph left long lines across the picture.
+- **Smooth motion in the graph**: the view glides to a selected term and its neighbours travel to their ring instead of jumping. Each frame is timed; where the graph or the computer is too slow for that, the move finishes at once and that view moves without animation.
+- **Git is faster, most of all on Windows**: a refresh of the Git state starts Git 4 times instead of about 18, and asks its questions side by side. The Git button, Home and Publish share one refresh. Switching workspace asks Git once instead of several times.
+
 ## 2.2.2
 
 - **Ready-made Docker image**: `docker compose up -d` downloads the app from `ghcr.io/shreyankar20/ontodesk` (Intel/AMD and ARM) and no longer builds it on your computer. `--build` still builds it from the folder.

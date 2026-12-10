@@ -1382,7 +1382,7 @@ wheels = [
 
 [[package]]
 name = "ontodesk"
-version = "2.2.2"
+version = "2.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "de-core-news-md" },

@@ -304,7 +304,7 @@ function startVocab() {
   dlg.addEventListener('cancel', e => { e.preventDefault(); dlg.close(); });
   const foot = (...buttons) => h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Close'), ...buttons);
   function openImport() {
-    const file = h('input', { type: 'file', hidden: '', multiple: '', accept: '.csv,.tsv,.xlsx,.xlsm,.ttl,.txt,.md,.pdf,.docx,.pptx,.html,.htm' });
+    const file = h('input', { type: 'file', hidden: '', multiple: '', accept: '.csv,.tsv,.xlsx,.xlsm,.ttl,.txt,.md,.pdf,.docx,.pptx,.html,.htm,.zip' });
     dlg.dataset.view = 'import';
     const pasted = h('textarea', { rows: '5', spellcheck: 'false', 'aria-label': 'Text to read', placeholder: 'Overdue fee: a charge for returning an item late.\nReservation – asking for an item that is out on loan.' });
     const err = h('div', { class: 'err', role: 'alert' });
@@ -312,11 +312,32 @@ function startVocab() {
     let how = on ? 'assistant' : 'plain';
     // the file: dropped here or chosen; its name shows once it is there
     const drop = h('div', { class: 'vi-drop', tabindex: '0', role: 'button', 'aria-label': 'Choose a file' });
+    // a zip of documents: what is in it is looked at as soon as it is chosen, and said before anything is read
+    const isZip = x => /\.zip$/i.test(x.name);
+    const looked = new Map();          // file -> what the archive holds, or why it cannot be opened
+    const lookInto = async z => {
+      if (looked.has(z)) return;
+      looked.set(z, { busy: true });
+      const fd = new FormData(); fd.append('file', z);
+      try { looked.set(z, await api('/api/readings/look', { method: 'POST', body: fd })); } catch (e) { looked.set(z, { error: e.message }); }
+      if ([...file.files].includes(z)) paintDrop();
+    };
+    const zipLine = z => {
+      const got = looked.get(z);
+      if (!got || got.busy) return h('span', { class: 'vi-zip' }, `${z.name}: looking inside…`);
+      if (got.error) return h('span', { class: 'vi-zip bad' }, got.error);
+      const left = got.leftOutCount ? h('details', { class: 'vi-left', onclick: e => e.stopPropagation() }, h('summary', {}, `${count(got.leftOutCount, 'file')} left out`),
+        h('div', { class: 'vi-leftlist' }, got.leftOut.map(x => h('div', {}, h('code', {}, x.name), h('span', {}, x.why))), got.leftOutCount > got.leftOut.length ? h('div', {}, `and ${got.leftOutCount - got.leftOut.length} more`) : null)) : null;
+      return h('span', { class: 'vi-zip' + (got.files ? '' : ' bad') }, h('strong', {}, z.name), got.files ? ` holds ${count(got.files, 'document')} to read` + (got.folders ? ` in ${count(got.folders, 'folder')}` : '') + '.' : ' holds nothing that can be read for terms.', left);
+    };
     const paintDrop = () => {
       const fs = [...file.files], size = fs.reduce((n, f) => n + f.size, 0);
+      const zips = fs.filter(isZip);
+      zips.forEach(lookInto);
       put(drop, fs.length ? [h('strong', {}, fs.length === 1 ? fs[0].name : `${fs.length} files`), h('span', {}, (fs.length > 1 ? fs.slice(0, 4).map(f => f.name).join(', ') + (fs.length > 4 ? `, and ${fs.length - 4} more` : '') + ' · ' : '') + `${Math.max(1, Math.round(size / 1024)).toLocaleString()} KB`),
-        h('button', { class: 'btn link', type: 'button', onclick: e => { e.stopPropagation(); file.value = ''; paintDrop(); } }, 'Remove')]
-        : [h('strong', {}, 'Drop files here, or click to choose'), h('span', {}, 'PDF, Word, PowerPoint · Excel, CSV · SKOS (Turtle) · text. Several at once are read in the background.')]);
+        h('button', { class: 'btn link', type: 'button', onclick: e => { e.stopPropagation(); file.value = ''; paintDrop(); } }, 'Remove'),
+        zips.length ? h('div', { class: 'vi-zips' }, zips.map(zipLine)) : null]
+        : [h('strong', {}, 'Drop files here, or click to choose'), h('span', {}, 'PDF, Word, PowerPoint · Excel, CSV · SKOS (Turtle) · text · a zip of documents. Several at once are read in the background.')]);
       drop.classList.toggle('has', fs.length > 0);
     };
     drop.addEventListener('click', () => file.click());
@@ -339,8 +360,19 @@ function startVocab() {
     read.addEventListener('click', async () => {
       const fs = [...file.files], f = fs[0], txt = pasted.value.trim();
       if (!f && !txt) { err.textContent = 'Choose a file or paste some text.'; return; }
-      const readable = x => /\.(pdf|docx|pptx|html?|txt|md|csv|tsv|xlsx|xlsm)$/i.test(x.name);
-      if (fs.length > 1 && !fs.every(readable)) { err.textContent = 'Several files at once can be documents and sheets. Read a SKOS file by itself.'; return; }
+      const readable = x => /\.(pdf|docx|pptx|html?|txt|md|csv|tsv|xlsx|xlsm|zip)$/i.test(x.name);
+      if (fs.length > 1 && !fs.every(readable)) { err.textContent = 'Several files at once can be documents, sheets and zips of them. Read a SKOS file by itself.'; return; }
+      const zips = fs.filter(isZip);
+      if (zips.length) {
+        // an archive: wait for the look inside, and say so when there is nothing in it or too much
+        await Promise.all(zips.map(lookInto));
+        while (zips.some(z => (looked.get(z) || {}).busy)) await new Promise(r => setTimeout(r, 100));
+        const broken = zips.find(z => looked.get(z).error);
+        if (broken) { err.textContent = looked.get(broken).error; return; }
+        const inZips = zips.reduce((n, z) => n + looked.get(z).files, 0), most = looked.get(zips[0]).most || 200;
+        if (!inZips && fs.length === zips.length) { err.textContent = 'Nothing in there can be read for terms.'; return; }
+        if (inZips + fs.length - zips.length > most) { err.textContent = `That makes ${(inZips + fs.length - zips.length).toLocaleString()} documents. At most ${most} are read in one go: hand them over in parts.`; return; }
+      }
       err.textContent = ''; read.disabled = true;
       try {
         const sheet = !!f && /\.(csv|tsv|xlsx|xlsm)$/i.test(f.name);
@@ -350,14 +382,15 @@ function startVocab() {
           const got = await api('/api/vocab/import/read', { method: 'POST', body: fd });
           if (got.kind === 'reimport' || got.looks === 'glossary') { got.from = f.name; got.file = f; preview(got); return; }      // a workbook of this app come back, or a glossary
         }
-        if (f && (/\.(pdf|docx|pptx|html?)$/i.test(f.name) || sheet) || fs.length > 1) {
+        if (f && (/\.(pdf|docx|pptx|html?)$/i.test(f.name) || sheet) || fs.length > 1 || zips.length) {
           // documents are read in the background, one after the other; the chip in the top bar shows how far it is
           if (!allowed()) { read.disabled = false; return; }
           const fd = new FormData();
           for (const x of fs) fd.append('files', x);
           await api(`/api/readings?plain=${how === 'assistant' ? 'false' : 'true'}`, { method: 'POST', body: fd });
           dlg.close();
-          toast(fs.length === 1 ? `Reading ${f.name} in the background.` : `Reading ${fs.length} files in the background.`);
+          const n = fs.length - zips.length + zips.reduce((k, z) => k + looked.get(z).files, 0);
+          toast(n === 1 && !zips.length ? `Reading ${f.name} in the background.` : `Reading ${count(n, 'file')} in the background.`);
           wasRunning = true; await refreshReadings();
           return;
         }
@@ -891,6 +924,8 @@ function startVocab() {
       s.running && s.asked ? h('p', { class: 'dt-muted' }, `Asking the model: ${s.answered || 0} of ${s.asked} phrases answered.`) : null,
       s.error && !s.running ? h('p', { class: 'err' }, s.error) : null,
       h('div', { class: 'rd-list' }, rows),
+      (s.leftOutFiles || []).length ? h('details', { class: 'vi-left rd-left' }, h('summary', {}, `${count(s.leftOutFiles.length, 'file')} left out`),
+        h('div', { class: 'vi-leftlist' }, s.leftOutFiles.map(x => h('div', {}, h('code', {}, x.name), h('span', {}, x.why))))) : null,
       h('div', { class: 'foot' }, h('span', { class: 'left' }, s.running ? act('Stop', '/api/readings/stop', 'POST') : waiting ? act('Read the rest', '/api/readings/resume', 'POST') : null,
         !s.running ? armed('Discard', 'Discard files and list?', async () => { await send('/api/readings', 'DELETE'); dlg.close(); await refreshReadings(); }) : null),
         h('button', { class: 'btn', type: 'button', onclick: openImport }, 'Add files…'),
