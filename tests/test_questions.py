@@ -146,3 +146,47 @@ def test_a_sample_sheet_comes_back_as_questions_and_the_questions_go_out_with_th
     book = client.post("/api/questions/export", json={"kind": "xlsx", "what": "questions"})
     assert draft.questions_from_file("competency-questions.xlsx", book.content) == QS
     assert client.post("/api/questions/export", json={"kind": "pdf", "what": "questions"}).status_code == 422
+
+
+def test_what_is_missing_is_proposed_and_what_is_kept_is_added_to_the_file(client, monkeypatch):
+    from rdflib import OWL, RDF, RDFS, Graph, Namespace
+    from rdflib.namespace import SKOS, XSD
+    client.put("/api/questions", json={"file": F, "questions": QS}, headers=H)
+    assert client.post("/api/questions/gaps", json={"file": F}, headers=H).status_code == 422      # nothing is checked yet
+    client.post("/api/questions/check", json={"file": F}, headers=H)
+
+    def proposing(system, user, max_tokens=1200, model_=None, timeout=600):
+        if "It cannot answer these questions yet" in user:
+            assert "G1. Which supplier delivered a material?" in user and "no class for supplier" in user and "- Fault --has cause--> Material" in user
+            return {"classes": [{"name": "Supplier", "about": "A company that delivers material.", "under": "", "gap": 1}, {"name": "Material", "about": "Already there.", "gap": 1}],
+                    "relations": [{"name": "delivered by", "from": "Material", "to": "Supplier", "meaning": "Who delivered a material.", "gap": 1},
+                                  {"name": "goes nowhere", "from": "Material", "to": "Warehouse", "meaning": "No such class.", "gap": 1}],
+                    "attributes": [{"name": "delivery date", "of": "Material", "type": "date", "meaning": "When it was delivered.", "gap": 1}]}
+        return model(system, user, max_tokens)
+    monkeypatch.setattr(assistant, "chat", proposing)
+    got = client.post("/api/questions/gaps", json={"file": F}, headers=H)
+    assert got.status_code == 200, got.text
+    g = got.json()
+    assert g["parts"] == ["Which supplier delivered a material?"]
+    assert [c["name"] for c in g["classes"]] == ["Supplier"]                              # a class that is there is not proposed again
+    assert [(r["name"], r["from"], r["to"]) for r in g["relations"]] == [("delivered by", "Material", "Supplier")]      # an end that is no class: left out
+    assert g["attributes"] == [{"name": "delivery date", "of": "Material", "type": "date", "meaning": "When it was delivered.", "for": "Which supplier delivered a material?"}]
+    before = (store.WORKSPACE.root / F).read_text()
+    assert "Supplier" not in before                                                       # proposing writes nothing
+    out = client.post("/api/questions/gaps/add", json={"file": F, "classes": g["classes"], "relations": g["relations"], "attributes": g["attributes"]}, headers=H)
+    assert out.status_code == 201, out.text
+    assert [(a["name"], a["kind"]) for a in out.json()["added"]] == [("Supplier", "class"), ("delivered by", "relation"), ("delivery date", "attribute")]
+    after = (store.WORKSPACE.root / F).read_text()
+    assert after.startswith(before.rstrip("\\n"))                                          # what was there stays as it was
+    gr = Graph().parse(data=after, format="turtle")
+    B = Namespace("https://example.org/bindery#")
+    assert (B.Supplier, RDF.type, OWL.Class) in gr and str(gr.value(B.Supplier, SKOS.definition)) == "A company that delivers material."
+    assert (B.deliveredBy, RDFS.domain, B.Material) in gr and (B.deliveredBy, RDFS.range, B.Supplier) in gr and (B.deliveredBy, RDF.type, OWL.ObjectProperty) in gr
+    assert (B.deliveryDate, RDF.type, OWL.DatatypeProperty) in gr and (B.deliveryDate, RDFS.range, XSD.date) in gr
+    assert str(gr.value(B.Supplier, SKOS.editorialNote)) == "Proposed to answer: Which supplier delivered a material?"
+    # a second time nothing is added: the names are there
+    again = client.post("/api/questions/gaps/add", json={"file": F, "classes": g["classes"], "relations": g["relations"], "attributes": g["attributes"]}, headers=H).json()
+    assert again["added"] == [] and sorted(again["skipped"]) == ["Supplier", "delivered by", "delivery date"]
+    assert (store.WORKSPACE.root / F).read_text() == after
+    # only the parts named are asked about
+    assert client.post("/api/questions/gaps", json={"file": F, "parts": ["No such part"]}, headers=H).status_code == 422

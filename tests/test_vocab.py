@@ -4,7 +4,7 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 
-from ontodesk.core import store
+from ontodesk.core import store, vocab
 from ontodesk.main import app
 
 H = {"X-OntoDesk": "1"}
@@ -221,3 +221,68 @@ def test_the_vocabulary_goes_out_as_a_workbook_and_comes_back_with_what_was_chan
     assert after["Hold request"]["status"] == "approved" and after["Hold request"]["source"] == "Lending policy" and after["Courier run"]["status"] == "draft" and after["Loan"]["status"] == "approved"
     # an ordinary sheet is still read as a sheet
     assert client.post("/api/vocab/import/read", files={"file": ("terms.csv", b"term;definition\nShelf;A board for books.", "text/csv")}, headers=H).json()["kind"] == "table"
+
+
+def test_a_workspace_holds_several_vocabulary_files_named_by_the_person(ws, client):
+    got = client.get("/api/vocab").json()
+    assert got["file"] == "vocabulary.ttl" and got["files"] == ["vocabulary.ttl"]         # the first one, before it exists
+    spine = post(client, "/api/vocab/terms", {"label": "Spine", "definition": "The back of a volume."}, 201)
+    assert spine["iri"].startswith("https://example.org/vocabulary/")
+    made = post(client, "/api/vocab/files", {"name": "paper terms"}, 201)
+    assert made["file"] == "paper terms.ttl" and made["files"] == ["paper terms.ttl", "vocabulary.ttl"] and made["terms"] == []
+    assert (ws / "paper terms.ttl").is_file()                                             # an ordinary file of the workspace, at once
+    grain = post(client, "/api/vocab/terms", {"label": "Grain direction", "definition": "The way the fibres run."}, 201)
+    assert grain["iri"].startswith("https://example.org/paper-terms/")                    # each file has its own address for terms
+    assert "Grain direction" in (ws / "paper terms.ttl").read_text() and "Grain direction" not in (ws / "vocabulary.ttl").read_text()
+    # the one being worked on is remembered, and changed by name
+    assert [t["label"] for t in client.get("/api/vocab").json()["terms"]] == ["Grain direction"]
+    assert [t["label"] for t in post(client, "/api/vocab/file", {"name": "vocabulary.ttl"})["terms"]] == ["Spine"]
+    assert client.get("/api/vocab").json()["file"] == "vocabulary.ttl"
+    # the taxonomy and the export follow the same file
+    post(client, "/api/vocab/file", {"name": "paper terms.ttl"})
+    assert client.get("/api/taxonomy").json()["total"] == 1
+    out = client.post("/api/vocab/export", json={"kind": "ttl"}, headers=H)
+    assert out.status_code == 200 and "paper terms.ttl" in out.headers["content-disposition"]
+    # names: plain, and not taken; a file that is no vocabulary cannot be worked on as one
+    post(client, "/api/vocab/files", {"name": "paper terms"}, 409)
+    post(client, "/api/vocab/files", {"name": "../outside"}, 422)
+    (ws / "ontology.ttl").write_text("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n<http://ex.org/A> a owl:Class .\n")
+    store.WORKSPACE.invalidate()
+    post(client, "/api/vocab/file", {"name": "ontology.ttl"}, 404)
+    # a vocabulary file is no ontology, whatever its name: not offered for competency questions
+    assert client.get("/api/questions").json()["available"] == ["ontology.ttl"]
+    # a vocabulary file that came another way (from a colleague, by Git) is found by what it holds
+    (ws / "from-git.ttl").write_text((ws / "paper terms.ttl").read_text())
+    store.WORKSPACE.invalidate()
+    assert client.get("/api/vocab").json()["files"] == ["from-git.ttl", "paper terms.ttl", "vocabulary.ttl"]
+    # the file being worked on was removed: the first one is worked on again
+    (ws / "paper terms.ttl").unlink()
+    store.WORKSPACE.invalidate()
+    assert client.get("/api/vocab").json()["file"] == "vocabulary.ttl"
+
+
+def test_a_draft_or_an_import_names_the_vocabulary_file_its_terms_go_to(ws, client):
+    post(client, "/api/vocab/terms", {"label": "Spine", "definition": "The back of a volume."}, 201)
+    assert vocab.choose("") == "vocabulary.ttl" and vocab.choose(None) == "vocabulary.ttl"     # nothing named: the one being worked on
+    assert vocab.choose("glue faults") == "glue faults.ttl" and vocab.current() == "glue faults.ttl"      # a new name makes the file
+    assert vocab.choose("vocabulary.ttl") == "vocabulary.ttl" and vocab.current() == "vocabulary.ttl"     # a file that is there is taken
+    assert sorted(vocab.files()) == ["glue faults.ttl", "vocabulary.ttl"]
+
+
+def test_a_vocabulary_file_is_renamed_and_removed_and_stays_out_of_the_ontology_files(ws, client):
+    post(client, "/api/vocab/terms", {"label": "Spine", "definition": "The back of a volume."}, 201)
+    post(client, "/api/vocab/files", {"name": "paper-terms"}, 201)
+    post(client, "/api/vocab/terms", {"label": "Grain direction", "definition": "The way the fibres run."}, 201)
+    flags = {f["name"]: f["vocabulary"] for f in client.get("/api/files").json()["files"]}
+    assert flags == {"paper-terms.ttl": True, "vocabulary.ttl": True}                       # marked, so the Files panel leaves them to their page
+    got = client.put("/api/vocab/file", json={"name": "paper stock"}, headers=H)
+    assert got.status_code == 200 and got.json()["file"] == "paper stock.ttl" and got.json()["files"] == ["paper stock.ttl", "vocabulary.ttl"]
+    assert (ws / "paper stock.ttl").is_file() and not (ws / "paper-terms.ttl").exists() and [t["label"] for t in got.json()["terms"]] == ["Grain direction"]
+    assert client.put("/api/vocab/file", json={"name": "vocabulary"}, headers=H).status_code == 409      # a name that is taken
+    assert client.put("/api/vocab/file", json={"name": "a/b"}, headers=H).status_code == 422
+    gone = client.delete("/api/vocab/file", headers=H).json()
+    assert gone["removed"] == "paper stock.ttl" and gone["file"] == "vocabulary.ttl" and gone["files"] == ["vocabulary.ttl"] and [t["label"] for t in gone["terms"]] == ["Spine"]
+    assert not (ws / "paper stock.ttl").exists() and "Grain direction" in (ws / gone["kept"]).read_text()      # in the trash, not erased
+    # the last one can go too: the first name is worked on again, empty
+    last = client.delete("/api/vocab/file", headers=H).json()
+    assert last["file"] == "vocabulary.ttl" and last["terms"] == [] and not (ws / "vocabulary.ttl").exists()

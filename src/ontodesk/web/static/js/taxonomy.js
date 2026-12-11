@@ -1,5 +1,6 @@
-/* The Taxonomy stage: the terms of the vocabulary arranged from broad to narrow. Each term has at most one broader
-   term. The tree is built by dragging, by "Move…", or by taking the app's proposals. */
+/* The Taxonomy stage: the terms of the vocabulary arranged from broad to narrow, drawn as a diagram: boxes joined by
+   lines, broad terms on the left and narrower ones to the right. Each term has at most one broader term. The tree
+   is built by dragging, by "Move…", or by taking the app's proposals. */
 (function () {
 'use strict';
 
@@ -24,6 +25,7 @@ function startTaxonomy() {
   const under = (n, iri) => n.children.some(c => c.iri === iri || under(c, iri));      // iri stands somewhere below n
 
   async function show() {
+    if (R.vocabFilesLoad) await R.vocabFilesLoad();       // which vocabulary file this is the tree of
     try { data = await api('/api/taxonomy'); }
     catch (e) { put(page, h('p', { class: 'err' }, e.message)); return; }
     byIri = new Map(); parentOf = new Map();
@@ -33,7 +35,7 @@ function startTaxonomy() {
     for (let p = sel && parentOf.get(sel); p; p = parentOf.get(p.iri)) shut.delete(p.iri);      // the way to the term picked stands open
     paint();
     const cur = sel && page.querySelector(`[data-iri="${CSS.escape(sel)}"]`);
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (R.refreshShell) R.refreshShell();
   }
   R.taxonomyStage = show;
@@ -135,16 +137,63 @@ function startTaxonomy() {
       ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); const what = dragging; dragging = null; if (what && what !== target) move([what], target); } };
   }
 
-  function rowOf(n, depth) {
-    const has = n.children.length > 0, open = q ? true : !shut.has(n.iri);
-    const fold = has ? h('button', { class: 'tx-fold', type: 'button', 'aria-expanded': String(open), 'aria-label': (open ? 'Fold ' : 'Open ') + n.label,
-      onclick: e => { e.stopPropagation(); if (open) shut.add(n.iri); else shut.delete(n.iri); paint(); } }, open ? '▾' : '▸') : h('span', { class: 'tx-fold none' });
-    const row = h('div', { class: 'tx-row' + (sel === n.iri ? ' sel' : '') + (q && match(n) ? ' hit' : ''), role: 'treeitem', tabindex: sel === n.iri ? '0' : '-1', 'data-iri': n.iri, 'aria-level': String(depth + 1),
-      style: `--d:${depth}`, onclick: () => { sel = n.iri; paint(); }, ...dragProps(n), ...dropProps(n.iri) },
-      fold, dot(n.status), h('span', { class: 'tx-name' }, n.label), has ? h('span', { class: 'tx-n', title: `${count(n.count, 'narrower term')} in all` }, String(n.count)) : null,
-      h('span', { class: 'tx-acts' }, h('button', { class: 'btn link', type: 'button', onclick: e => { e.stopPropagation(); pick(n); } }, 'Move…')));
-    return [row, ...(has && open ? n.children.filter(c => !q || holds(c)).flatMap(c => rowOf(c, depth + 1)) : [])];
+  // ---------- the trees as a diagram: boxes joined by lines, broad terms on the left, narrower ones to the right ----------
+  const NW = 196, NH = 34, GX = 54, GY = 10, TREE_GAP = 20;      // a box, and the room between boxes
+  let zoom = 1;
+  let full = false;                 // the diagram fills the window
+  try { const z = +localStorage.getItem('ontodesk.tax.zoom'); if (z >= 0.4 && z <= 1.6) zoom = z; } catch (_) { /* no storage: full size */ }
+  // where every term that shows stands: a leaf takes the next free line; a term with narrower ones stands at the middle of them
+  function layout(roots) {
+    const nodes = [], links = [];
+    let y = 0, deep = 0;
+    const place = (n, depth) => {
+      const has = n.children.length > 0, open = q ? true : !shut.has(n.iri);
+      const kids = has && open ? n.children.filter(c => !q || holds(c)) : [];
+      const me = { n, depth, x: depth * (NW + GX), y: 0, has, open };
+      nodes.push(me);                                  // in reading order, which is the order the arrow keys go through
+      if (!kids.length) { me.y = y; y += NH + GY; }
+      else { const ks = kids.map(c => place(c, depth + 1)); me.y = (ks[0].y + ks[ks.length - 1].y) / 2; for (const k of ks) links.push([me, k]); }
+      deep = Math.max(deep, depth);
+      return me;
+    };
+    for (const r of roots) { place(r, 0); y += TREE_GAP; }
+    return { nodes, links, w: deep * (NW + GX) + NW, h: Math.max(NH, y - TREE_GAP - GY) };
   }
+  function nodeOf(m) {
+    const n = m.n;
+    const fold = m.has ? h('button', { class: 'tx-fold', type: 'button', 'aria-expanded': String(m.open), 'aria-label': (m.open ? 'Fold ' : 'Open ') + n.label, title: `${count(n.count, 'narrower term')} in all. Click to ${m.open ? 'fold' : 'open'}.`,
+      onclick: e => { e.stopPropagation(); if (m.open) shut.add(n.iri); else shut.delete(n.iri); paint(); } }, h('span', { class: 'tx-n' }, String(n.count)), h('span', { class: 'tx-arw', 'aria-hidden': 'true' }, m.open ? '▾' : '▸')) : null;
+    return h('div', { class: 'tx-row tx-node' + (m.depth === 0 ? ' root' : '') + (sel === n.iri ? ' sel' : '') + (q && match(n) ? ' hit' : ''), role: 'treeitem', tabindex: sel === n.iri ? '0' : '-1', 'data-iri': n.iri, 'aria-level': String(m.depth + 1),
+      style: `left:${m.x}px; top:${m.y}px; width:${NW}px; height:${NH}px`, title: n.label + (m.has && !m.open ? ' · click to open' : ''),
+      onclick: () => { sel = n.iri; if (m.has && !m.open) shut.delete(n.iri); paint(); },      // a click picks the term; on a folded box it opens it too
+      ondblclick: () => pick(n), ...dragProps(n), ...dropProps(n.iri) },
+      dot(n.status), h('span', { class: 'tx-name' }, n.label), fold);
+  }
+  function diagram(roots) {
+    const L = layout(roots), NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', L.w); svg.setAttribute('height', L.h); svg.setAttribute('class', 'tx-lines'); svg.setAttribute('aria-hidden', 'true');
+    for (const [a, b] of L.links) {
+      const x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2, mx = (x1 + x2) / 2;
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`);
+      if (sel && (a.n.iri === sel || b.n.iri === sel)) path.setAttribute('class', 'on');
+      svg.append(path);
+    }
+    const inner = h('div', { class: 'tx-inner', style: `width:${L.w}px; height:${L.h}px; transform:scale(${zoom})` }, svg, L.nodes.map(nodeOf));
+    const sizer = h('div', { class: 'tx-sizer', style: `width:${Math.ceil(L.w * zoom) + 24}px; height:${Math.ceil(L.h * zoom) + 24}px` }, inner);
+    const canvas = h('div', { class: 'tx-canvas', role: 'tree', 'aria-label': 'Taxonomy' }, sizer);
+    canvas.dataset.w = L.w;
+    // the empty part of the canvas is dragged to move the view
+    let from = null;
+    canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || e.target.closest('.tx-node')) return; from = { x: e.clientX, y: e.clientY, l: canvas.scrollLeft, t: canvas.scrollTop }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('pan'); });
+    canvas.addEventListener('pointermove', e => { if (!from) return; canvas.scrollLeft = from.l - (e.clientX - from.x); canvas.scrollTop = from.t - (e.clientY - from.y); });
+    const stop = () => { from = null; canvas.classList.remove('pan'); };
+    canvas.addEventListener('pointerup', stop); canvas.addEventListener('pointercancel', stop);
+    return canvas;
+  }
+  const setZoom = z => { zoom = Math.min(1.6, Math.max(0.4, Math.round(z * 20) / 20)); try { localStorage.setItem('ontodesk.tax.zoom', String(zoom)); } catch (_) { /* not kept */ } paint(); };
+  const fit = () => { const c = page.querySelector('.tx-canvas'); if (c && +c.dataset.w) setZoom((c.clientWidth - 28) / +c.dataset.w); };
 
   function detail() {
     const t = sel && byIri.get(sel);
@@ -165,7 +214,7 @@ function startTaxonomy() {
   function paint() {
     if (!data) return;
     if (!data.total) {
-      put(page, h('div', { class: 'vocab tx' }, h('div', { class: 'v0-head' }, h('h1', {}, 'Taxonomy'), h('p', {}, 'The terms of the vocabulary, arranged from broad to narrow.')),
+      put(page, h('div', { class: 'vocab tx' }, h('div', { class: 'v0-head' }, R.vocabBar ? R.vocabBar() : null, h('h1', {}, 'Taxonomy'), h('p', {}, 'The terms of the vocabulary, arranged from broad to narrow.')),
         h('div', { class: 'tx-card tx-none' }, h('strong', {}, 'There are no terms yet.'), h('p', {}, 'The taxonomy arranges the terms of the vocabulary. Add or import terms first.'),
           h('button', { class: 'btn primary', type: 'button', onclick: () => R.stage('vocab') }, 'Open Vocabulary'))));
       return;
@@ -184,8 +233,13 @@ function startTaxonomy() {
     // the heading of the card is where a term is dropped to move it to the top: nothing appears or shifts while dragging
     const treeCard = h('div', { class: 'tx-card tx-tree' },
       h('div', { class: 'tx-chead tx-topzone', ...dropProps(null) }, h('strong', {}, 'Trees'), h('span', {}, q ? `${count(roots.length, 'tree')} with a match` : count(data.trees, 'tree')),
-        h('span', { class: 'tx-tophint', 'aria-hidden': 'true' }, 'Drop here to move it to the top')),
-      roots.length ? h('div', { class: 'tx-rows', role: 'tree', 'aria-label': 'Taxonomy' }, roots.flatMap(r => rowOf(r, 0)))
+        h('span', { class: 'tx-tophint', 'aria-hidden': 'true' }, 'Drop here to move it to the top'),
+        roots.length ? h('span', { class: 'tx-zoom' }, h('button', { class: 'btn', type: 'button', title: 'Make the whole width fit', onclick: fit }, 'Fit'),
+          h('button', { class: 'btn', type: 'button', title: 'Smaller', 'aria-label': 'Smaller', onclick: () => setZoom(zoom - 0.1) }, '−'),
+          h('span', { class: 'tx-pct' }, Math.round(zoom * 100) + '%'),
+          h('button', { class: 'btn', type: 'button', title: 'Larger', 'aria-label': 'Larger', onclick: () => setZoom(zoom + 0.1) }, '+'),
+          h('button', { class: 'btn tx-fullbtn', type: 'button', title: full ? 'Back to the page (Esc)' : 'The diagram fills the window', 'aria-pressed': String(full), onclick: () => { full = !full; paint(); } }, full ? 'Exit full screen' : 'Full screen')) : null),
+      roots.length ? diagram(roots)
         : q ? h('p', { class: 'dt-empty' }, 'No term in a tree has that name.')
           : h('div', { class: 'tx-start' },
             data.proposals ? h('button', { class: 'v0-card main', type: 'button', onclick: proposals }, h('span', { class: 'v0-ico', 'aria-hidden': 'true' }, '✓'), h('strong', {}, `Start from ${count(data.proposals, 'proposal')}`),
@@ -201,11 +255,23 @@ function startTaxonomy() {
         h('button', { class: 'btn link', type: 'button', onclick: e => { e.stopPropagation(); pick(byIri.get(t.iri)); } }, 'Place…'))),
         loose.length > 400 ? h('p', { class: 'dt-muted tx-more' }, `${(loose.length - 400).toLocaleString()} more: search to narrow the list.`) : null)
         : h('p', { class: 'dt-empty' }, data.loose.length ? 'None with that name.' : 'Every term has its place.'));
+    if (!roots.length) full = false;
+    treeCard.classList.toggle('full', full);
+    if (full) {
+      const t = sel && byIri.get(sel), up = t && parentOf.get(t.iri);
+      treeCard.append(h('div', { class: 'tx-fullinfo' }, t ? [dot(t.status), h('strong', {}, t.label), h('span', { class: 'tx-fdef' }, t.definition || 'No definition yet.'),
+        up ? h('span', { class: 'tx-fup' }, 'under ' + up.label) : null, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn', type: 'button', onclick: () => pick(t) }, up ? 'Move…' : 'Place under…')] : h('span', { class: 'dt-muted' }, 'Pick a term to see what it means.')));
+    }
+    const was = page.querySelector('.tx-canvas'), at = was ? [was.scrollLeft, was.scrollTop] : null;
     put(page, h('div', { class: 'vocab tx' }, head, h('div', { class: 'tx-split' }, treeCard, h('div', { class: 'tx-side' }, detail(), looseCard))));
+    const now = page.querySelector('.tx-canvas'); if (now && at) { now.scrollLeft = at[0]; now.scrollTop = at[1]; }
     const cur = page.querySelector('.tx-row.sel, .tx-lrow.sel');
     if (cur && document.activeElement === document.body) cur.focus({ preventScroll: true });
   }
 
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && full && R.stageNow && R.stageNow() === 'tax' && !document.querySelector('dialog[open]')) { full = false; paint(); } });
+  (R.hooks.stage = R.hooks.stage || []).push(name => { if (name !== 'tax' && full) { full = false; } });      // leaving the page leaves the full screen
   // keys in the tree: up and down between terms, right opens, left folds or goes to the broader term, Enter moves
   page.addEventListener('keydown', e => {
     const row = e.target.closest && e.target.closest('.tx-row');

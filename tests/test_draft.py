@@ -370,3 +370,56 @@ def test_open_questions_get_proposals_for_kinds_relations_and_attributes_which_a
     assert (G.notedOn, RDF.type, OWL.DatatypeProperty) in g and g.value(G.notedOn, RDFS.domain) == G.Fault and g.value(G.notedOn, RDFS.range) == XSD.date
     assert (G.Person, RDF.type, OWL.Class) in g and g.value(G.notedBy, RDFS.range) == G.Person
     assert str(g.value(G.notedOn, SKOS.scopeNote)) == "Needed to answer: When was a fault noted?"
+
+
+def test_a_model_that_is_too_slow_for_one_request_does_not_end_the_draft(client, monkeypatch):
+    from ontodesk.core.store import ApiError
+    late = ApiError(504, "llm_slow", "The model took too long to answer.")
+    sizes = []
+
+    def slow_on_big(system, user, max_tokens=1200, model_=None, timeout=600):
+        if "each with sentences it stands in:" in user:
+            n = len(re.findall(r"^(\d+)\. (.+?)(?: \[| ::)", user.split("each with sentences it stands in:")[1], re.M))
+            sizes.append(n)
+            if n > 3:
+                raise late                                # a big request is not answered in time; a small one is
+        return model(system, user, max_tokens)
+    monkeypatch.setattr(assistant, "chat", slow_on_big)
+    monkeypatch.setattr(draft, "PER_ASK", 8)
+    st = run(client)
+    assert st["status"] == "done", st.get("error")
+    assert max(sizes) > 3 and min(sizes) <= 3                                             # asked again in smaller pieces
+    got = client.get("/api/draft/result").json()
+    assert {"Spine break", "Page lift"} <= {c["name"] for c in got["concepts"]}            # the answers of the smaller requests are used
+    # the one request nothing can go on without is asked once more, and its failing ends the draft with a plain word
+    calls = []
+
+    def slow_on_kinds(system, user, max_tokens=1200, model_=None, timeout=600):
+        if "Name the 5 to 9 kinds" in user:
+            calls.append(1)
+            raise late
+        return model(system, user, max_tokens)
+    monkeypatch.setattr(assistant, "chat", slow_on_kinds)
+    st = run(client)
+    assert st["status"] == "failed" and "too long" in st["error"] and len(calls) == 2
+
+
+def test_a_draft_says_when_it_is_weak_because_of_the_model(client, monkeypatch):
+    st = run(client)
+    assert st["status"] == "done" and st["weak"] == []                                    # the model answered what it was asked: nothing to blame
+    # a model whose answers about the phrases are unusable for most of them, and that says nothing of relations
+    def poor(system, user, max_tokens=1200, model_=None, timeout=600):
+        if "relations between the kinds" in user:
+            return {"answer": "I am not sure."}
+        got = model(system, user, max_tokens)
+        if "each with sentences it stands in:" in user and sum(t["concept"] for t in got["terms"]) < 2:
+            return {"text": "These look like terms."}                                     # not in the form asked for
+        return got
+    monkeypatch.setattr(assistant, "chat", poor)
+    monkeypatch.setattr(draft, "PER_ASK", 2)
+    st = run(client)
+    assert st["status"] == "done", (st.get("error"), st.get("unanswered"), st.get("candidates"))
+    assert any("no usable answer for" in w for w in st["weak"]), st["weak"]
+    assert draft._weak(0, 100, {}) == [] and draft._weak(3, 100, {}) == [] and draft._weak(2, 4, {}) == []                # a few misses are no weakness
+    assert draft._weak(20, 100, {"tree": True, "relations": True, "coverage": True}) == [
+        "it gave no usable answer for 20 of 100 phrases", "it did not say which concept is a sort of which", "it did not answer how the kinds are connected", "it did not say which questions are covered"]

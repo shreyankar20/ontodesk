@@ -109,6 +109,7 @@ uv run --extra desktop ontodesk-desktop   # in its own window
 | [docs/FEATURES.md](docs/FEATURES.md) | What the app can do, and its limits |
 | [docs/INSTANCE_DATA.md](docs/INSTANCE_DATA.md) | How data sources, mappings and the graph engine work together |
 | [docs/TERM_EXTRACTION.md](docs/TERM_EXTRACTION.md) | How terms are found in documents, step by step |
+| [docs/DRAFT_PIPELINE.md](docs/DRAFT_PIPELINE.md) | How a draft is made: what the rules do, what the model is asked, and what is checked afterwards |
 | [docs/RUN.md](docs/RUN.md) | The commands to start, stop, build and test the app |
 | [docs/DESIGN.md](docs/DESIGN.md) | How the repository is organised and how the parts work together |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up, test and propose a change |

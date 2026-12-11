@@ -37,7 +37,8 @@ def _ontology_names() -> dict[str, dict]:
     out: dict[str, dict] = {}
     if root is None:
         return out
-    files = sorted(p for p in Path(root).rglob("*.ttl") if wsmod.VERSIONS_DIR not in p.parts and p.name != vocab.FILE)[:40]
+    mine = set(vocab.files())
+    files = sorted(p for p in Path(root).rglob("*.ttl") if wsmod.VERSIONS_DIR not in p.parts and p.relative_to(root).as_posix() not in mine)[:40]
     for path in files:
         try:
             if path.stat().st_size > MAX_ONTOLOGY_BYTES:
@@ -171,7 +172,7 @@ def build(kind: str, iris: list[str] | None = None, broader: bool = False) -> tu
         if not vocab._path().is_file():
             raise ApiError(404, "not_found", "There is no vocabulary yet.")
         from ontodesk.core import taxonomy
-        return vocab.FILE, taxonomy.for_other_tools(iris).encode("utf-8"), "text/turtle; charset=utf-8"
+        return Path(vocab.current()).name, taxonomy.for_other_tools(iris).encode("utf-8"), "text/turtle; charset=utf-8"
     if kind != "xlsx":
         raise ApiError(422, "bad_request", "The export is xlsx, csv or ttl.")
     return "vocabulary.xlsx", workbook(iris), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

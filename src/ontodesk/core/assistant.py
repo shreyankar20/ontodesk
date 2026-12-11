@@ -242,7 +242,7 @@ def _explain(err: Exception, s: dict) -> ApiError:
             return ApiError(502, "llm_busy", f"{who} says the limit of this key is reached. Wait, or check the plan of the key: {str(said)[:160]}")
         return ApiError(502, "llm", f"{who} answered with an error: {str(said)[:240]}")
     if isinstance(err, TimeoutError) or "timed out" in str(err).lower():
-        return ApiError(504, "llm", "The model took too long to answer." + (" A smaller model, or a computer with a graphics card, is faster." if s["mode"] == "local" else ""))
+        return ApiError(504, "llm_slow", "The model took too long to answer." + (" A smaller model, or a computer with a graphics card, is faster." if s["mode"] == "local" else ""))
     if s["mode"] != "local":
         return ApiError(502, "llm_down", f"{who} cannot be reached at {where}. Check the address and the internet connection.")
     hint = " In Docker, switch on the model service of the app (see the guide), or give the address of one that runs elsewhere." if os.path.exists("/.dockerenv") else \

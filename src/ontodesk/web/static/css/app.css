@@ -428,8 +428,28 @@ div.vis-tooltip{font-family:var(--font-ui)!important; font-size:12px!important; 
 .q-group[hidden]{display:none}
 .q-gh{display:flex; align-items:center; justify-content:space-between; padding:7px 11px; font:700 11px var(--font-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); background:var(--surface-2)}
 .q-gh .ct{font-variant-numeric:tabular-nums; letter-spacing:0}
-/* Check with several files open: a tab per file */
-.q-files{margin-bottom:12px} #qualityPane.nofile .q-files{display:none} .cq-pill.bad{color:var(--danger); background:color-mix(in srgb, var(--danger) 14%, transparent)}
+/* Check page: a tab per open file; checks left, the chosen one in full right */
+.stage-page.check-page{max-width:1500px} .check-page .home-head{margin-bottom:10px}
+.check-page .q-head{align-items:flex-end; border-bottom:0; padding-bottom:0; margin-bottom:12px} .check-page .q-head .q-files{flex:1 1 auto; margin:0}
+.check-page .q-acts .btn{padding:6px 12px; font-size:13px}
+#qualityPane.nofile .q-files{display:none}
+.check-page #qList{display:flex; flex-direction:column; gap:12px}
+.cq-pill.bad{color:var(--danger); background:color-mix(in srgb, var(--danger) 14%, transparent)} .cq-pill.info{color:var(--info); background:color-mix(in srgb, var(--info) 14%, transparent)}
+.cq-big.bad{color:var(--danger)} .cq-item.bad .cq-dot{background:var(--danger)} .cq-item.info .cq-dot{background:var(--info)}
+.q-lab{padding:10px 14px 5px; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+.q-left .cq-item{align-items:center} .q-left .cq-dot{margin-top:0}
+.q-left .cq-items{max-height:none; overflow:visible}      /* every part in sight: the checks, Shapes, Reasoner; the page scrolls, not a box in it */
+.q-grid{align-items:start} .q-grid .cq-left{align-self:stretch}
+.q-nofiletab{margin-left:10px; padding-left:16px; border-left:1px solid var(--line); font-style:italic}
+.check-page .cq-bar a.btn{text-decoration:none; padding:6px 12px; font-size:13px} .check-page .cq-bar a.btn[hidden]{display:none}
+.check-page .q-head:has(#qSummary:empty){display:none}
+.q-passed2 > summary{list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; padding:9px 14px; font-size:13px; color:var(--muted)} .q-passed2 > summary::-webkit-details-marker{display:none}
+.q-passed2 .cq-dot{margin:0; background:var(--good)} .q-plist{margin:0; padding:2px 14px 10px 34px; font-size:12.5px; color:var(--muted)}
+.q-right .q-pane{gap:10px} .q-h{margin:0; font-size:17px; letter-spacing:-0.01em} .q-why{margin:0; font-size:13.5px; color:var(--muted)}
+.q-fix{margin:0; padding:9px 12px; border-left:3px solid var(--accent); border-radius:0 8px 8px 0; background:var(--surface); font-size:13px}
+.check-page .q-right .q-rows{max-height:calc(100vh - 430px); min-height:160px; border:1px solid var(--line); border-radius:9px; background:var(--surface)} .q-right .q-rows .q-item:first-child{border-top:0}
+.q-right .q-group .q-rows{border:0; border-top:1px solid var(--line); border-radius:0}
+.q-clean{display:flex; align-items:flex-start; gap:12px} .q-clean .q-dot{margin-top:8px} .q-clean h3{margin:0; font-size:17px} .q-clean p{margin:2px 0 0; color:var(--muted); font-size:13.5px} .q-detail > .q-plist{padding-left:38px}
 .q-group .q-desc{padding:7px 11px 6px}
 .q-group .q-empty{padding:8px 11px}
 .q-more{padding-top:7px !important; border-top:1px solid var(--line)}
@@ -574,8 +594,6 @@ h1, h2, .brand, dialog.ontodesk h2{font-family:var(--font-display)}
 .soon .lead{font-size:16px; color:var(--muted); margin:6px 0 12px}
 .soon ul{margin:0 0 16px; padding-left:20px} .soon li{margin:4px 0}
 .soon-acts{display:flex; gap:8px; flex-wrap:wrap}
-.check-page{max-width:980px}
-.check-page .home-head{margin-bottom:18px}
 .check-page #qualityPane{display:block; padding:0; overflow:visible}
 @media (max-width:1100px){ .home-two{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:900px){
@@ -894,6 +912,24 @@ dialog.ontodesk .vx-row input{width:15px; height:15px; padding:0; border:0; marg
 .tx-acts{margin-left:auto; opacity:0; flex:none} .tx-row:hover .tx-acts, .tx-row.sel .tx-acts, .tx-row:focus-within .tx-acts{opacity:1}
 .tx-dot{width:8px; height:8px; border-radius:50%; flex:none; background:var(--faint)}
 .tx-dot.reviewed{background:var(--warn)} .tx-dot.approved{background:var(--good)}
+/* the trees as a diagram */
+.tx-canvas{position:relative; overflow:auto; max-height:calc(100vh - 262px); min-height:220px; padding:12px; cursor:grab; background:
+  radial-gradient(circle, color-mix(in srgb, var(--line) 70%, transparent) 1px, transparent 1.2px) 0 0 / 22px 22px}
+.tx-canvas.pan{cursor:grabbing; user-select:none} .tx-sizer{position:relative} .tx-inner{position:absolute; left:0; top:0; transform-origin:0 0}
+.tx-lines{position:absolute; left:0; top:0; overflow:visible; pointer-events:none} .tx-lines path{fill:none; stroke:color-mix(in srgb, var(--muted) 55%, var(--line)); stroke-width:1.5}
+.tx-lines path.on{stroke:var(--words); stroke-width:2}
+.tx-row.tx-node{position:absolute; box-sizing:border-box; min-height:0; padding:0 6px 0 10px; gap:8px; border:1px solid var(--line); border-left:1px solid var(--line); border-radius:9px; background:var(--surface); cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.tx-row.tx-node:hover{background:var(--surface); border-color:var(--words)} .tx-row.tx-node.root{background:var(--words-soft); border-color:color-mix(in srgb, var(--words) 60%, var(--line)); font-weight:600}
+.tx-row.tx-node.sel{background:var(--words-soft); border-color:var(--words); box-shadow:0 0 0 2px var(--words)} .tx-row.tx-node.over{box-shadow:0 0 0 3px var(--words)}
+.tx-row.tx-node .tx-name{flex:1 1 auto; font-size:13.5px} .tx-row.tx-node .tx-fold{width:auto; height:22px; margin-left:auto; display:inline-flex; align-items:center; gap:4px; padding:0 4px; font-size:11px}
+.tx-row.tx-node .tx-n{background:none; padding:0}
+.tx-row.tx-node .tx-fold{border:1px solid var(--line); border-radius:999px; padding:0 7px; background:var(--surface)} .tx-row.tx-node .tx-fold:hover{border-color:var(--words); color:var(--ink)} .tx-arw{font-size:13px; line-height:1}
+.tx-zoom{margin-left:auto; display:inline-flex; align-items:center; gap:4px} .tx-zoom .btn{padding:2px 9px; font-size:12.5px; line-height:1.5} .tx-pct{min-width:40px; text-align:center; font:500 11.5px var(--font-mono)}
+.tx-dragging .tx-zoom{display:none}
+.tx-card.tx-tree.full{position:fixed; inset:0; z-index:60; border-radius:0; border:0; display:flex; flex-direction:column; background:var(--bg)}
+.tx-card.tx-tree.full .tx-canvas{flex:1 1 auto; max-height:none; min-height:0}
+.tx-fullinfo{display:flex; align-items:center; gap:10px; padding:9px 16px; border-top:1px solid var(--line); background:var(--surface); font-size:13.5px; min-width:0}
+.tx-fullinfo .spacer{flex:1 1 0} .tx-fdef{color:var(--muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap} .tx-fup{color:var(--muted); font-size:12.5px; white-space:nowrap}
 .tx-tophint{margin-left:auto; visibility:hidden} .tx-dragging .tx-tophint{visibility:visible}
 .tx-dragging .tx-topzone{box-shadow:inset 0 0 0 1px var(--line)} .tx-topzone.over{background:var(--words-soft); box-shadow:inset 0 0 0 2px var(--words)} .tx-topzone.over .tx-tophint{color:var(--ink)}
 .tx-lrows{max-height:calc(100vh - 480px); min-height:120px; overflow:auto; padding:4px 0}
@@ -1195,7 +1231,8 @@ dialog.ontodesk.df-dlg .df{max-height:calc(100vh - 72px)}
 .dr blockquote.df-fromq{border-left-color:var(--accent)}
 .dr-bar{position:sticky; bottom:0; z-index:4; display:flex; align-items:flex-end; gap:10px 14px; flex-wrap:wrap; margin:auto -28px 0; padding:10px 28px 12px; border-top:1px solid var(--line); background:var(--surface); font-size:12.5px}
 .dr-bar label{display:flex; flex-direction:column; gap:3px; color:var(--muted)} .dr-bar input[type=text]{padding:6px 9px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; font-size:13px; width:190px}
-.dr-bar .dr-ns input{width:270px} .dr-bar .dr-voc{flex-direction:row; align-items:center; gap:7px; color:var(--ink); font-size:13px; cursor:pointer; padding-bottom:6px}
+.dr-bar .dr-ns input{width:270px} .dr-bar .dr-vfile[hidden]{display:none} .dr-vrow{display:flex; gap:6px} .dr-vrow select{padding:6px 9px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; font-size:13px; max-width:210px} .dr-vrow input[type=text]{width:170px} .dr-vrow input[hidden]{display:none}
+.vi-into{margin:-2px 0 4px} .dr-bar .dr-voc{flex-direction:row; align-items:center; gap:7px; color:var(--ink); font-size:13px; cursor:pointer; padding-bottom:6px}
 .dr-sp{flex:1 1 0} .dr-bar .dr-note{padding-bottom:8px}
 @media (max-width:1000px){ .dr-split{grid-template-columns:minmax(0,1fr)} .dr-side{position:static; max-height:none} }
 @media (max-width:720px){ .dr-cards{grid-template-columns:minmax(0,1fr)} .dr-row{grid-template-columns:18px minmax(0,1fr) auto} .dr-row .df-def{display:none} .dr-bar input[type=text], .dr-bar .dr-ns input{width:100%} .dr-bar label:not(.dr-voc){flex:1 1 100%} .dr-bar .dr-note{display:none} }
@@ -1237,6 +1274,18 @@ dialog.ontodesk.df-dlg .df{max-height:calc(100vh - 72px)}
 .cq-folder{display:flex; flex-direction:column; gap:3px; flex:1 1 220px; font-size:12.5px; color:var(--muted)} .cq-folder input{padding:6px 9px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; font-size:13px}
 .cq-sample{border-collapse:collapse; font-size:13px; margin:2px 0} .cq-sample th, .cq-sample td{border:1px solid var(--line); padding:4px 10px; text-align:left}
 .cq-sample th, .cq-sample td:first-child{background:var(--sunk); color:var(--muted); font-weight:400; text-align:center; width:30px}
+.dr-qcells{display:flex; flex-direction:column; gap:6px}
+.dr-qcell{display:grid; grid-template-columns:26px minmax(0,1fr) auto; gap:8px; align-items:start; padding:6px 8px; border:1px solid var(--line); border-radius:9px; background:var(--bg)}
+.dr-qcell textarea{width:100%; padding:3px 4px; border:0; background:none; color:var(--ink); font:inherit; font-size:13.5px; line-height:1.45; resize:none; overflow:hidden; outline:none}
+.dr-qcell:focus-within{border-color:var(--accent)} .dr-qcell.dr-qnew{border-style:dashed; align-items:center} .dr-qcell .btn{padding:3px 10px; font-size:12.5px}
+.dr-qx{border:0; background:none; color:var(--muted); font-size:18px; line-height:1; cursor:pointer; padding:2px 4px; border-radius:6px} .dr-qx:hover{color:var(--danger)}
+.cq-suggest{margin-top:6px; color:var(--accent)}
+.cq-gaps{display:flex; flex-direction:column; gap:6px; max-height:52vh; overflow:auto} .cq-ghead{display:flex; justify-content:space-between; margin-top:8px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)} .cq-ghead .ct{font-weight:500}
+.cq-grow{display:grid; grid-template-columns:18px minmax(0,1fr); gap:10px; align-items:start; padding:8px 10px; border:1px solid var(--line); border-radius:9px; background:var(--surface)} .cq-grow input[type=checkbox]{margin-top:7px}
+.cq-gname{display:flex; align-items:center; gap:10px; flex-wrap:wrap} .cq-gname input{padding:4px 8px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); font:600 13.5px var(--font-ui); min-width:200px}
+.cq-gline{font-size:12.5px; color:var(--accent)} .cq-grow p{margin:4px 0 0; font-size:12.5px; color:var(--muted)} .cq-gfor{font-style:italic}
+.cq-rules{margin:8px 0 0; padding-left:18px; font-size:13px; color:var(--muted)} .cq-rules li{margin:2px 0}
+.dr-go > .dr-need{flex:1 1 100%} .dr-need{margin:0; padding:8px 11px; border-radius:9px; font-size:13px; color:var(--ink); background:color-mix(in srgb, var(--danger) 12%, var(--surface)); border:1px solid color-mix(in srgb, var(--danger) 55%, var(--line)); border-left:4px solid var(--danger)} .dr-need b{color:var(--danger)}
 .dr-tip{margin:0; padding:7px 11px; border-radius:9px; font-size:12.5px; color:var(--ink); background:var(--model-soft); border:1px solid color-mix(in srgb, var(--model) 35%, var(--line))}
 .theme-btn{padding-left:9px; padding-right:9px} .theme-btn .i-sun{display:none} .theme-btn.is-dark .i-sun{display:block} .theme-btn.is-dark .i-moon{display:none}
 /* the question blocks of the Draft page */
@@ -1267,6 +1316,21 @@ dialog.ontodesk.df-dlg .df{max-height:calc(100vh - 72px)}
 .dt-file > summary::-webkit-details-marker{display:none} .dt-file > summary::before{content:"▸"; font-size:10px; color:var(--muted)} .dt-file[open] > summary::before{content:"▾"}
 .dt-fname{font:600 14px var(--font-ui); overflow-wrap:anywhere} .dt-file > summary .ct{color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums}
 .dt-file > .dt-list, .dt-file > .dt-empty{margin-top:10px} .dt-other .dt-fname{color:var(--muted)}
+/* Several vocabulary files: the picker */
+.ws-row{display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; margin-bottom:10px} .ws-row .ws-switch{margin-bottom:0} .v0-head .ws-row{justify-content:center}
+.v0-file{display:flex; gap:12px; justify-content:center; align-items:baseline; margin:0; font-size:13px; color:var(--muted)}
+.v0-name{display:flex; flex-direction:column; gap:8px; align-items:center; padding:26px; border:1px solid var(--line); border-radius:14px; background:var(--surface); text-align:center}
+.v0-name strong{font-size:17px} .v0-name p{margin:0; color:var(--muted); font-size:13.5px; max-width:52ch}
+.v0-namerow{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px} .v0-namerow input{width:260px; padding:8px 11px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--ink); font:inherit; font-size:14px}
+.v0-namerow input:focus{border-color:var(--words); outline:none} .v0-ext{color:var(--muted); font:13px var(--font-mono)}
+.vf-new{padding:5px 11px; font-size:13px}
+.fp-tabs{display:flex; gap:2px; padding:0 4px; margin-bottom:4px; border-bottom:1px solid var(--line)}
+.fp-tab{display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; background:none; color:var(--muted); font:600 12.5px var(--font-ui); cursor:pointer}
+.fp-tab:hover{color:var(--ink)} .fp-tab.on{color:var(--ink); border-bottom-color:var(--accent)} .fp-tab .ct{font-weight:500; font-variant-numeric:tabular-nums; color:var(--muted)}
+.fp-row.fp-words{cursor:pointer} .fp-wico{display:inline-grid; place-items:center; width:16px; color:var(--words); font-size:14px} .ftag.words{color:var(--words); border-color:color-mix(in srgb, var(--words) 50%, var(--line))}
+.vf{display:inline-flex; align-items:center; gap:8px; font-size:13px} .vf-lab{font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+.vf-pick{padding:6px 9px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font:600 13px var(--font-ui); max-width:280px}
+.vf-pick:hover, .vf-pick:focus{border-color:var(--words); outline:none}
 /* Competency page: files as tabs, questions left, the chosen question in full right */
 .stage-page:has(> .vocab.cq){max-width:1500px; padding-top:22px; padding-bottom:28px}
 .cq-tabs{display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line)}

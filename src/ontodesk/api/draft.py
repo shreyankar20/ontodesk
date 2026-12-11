@@ -23,6 +23,7 @@ class WriteBody(BaseModel):
     attributes: list[dict] = []
     questions: list[str] = []
     vocabulary: bool = True
+    vocabularyFile: str = ""         # the vocabulary file the terms go to: one that is there, or the name of a new one; none: the one being worked on
 
 
 class FieldBody(BaseModel):

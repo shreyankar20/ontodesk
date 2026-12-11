@@ -41,8 +41,9 @@ def _ontology_files() -> list[dict]:
     out = []
     if store.WORKSPACE.root is None:
         return out
+    mine = set(vocab.files())
     for info in store.WORKSPACE.files(max_age=0).values():
-        if info.name == vocab.FILE or not info.name.lower().endswith(".ttl"):
+        if info.name in mine or not info.name.lower().endswith(".ttl"):
             continue
         m = store.file_summary(info)
         out.append({"id": info.id, "name": info.name, "path": info.path, "writable": bool(m.get("writable")), "why": m.get("readonlyReason") or "", "unsaved": bool(m.get("dirty"))})
@@ -86,7 +87,7 @@ def linked_count() -> int:
         except OSError:
             continue
     try:
-        key.append(("vocabulary", vocab._path().stat().st_mtime_ns))
+        key.append(("vocabulary", vocab.current(), vocab._path().stat().st_mtime_ns))
     except (OSError, ApiError):
         pass
     key = tuple(key)
@@ -197,8 +198,8 @@ def _target(target: dict) -> tuple[Path, str, str, bool]:
     if not re.fullmatch(r"[\w][\w .\-]{0,80}", name):
         raise ApiError(422, "bad_request", "Give the new file a plain name, such as ontology.ttl.")
     name = name if name.lower().endswith(".ttl") else name + ".ttl"
-    if name == vocab.FILE:
-        raise ApiError(422, "bad_request", f"{vocab.FILE} is the vocabulary itself. Give the ontology another name.")
+    if name in vocab.files():
+        raise ApiError(422, "bad_request", f"{name} is a vocabulary file. Give the ontology another name.")
     path = root / name
     if path.exists():
         raise ApiError(409, "exists", f"{name} is already in the workspace. Pick it as the file to add to, or give another name.")

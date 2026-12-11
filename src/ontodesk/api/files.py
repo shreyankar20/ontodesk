@@ -48,7 +48,10 @@ def list_files() -> dict:
     metas.sort(key=lambda m: m.get("uploaded", ""), reverse=True)
     known = sync_load() if store.WORKSPACE.root is not None else {}
     from ontodesk.core import places
-    ws_files = sorted(({**file_summary(info), "sync": sync_state(info, known), "origin": str(origin_of(info.id) or ""), "where": places.shown(info.path)}
+    from ontodesk.core import vocab
+    words = set(vocab.files()) if store.WORKSPACE.root is not None else set()      # vocabulary files have a page of their own
+    ws_files = sorted(({**file_summary(info), "sync": sync_state(info, known), "origin": str(origin_of(info.id) or ""), "where": places.shown(info.path),
+                        "vocabulary": info.name in words}
                        for info in store.WORKSPACE.files().values()), key=lambda m: m["name"].lower())
     return {"files": ws_files + metas,
             "workspace": {"root": str(store.WORKSPACE.root), "configError": store.WORKSPACE.config_error,

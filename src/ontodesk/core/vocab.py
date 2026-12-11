@@ -1,7 +1,8 @@
 """The vocabulary of a workspace: the words an organisation uses, before anyone models them.
 
-The terms live in one SKOS file, `vocabulary.ttl`, in the workspace, so they travel with Git like every other
-file. A term is a skos:Concept with a preferred label, a definition, other names, a source and a status (draft,
+The terms live in a SKOS file in the workspace, so they travel with Git like every other file. A workspace can have
+several vocabulary files, each with a name the person gave it; one of them is the one being worked on, and
+everything here reads and writes that one. The first is `vocabulary.ttl`. A term is a skos:Concept with a preferred label, a definition, other names, a source and a status (draft,
 reviewed, approved). The app writes the file itself, always in the same order and layout, so a change to one
 term changes only that term's lines. Statements it does not know about (for example broader and narrower) are
 kept as they are."""
@@ -32,10 +33,162 @@ _PREFIXES = {"skos": str(SKOS), "dcterms": str(DCTERMS), "vs": "http://www.w3.or
              "rdf": str(RDF), "rdfs": "http://www.w3.org/2000/01/rdf-schema#", "owl": "http://www.w3.org/2002/07/owl#", "xsd": "http://www.w3.org/2001/XMLSchema#"}
 
 
-def _path():
+def _root():
     if store.WORKSPACE.root is None:
         raise ApiError(400, "no_workspace", "The vocabulary needs a workspace.")
-    return store.WORKSPACE.root / FILE
+    return store.WORKSPACE.root
+
+
+# ---------------------------------------------------------------- several vocabulary files, one being worked on
+
+_seen: dict = {}                       # path -> ((mtime, size), is a vocabulary)
+
+
+def _is_vocabulary(path) -> bool:
+    """A Turtle file is a vocabulary when it declares a SKOS concept scheme, as every file written here does."""
+    try:
+        st = path.stat()
+        key = (st.st_mtime_ns, st.st_size)
+        hit = _seen.get(str(path))
+        if hit and hit[0] == key:
+            return hit[1]
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
+            head = fh.read(400_000)
+        yes = bool(re.search(r"\ba\s+skos:ConceptScheme\b|core#ConceptScheme>", head))
+        _seen[str(path)] = (key, yes)
+        return yes
+    except OSError:
+        return False
+
+
+def files() -> list[str]:
+    """The vocabulary files of the workspace, by name."""
+    root = _root()
+    names = {i.name for i in store.WORKSPACE.files(max_age=0).values() if i.name.lower().endswith(".ttl") and _is_vocabulary(i.path)}
+    if (root / FILE).is_file():
+        names.add(FILE)                              # the first one counts even when it was written by hand without a scheme
+    return sorted(names, key=str.lower)
+
+
+def _choice():
+    return _root() / wsmod.VERSIONS_DIR / "vocabulary.json"
+
+
+def current() -> str:
+    """The vocabulary file being worked on: the one chosen last; `vocabulary.ttl` when none was chosen or it is gone."""
+    root = _root()
+    try:
+        import json
+        name = json.loads(_choice().read_text(encoding="utf-8")).get("file")
+        if isinstance(name, str) and name and (root / name).is_file():
+            return name
+    except (OSError, ValueError, AttributeError):
+        pass
+    if (root / FILE).is_file():
+        return FILE
+    have = files()
+    return have[0] if have else FILE
+
+
+def _remember(name: str) -> None:
+    import json
+    p = _choice()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    wsmod.atomic_write(p, json.dumps({"file": name}).encode("utf-8"))
+
+
+def use(name: str) -> dict:
+    """Work on another vocabulary file of the workspace."""
+    if name not in files():
+        raise ApiError(404, "not_found", "That vocabulary file is not in this workspace.")
+    _remember(name)
+    return listing()
+
+
+def file_name(name) -> str:
+    """The name a person typed for a new vocabulary file, as a plain file name ending in .ttl."""
+    text = " ".join(str(name or "").split())
+    if not re.fullmatch(r"[\w][\w .\-]{0,80}", text):
+        raise ApiError(422, "bad_request", "Give the vocabulary file a plain name, such as bindery-terms.ttl.")
+    return text if text.lower().endswith(".ttl") else text + ".ttl"
+
+
+def create(name: str) -> dict:
+    """A new, empty vocabulary file under the name the person gave; it becomes the one being worked on."""
+    name = file_name(name)
+    with lock:
+        root = _root()
+        if (root / name).exists():
+            raise ApiError(409, "exists", f"{name} is already in this workspace.")
+        stem = re.sub(r"[^a-z0-9]+", "-", name[:-4].lower()).strip("-") or "vocabulary"
+        g = Graph()
+        ns, _ = _start(g, f"https://example.org/{stem}/")      # each file has an address of its own for its terms
+        wsmod.atomic_write(root / name, as_text(g, ns).encode("utf-8"))
+        store.WORKSPACE.files(max_age=0)
+        _remember(name)
+    return listing()
+
+
+def rename_file(name: str) -> dict:
+    """Give the vocabulary file being worked on another name."""
+    name = file_name(name)
+    with lock:
+        root = _root()
+        old = current()
+        if name == old:
+            return listing()
+        if not (root / old).is_file():
+            raise ApiError(404, "not_found", "This vocabulary has no file yet. Add a term first.")
+        if (root / name).exists():
+            raise ApiError(409, "exists", f"{name} is already in this workspace.")
+        try:
+            (root / old).rename(root / name)
+        except OSError as err:
+            raise ApiError(500, "write_failed", f"Could not rename {old}: {err.strerror or err}") from err
+        store.WORKSPACE.files(max_age=0)
+        _remember(name)
+    return listing()
+
+
+def delete_file() -> dict:
+    """Take the vocabulary file being worked on out of the workspace. It is moved to the trash of the workspace, not
+    erased. Another vocabulary file is worked on after that; `vocabulary.ttl`, empty, when none is left."""
+    with lock:
+        root = _root()
+        old = current()
+        p = root / old
+        kept = None
+        if p.is_file():
+            try:
+                trash = root / wsmod.VERSIONS_DIR / "trash"
+                trash.mkdir(parents=True, exist_ok=True)
+                kept = trash / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{p.name}"
+                p.rename(kept)
+            except OSError as err:
+                raise ApiError(500, "write_failed", f"Could not remove {old}: {err.strerror or err}") from err
+        store.WORKSPACE.files(max_age=0)
+        try:
+            _choice().unlink(missing_ok=True)
+        except OSError:
+            pass
+    return {**listing(), "removed": old, "kept": kept.relative_to(root).as_posix() if kept else None}
+
+
+def choose(name) -> str:
+    """Work on the vocabulary file of this name, making it when it is not there (for a draft or an import that says
+    where its terms go). Nothing named: the one being worked on stays."""
+    text = " ".join(str(name or "").split())
+    if not text:
+        return current()
+    if text in files():
+        _remember(text)
+        return text
+    return create(text)["file"]
+
+
+def _path():
+    """The vocabulary file being worked on."""
+    return _root() / current()
 
 
 def _graph() -> Graph:
@@ -45,7 +198,7 @@ def _graph() -> Graph:
         try:
             g.parse(data=p.read_text(encoding="utf-8-sig"), format="turtle")
         except Exception as err:
-            raise ApiError(422, "bad_file", f"{FILE} cannot be read as Turtle: {str(err).splitlines()[0][:200]}") from err
+            raise ApiError(422, "bad_file", f"{current()} cannot be read as Turtle: {str(err).splitlines()[0][:200]}") from err
     return g
 
 
@@ -123,7 +276,9 @@ def listing() -> dict:
         t["duplicate"] = t["iri"] in doubles
     counts = {k: sum(1 for t in terms if t["status"] == k) for k in STATES}
     from ontodesk.core import places
-    return {"file": FILE, "where": places.shown(_path()), "exists": _path().is_file(), "namespace": namespace(g), "terms": terms, "counts": counts,
+    name = current()
+    have = files()
+    return {"file": name, "files": sorted({*have, name}, key=str.lower), "none": not have, "where": places.shown(_path()), "exists": _path().is_file(), "namespace": namespace(g), "terms": terms, "counts": counts,
             "undefined": sum(1 for t in terms if not t["definition"].strip()), "sources": sorted({t["source"] for t in terms if t["source"]}, key=str.lower)}
 
 
@@ -319,7 +474,7 @@ def clear() -> dict:
         try:
             trash = store.WORKSPACE.root / ".ontodesk" / "trash"
             trash.mkdir(parents=True, exist_ok=True)
-            kept = trash / f"vocabulary-{datetime.now().strftime('%Y%m%d-%H%M%S')}.ttl"
+            kept = trash / f"{p.stem}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.ttl"
             kept.write_bytes(p.read_bytes())
         except OSError:
             kept = None                              # no copy could be made: the clearing still goes on, Git and file versions remain

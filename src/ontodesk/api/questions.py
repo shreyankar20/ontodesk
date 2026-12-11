@@ -46,6 +46,32 @@ def questions_unfiled(body: CheckBody, request: Request) -> dict:
     return questions.take_unfiled(body.file)
 
 
+class GapsBody(BaseModel):
+    file: str
+    parts: list[str] | None = None          # only these open parts; none: all that are open
+
+
+class AddBody(BaseModel):
+    file: str
+    classes: list[dict] = []
+    relations: list[dict] = []
+    attributes: list[dict] = []
+
+
+@router.post("/api/questions/gaps")
+def questions_gaps(body: GapsBody, request: Request) -> dict:
+    """What the model proposes to add to the file so that open parts can be answered. Nothing is written."""
+    write_guard(request)
+    return questions.gaps(body.file, body.parts)
+
+
+@router.post("/api/questions/gaps/add", status_code=201)
+def questions_gaps_add(body: AddBody, request: Request) -> dict:
+    """Write the proposals the person kept into the ontology file."""
+    write_guard(request)
+    return questions.add(body.file, body.classes, body.relations, body.attributes)
+
+
 class FileBody(BaseModel):
     kind: str = "xlsx"
     what: str = "questions"          # "sample": a sheet to fill in | "questions": the questions with the last check

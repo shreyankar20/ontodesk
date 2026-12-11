@@ -181,7 +181,7 @@ def start(files: list[tuple], field: str, left: list[dict] | None = None, questi
         if not listed:
             raise ApiError(422, "empty", "Those files hold nothing to read.")
         _save({"status": "running", "step": "reading", "percent": 0, "doing": "Reading the files", "field": field, "questions_asked": clean_questions(questions), "files": listed, "leftOutFiles": list(left or [])[:400],
-               "model": s["model"], "outside": s["mode"] in assistant.EXTERNAL, "started": now_iso(), "finished": None, "error": None, "trouble": None,
+               "model": s["model"], "outside": s["mode"] in assistant.EXTERNAL, "started": now_iso(), "finished": None, "error": None, "trouble": None, "weak": [],
                "questions": 0, "questionsDone": 0, "waitingSince": None}, root)
         _job.update({"stop": False, "root": str(root)})
         t = threading.Thread(target=_run, args=(root,), daemon=True, name="ontodesk-draft")
@@ -220,9 +220,13 @@ class _Asker:
         self.update, self.total, self.done = update, 0, 0
         self.under_way: dict[int, str] = {}
         self.tell = threading.Lock()
+        self.slow: set[int] = set()                   # questions the model took too long over (by id of their text)
 
-    def one(self, user: str, max_tokens: int) -> dict | None:
-        """One question; None when no usable answer comes."""
+    def one(self, user: str, max_tokens: int, essential: bool = False) -> dict | None:
+        """One question; None when no usable answer comes. A question the model takes too long over does not end the
+        work: it gives None and is noted in `slow`, so that the caller can ask it again in smaller pieces or go on
+        without it. An `essential` question (nothing can go on without its answer) is asked once more, and ends the
+        work when that takes too long too."""
         if _job["stop"]:
             return None
         key = id(user)
@@ -248,6 +252,12 @@ class _Asker:
                         return None
                     elif err.code == "llm_down" and attempt < 2:
                         time.sleep(4 * (attempt + 1))  # the service did not answer for a moment: once more
+                    elif err.code == "llm_slow" and essential and attempt < 1:
+                        self.update(trouble="The model took too long over one request. It is asked once more.")
+                    elif err.code == "llm_slow" and not essential:
+                        self.slow.add(key)
+                        self.update(trouble="The model took too long over one request. That part is asked again in smaller pieces, or left out.")
+                        return None
                     else:
                         raise
             return None
@@ -522,7 +532,7 @@ def _run(root: Path) -> None:
             _update(root, field=field, fieldGuessed=True)
         # 2. the kinds of thing the field is about
         _update(root, step="kinds", percent=32, doing="Asking the model what kinds of thing the field is about")
-        got = ask.one(_kinds_question(field, [c["name"] for c in cands[:120]], wanted), 900)
+        got = ask.one(_kinds_question(field, [c["name"] for c in cands[:120]], wanted), 900, essential=True)
         kinds, seen = [], set()
         for k in (got or {}).get("kinds") or []:
             name = _clean_name(k.get("name") if isinstance(k, dict) else "")
@@ -535,8 +545,25 @@ def _run(root: Path) -> None:
         # 3. which phrases are concepts, of which kind, and what they mean
         _update(root, step="concepts", percent=36, kinds=kinds, doing=f"Asking the model about {len(cands)} phrases")
         groups = [cands[i:i + PER_ASK] for i in range(0, len(cands), PER_ASK)]
-        answers = ask.many([(_concepts_question(field, kinds, g, wanted), 110 * len(g) + 400) for g in groups],
-                           after=lambda done, total: _update(root, percent=36 + int(44 * done / max(1, total))))
+        asks = [(_concepts_question(field, kinds, g, wanted), 110 * len(g) + 400) for g in groups]
+        answers = ask.many(asks, after=lambda done, total: _update(root, percent=36 + int(44 * done / max(1, total))))
+        # a group the model took too long over is asked again in two halves, and those once more: a smaller request is
+        # answered sooner. What is too slow even then is left out; the rest of the draft stands.
+        for _ in range(2):
+            late = [i for i, (q, _m) in enumerate(asks) if answers[i] is None and id(q) in ask.slow]
+            if not late or _job["stop"]:
+                break
+            halves = [h for i in late for h in (groups[i][:(len(groups[i]) + 1) // 2], groups[i][(len(groups[i]) + 1) // 2:]) if h]
+            if all(len(groups[i]) < 2 for i in late):
+                break
+            keep = [i for i in range(len(groups)) if i not in set(late)]
+            _update(root, doing=f"The model was slow: asking again about {sum(len(h) for h in halves)} phrases in smaller pieces")
+            more = [(_concepts_question(field, kinds, g, wanted), 110 * len(g) + 400) for g in halves]
+            got_more = ask.many(more)
+            groups = [groups[i] for i in keep] + halves
+            answers = [answers[i] for i in keep] + got_more
+            asks = [asks[i] for i in keep] + more
+        left_out = sum(len(g) for g, (q, _m), a in zip(groups, asks, answers) if a is None and id(q) in ask.slow)
         by_kind_name = {_key(k["name"]): k["name"] for k in kinds}
         concepts: dict[str, dict] = {}
         judged = unanswered = 0
@@ -577,6 +604,8 @@ def _run(root: Path) -> None:
         kinds = [k for k in kinds if k.get("asked") or any(c["kind"] == k["name"] for c in concepts.values())]      # a kind the questions need stays, also while empty
         by_kind: dict[str, list[dict]] = {k["name"]: sorted((c for c in concepts.values() if c["kind"] == k["name"]), key=lambda c: -c["score"]) for k in kinds}
         _write_result(root, field, kinds, concepts, [], per_file, partial=True)
+        if left_out:
+            _update(root, trouble=f"The model took too long over {left_out} of {len(cands)} phrases, also when asked in smaller pieces. They are left out; the draft is made from the rest. A faster model takes them all.")
         # 4. which concept is a sort of which, within each kind
         _update(root, step="tree", percent=82, doing="Asking the model which concept is a sort of which")
         with_tree = [k for k in kinds if 3 <= len(by_kind[k["name"]])]
@@ -585,6 +614,7 @@ def _run(root: Path) -> None:
         except ApiError as err:
             answers = []
             _update(root, trouble=f"The tree could not be asked for: {err.detail} The concepts are there without it.")
+        lacks = {"tree": bool(with_tree) and not _job["stop"] and 2 * sum(1 for a in (answers or [None] * len(with_tree)) if not isinstance((a or {}).get("under"), list)) >= len(with_tree)}      # what the model left unanswered
         for k, got in zip(with_tree, answers):
             group = by_kind[k["name"]][:60]
             up = {}
@@ -644,6 +674,7 @@ def _run(root: Path) -> None:
                 except ApiError as err:
                     got = None
                     _update(root, trouble=f"The relations could not be asked for: {err.detail} The concepts are there without them.")
+                lacks["relations"] = not isinstance((got or {}).get("relations"), list) and not _job["stop"]      # no answer, or none in the form asked for
                 relations = _take_relations(got, by_kind_name, by_kind, sentences, asked, None, set())[:MOST_RELATIONS]
             if flat:
                 # what the parts of the questions still need: a relation for each, whether or not a sentence shows it
@@ -652,6 +683,7 @@ def _run(root: Path) -> None:
                 except ApiError as err:
                     got = None
                     _update(root, trouble=f"The relations the questions need could not be asked for: {err.detail}")
+                lacks["asked"] = not isinstance((got or {}).get("relations"), list) and not _job["stop"]
                 more = _take_relations(got, by_kind_name, by_kind, [], asked, [asked[i] for i, _ in flat], {r["name"] for r in relations})
                 relations += more[:MOST_ASKED_RELATIONS]
                 attributes = _take_attributes(got, by_kind_name, by_kind, [asked[i] for i, _ in flat], "part", {r["name"] for r in relations})[:MOST_ASKED_ATTRIBUTES]
@@ -665,9 +697,11 @@ def _run(root: Path) -> None:
                 got = None
                 _update(root, trouble=f"Whether the questions are covered could not be asked: {err.detail}")
             coverage = _covered(asked, parts, got)
+            silent = sum(1 for c in coverage for x in (c["parts"] or [c]) if x["covered"] is None)
+            lacks["coverage"] = not _job["stop"] and (got is None or 2 * silent >= max(1, len(flat)))
         _write_result(root, field, kinds, concepts, relations, per_file, partial=False, coverage=coverage, questions=asked, parts=parts, attributes=attributes)
         _update(root, status="stopped" if _job["stop"] else "done", step="done", percent=100, doing=None, finished=now_iso(), waitingSince=None,
-                judged=judged, unanswered=unanswered, candidates=len(cands))
+                judged=judged, unanswered=unanswered, candidates=len(cands), weak=[] if _job["stop"] else _weak(unanswered, len(cands), lacks))
     except ApiError as err:
         _update(root, status="failed", error=err.detail, doing=None, finished=now_iso(), waitingSince=None)
     except Exception as err:                         # noqa: BLE001  (the job must end with a message, whatever went wrong)
@@ -675,6 +709,23 @@ def _run(root: Path) -> None:
             _update(root, status="failed", error=str(err).splitlines()[0][:300] if str(err) else type(err).__name__, doing=None, finished=now_iso(), waitingSince=None)
         except Exception:                            # noqa: BLE001
             pass
+
+
+def _weak(unanswered: int, candidates: int, lacks: dict) -> list[str]:
+    """Why a finished draft is poorer than it should be, where the cause is the model: what it left unanswered. Empty
+    when the model answered what it was asked; a thin draft from thin documents is not the model's doing."""
+    why = []
+    if unanswered >= 3 and unanswered >= 0.15 * max(1, candidates):
+        why.append(f"it gave no usable answer for {unanswered} of {candidates} phrases")
+    if lacks.get("tree"):
+        why.append("it did not say which concept is a sort of which")
+    if lacks.get("relations"):
+        why.append("it did not answer how the kinds are connected")
+    if lacks.get("asked"):
+        why.append("it did not answer what the questions need")
+    if lacks.get("coverage"):
+        why.append("it did not say which questions are covered")
+    return why
 
 
 def _take_relations(got: dict | None, by_kind_name: dict, by_kind: dict, sentences: list[str], questions: list[str], of_part: list[str] | None, taken: set) -> list[dict]:
@@ -884,6 +935,7 @@ def write(body: dict, dry: bool = False) -> dict:
     new_terms: list[str] = []
     added_terms = 0
     if body.get("vocabulary") and not dry:
+        vocab.choose(body.get("vocabularyFile"))        # the vocabulary file the person picked or named
         by_id = {c["id"]: c for c in kept if c.get("id") and not c.get("individual")}
         rows = [{"label": _clean_name(k["name"]), "definition": " ".join(str(k.get("about") or "").split()), "note": assist_terms.NOTE} for k in kinds]
         for c in kept:
@@ -1141,7 +1193,7 @@ def cleanup_start(field: str) -> dict:
         try:
             ask = _Asker(lambda **changes: _cu_update(root, **changes))
             order = sorted(terms, key=lambda t: t["label"].lower())
-            got = ask.one(_kinds_question(field, [t["label"] for t in order[:160]]), 900)
+            got = ask.one(_kinds_question(field, [t["label"] for t in order[:160]]), 900, essential=True)
             kinds, seen = [], set()
             for k in (got or {}).get("kinds") or []:
                 name = _clean_name(k.get("name") if isinstance(k, dict) else "")

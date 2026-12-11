@@ -22,6 +22,7 @@ function startQuestions() {
 
   // ---------- a file to save: the sample sheet, or the questions with their result ----------
   function openFile(what, coverage, files) {
+    dlg.classList.remove('wide');
     let kind = 'xlsx';
     const err = h('div', { class: 'err', role: 'alert' }), okay = h('p', { class: 'dt-ok' });
     const folder = h('input', { type: 'text', placeholder: 'A folder on this computer', spellcheck: 'false' });
@@ -70,6 +71,20 @@ function startQuestions() {
     if (!dlg.open) dlg.showModal();
   }
   R.questionsFile = openFile;
+  // before a file is chosen: what the sheet has to look like, so that the questions are found in it
+  function importHelp(choose) {
+    dlg.classList.remove('wide');
+    put(dlg, h('div', { class: 'body' }, h('h2', {}, 'Questions from an Excel or CSV file'),
+      h('p', {}, 'The file needs this form:'),
+      h('table', { class: 'cq-sample' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'A'))),
+        h('tbody', {}, h('tr', {}, h('td', {}, '1'), h('td', {}, h('b', {}, 'Question'))), h('tr', {}, h('td', {}, '2'), h('td', {}, 'Which cause leads to a spine break?')), h('tr', {}, h('td', {}, '3'), h('td', {}, 'Which check measures the strength of a binding?')))),
+      h('ul', { class: 'cq-rules' }, h('li', {}, 'Column A, with the heading "Question" in the first row.'), h('li', {}, 'One question per row.'), h('li', {}, 'Other columns and sheets are ignored. CSV with the same column works too.')),
+      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Cancel'),
+        h('button', { class: 'btn', type: 'button', title: 'A sheet in this form to fill in', onclick: () => openFile('sample') }, 'Get the sample Excel'),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => { dlg.close(); choose(); } }, 'Choose the file…'))));
+    if (!dlg.open) dlg.showModal();
+  }
+  R.questionsImport = importHelp;
 
   // ---------- the page: the files that are open (Files panel) each have their own questions and their own check ----------
   const openNames = () => (R.state && R.state() && R.state().files ? R.state().files.map(f => f.name) : []);
@@ -83,6 +98,60 @@ function startQuestions() {
     const got = names.map(score).filter(Boolean);
     return got.length ? { yes: got.reduce((n, x) => n + x.yes, 0), all: got.reduce((n, x) => n + x.all, 0) } : null;
   };
+
+  // ---------- closing gaps: what to add to the file so that an open part can be answered ----------
+  async function openGaps(parts) {
+    if (!allowed() || !cur) return;
+    const file = cur;
+    dlg.classList.add('wide');
+    const body = h('div', { class: 'cq-gaps' }, h('p', { class: 'dt-muted' }, 'Asking the model what is missing…'));
+    const err = h('div', { class: 'err', role: 'alert' });
+    const ok = h('button', { class: 'btn primary', type: 'button', disabled: '' }, 'Add to the ontology');
+    put(dlg, h('div', { class: 'body cq-gapdlg' }, h('h2', {}, parts && parts.length === 1 ? 'What to add for this part' : 'What to add to close the gaps'),
+      h('p', {}, 'Proposed for ', h('code', {}, file), '. Untick what you do not want; names can be changed. Nothing is written until you press the button.'),
+      body, err, h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Cancel'), ok)));
+    if (!dlg.open) dlg.showModal();
+    let got;
+    try { got = await send('/api/questions/gaps', 'POST', { file, ...(parts ? { parts } : {}) }); }
+    catch (e) { put(body, h('p', { class: 'err' }, e.message)); return; }
+    const rows = [];
+    const row = (kind, r, line) => {
+      const tick = h('input', { type: 'checkbox', 'aria-label': 'Add ' + r.name }); tick.checked = true;
+      const name = h('input', { type: 'text', value: r.name, spellcheck: 'false', 'aria-label': 'Name' });
+      rows.push({ kind, r, tick, name });
+      tick.addEventListener('change', count_);
+      return h('div', { class: 'cq-grow' }, tick, h('div', {}, h('div', { class: 'cq-gname' }, name, h('span', { class: 'cq-gline' }, line)),
+        r.about || r.meaning ? h('p', {}, r.about || r.meaning) : null, r.for ? h('p', { class: 'cq-gfor' }, 'for: ' + r.for) : null));
+    };
+    const count_ = () => { const n = rows.filter(x => x.tick.checked).length; ok.disabled = !n; ok.textContent = n ? `Add ${count(n, 'item')} to the ontology` : 'Add to the ontology'; };
+    const group = (title, list, kind, line) => (list.length ? [h('div', { class: 'cq-ghead' }, title, h('span', { class: 'ct' }, String(list.length))), ...list.map(r => row(kind, r, line(r)))] : []);
+    const all = [...group('Classes', got.classes, 'classes', r => (r.under ? 'a sort of ' + r.under : 'a new class')),
+      ...group('Relations', got.relations, 'relations', r => `${r.from} → ${r.to}`),
+      ...group('Attributes', got.attributes, 'attributes', r => `of ${r.of} · ${r.type}`)];
+    if (!all.length) { put(body, h('p', {}, 'The model proposed nothing for ', got.parts.length === 1 ? 'this part' : 'these parts', '. A question that asks for a judgement, or for what is absent, cannot be closed by adding to the ontology.')); return; }
+    put(body, all); count_();
+    ok.addEventListener('click', async () => {
+      err.textContent = ''; ok.disabled = true;
+      const pick = kind => rows.filter(x => x.kind === kind && x.tick.checked && x.name.value.trim()).map(x => {
+        const renamed = x.name.value.trim();
+        return { ...x.r, name: renamed };
+      });
+      // a class that was renamed here is renamed where the relations and attributes point at it too
+      const was = new Map(rows.filter(x => x.kind === 'classes').map(x => [x.r.name, x.name.value.trim() || x.r.name]));
+      const point = v => (was.has(v) ? was.get(v) : v);
+      const classes = pick('classes').map(c => ({ ...c, under: point(c.under) }));
+      const relations = pick('relations').map(r => ({ ...r, from: point(r.from), to: point(r.to) }));
+      const attributes = pick('attributes').map(a => ({ ...a, of: point(a.of) }));
+      try {
+        const r = await send('/api/questions/gaps/add', 'POST', { file, classes, relations, attributes });
+        dlg.close();
+        toast(r.added.length ? `Added ${count(r.added.length, 'item')} to ${file}.` + (r.skipped.length ? ` ${r.skipped.length} were there already or had no class to stand on.` : '') : 'Nothing was added: the names are there already.', !r.added.length);
+        if (typeof refreshFiles === 'function') await refreshFiles();
+        if (S && R.reloadView && S.files.some(f => f.name === file)) await R.reloadView({});
+        if (r.added.length) { const go = page.querySelector('.cq-run .btn.primary'); if (go && !go.disabled) go.click(); }      // the file has changed: check the questions against it again
+      } catch (e) { err.textContent = e.message; count_(); }
+    });
+  }
 
   async function show() {
     try { st = await api('/api/questions'); } catch (e) { put(page, h('div', { class: 'vocab' }, h('p', { class: 'err' }, e.message))); return; }
@@ -124,7 +193,7 @@ function startQuestions() {
       } catch (e) { toast(e.message, true); }
     });
     const head = h('div', { class: 'vt-head' }, h('div', {}, h('h1', {}, 'Competency questions'), h('p', {}, 'What an ontology file should be able to answer, and whether it can.')),
-      h('div', { class: 'vt-acts' }, btn('Sample Excel', () => openFile('sample')), cur ? btn('Import from Excel…', () => sheet.click()) : null,
+      h('div', { class: 'vt-acts' }, cur ? btn('Import from Excel…', () => importHelp(() => sheet.click())) : null,
         names.some(n => of(n).questions.length) ? btn('Export…', () => openFile('questions', null, names.filter(n => of(n).questions.length))) : null));
 
     if (!cur) {
@@ -144,6 +213,7 @@ function startQuestions() {
     const stale = res && (res.stale || res.questions.join('\n') !== clean().join('\n'));
     const sc = score(cur);
     const allParts = cov.flatMap(c => (c.parts && c.parts.length ? c.parts : [c])), partsYes = allParts.filter(p => p.covered === true).length;
+    const openParts = allParts.filter(p => p.covered === false).length;
 
     const go = h('button', { class: 'btn primary', type: 'button' }, checking ? 'Checking…' : res ? 'Check again' : 'Check the questions');
     go.disabled = checking || !on || !rows.length;
@@ -174,6 +244,7 @@ function startQuestions() {
       h('div', { class: 'cq-run' },
         on ? h('span', { class: 'dr-model' }, 'Model ', h('code', {}, A.state() ? A.state().settings.model : ''), ' ', h('button', { class: 'btn link', type: 'button', onclick: () => A.open() }, 'Change'))
           : h('span', { class: 'dr-model' }, 'Needs the assistant. ', h('button', { class: 'btn link', type: 'button', onclick: () => { if (A) A.open(); } }, 'Set it up')),
+        on && !stale && !checking && openParts ? h('button', { class: 'btn', type: 'button', title: 'The model proposes what to add to the file for the parts that are not answered', onclick: () => openGaps(null) }, `Close ${count(openParts, 'gap')}…`) : null,
         go));
 
     // left: the questions of this file, one line each
@@ -210,7 +281,7 @@ function startQuestions() {
     let right;
     if (!rows.length) {
       right = h('div', { class: 'cq-right cq-hint' }, h('h2', {}, `Questions for ${cur}`),
-        h('p', {}, 'Type a question on the left, or fill in the ', h('button', { class: 'btn link', type: 'button', onclick: () => openFile('sample') }, 'sample Excel'), ' and import it.'),
+        h('p', {}, 'Type a question on the left, or ', h('button', { class: 'btn link', type: 'button', onclick: () => importHelp(() => sheet.click()) }, 'import them from Excel'), '.'),
         h('p', { class: 'dr-note' }, 'Example: Which cause leads to a spine break?'));
     } else {
       const q = rows[sel], c = byQ.get(q.trim());
@@ -235,7 +306,8 @@ function startQuestions() {
             h('div', { class: 'cq-lab' }, ps.length > 1 ? `Part ${n + 1} · ` : '', word(p)),
             p.text ? h('p', { class: 'cq-ptext' }, p.text) : null,
             p.covered === true ? h('div', { class: 'cq-boxes' }, p.how ? boxes(p.how) : h('span', { class: 'dr-note' }, 'By the classes and relations of the ontology.'))
-              : p.covered === false ? h('div', { class: 'cq-boxes' }, boxes(p.missing || 'not covered', true))
+              : p.covered === false ? [h('div', { class: 'cq-boxes' }, boxes(p.missing || 'not covered', true)),
+                on && !stale ? h('button', { class: 'btn link cq-suggest', type: 'button', title: 'The model proposes classes, relations or attributes to add for this part', onclick: () => openGaps([p.text || q]) }, 'Suggest what to add…') : null]
                 : h('p', { class: 'dr-note' }, 'The model gave no answer for this one. Check again.'))));
     }
 

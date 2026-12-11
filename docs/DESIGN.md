@@ -56,7 +56,7 @@ src/ontodesk/
     display.py         short names for terms and statements
     store.py           file lookup, parsing, caches, drafts in memory, configuration
     reasoner.py        runs the reasoner (ELK or HermiT) on the open files
-    vocab.py           terms as SKOS in `vocabulary.ttl`
+    vocab.py           terms as SKOS in a vocabulary file; several such files, one being worked on
     vocab_export.py    the vocabulary as an Excel workbook and as SKOS for other tools, and back
     taxonomy.py        one broader term per term: trees, moves, proposals
     promote.py         terms become classes, properties and individuals in an ontology file
@@ -154,7 +154,8 @@ and tells the browser to check for a new copy on every load.
 | `workspace/.ontodesk/trash/` | Deleted files |
 | `workspace/.ontodesk/origins.json` | Which actual file each workspace file belongs to |
 | `workspace/.ontodesk.toml` | Optional: which files are protected or generated |
-| `workspace/vocabulary.ttl` | The terms and their trees, as SKOS |
+| `workspace/vocabulary.ttl` | The terms and their trees, as SKOS. More vocabulary files under other names can stand beside it |
+| `workspace/.ontodesk/vocabulary.json` | Which vocabulary file is being worked on |
 | `workspace/.ontodesk/mappings.json` | The mappings; no data and no passwords |
 | `workspace/.ontodesk/published.json` | The list of published versions |
 | `workspace/.ontodesk/layouts/` | Where the nodes of each view were placed, so a file opens in the shape it was left in |

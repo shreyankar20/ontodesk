@@ -88,7 +88,7 @@ function startShell() {
     const counts = (sum && sum.counts) || {};
     const q = S && S.quality ? S.quality.summary : null;
     facts = {
-      files: ((files && files.files) || []).filter(x => !(x.source === 'workspace' && x.name === 'vocabulary.ttl')), open: S ? S.files.length : 0, kinds,
+      files: ((files && files.files) || []).filter(x => !(x.source === 'workspace' && (x.vocabulary || x.name === 'vocabulary.ttl'))), open: S ? S.files.length : 0, kinds,
       mappings: mappings.length, notLoaded: mappings.filter(m => !(m.lastLoad && m.lastLoad.ok)).length,
       instances: Object.values(counts).reduce((a, b) => a + b, 0), loadedClasses: Object.values(counts).filter(Boolean).length, engine: !sum || sum.available !== false,
       quality: q, git: git && git.repo ? git : null,

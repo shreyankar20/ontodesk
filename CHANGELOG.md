@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.6.0
+
+- **Taxonomy as a diagram**: the trees are drawn as boxes joined by lines, broad terms on the left and narrower ones to the right. Branches fold; the view zooms, fits the width and can be dragged. Dragging a term onto another, the keys and the search work as before.
+- **Close gaps on the Competency page**: for a part of a question that is not answered, the model proposes the classes, relations or attributes to add, for one part or for all open parts; what you keep is written into the ontology file, and the questions are checked again.
+- **A weak draft says so**: when a draft is poorer than it should be because of the model, a red line names what the model left unanswered and offers to change the model.
+- **A slow model no longer ends a draft**: a request the model does not answer in time is asked again in smaller pieces; what is too slow even then is left out and named, and the draft is made from the rest. Before, one late answer lost the whole draft.
+- **Several vocabulary files**: a workspace can have more than one vocabulary, each a file under a name you choose. The file being worked on is picked at the top of Vocabulary and Taxonomy; import and the write bar of a draft let you pick a file or name a new one. A vocabulary file can be renamed or deleted from the More menu.
+- **Check page in two panes**: the line at the top names the file being checked and how it stands. On the left the checks that found something, Shapes and Reasoner; on the right the chosen one in full, with how to fix it and its findings. With several files open, a tab per file.
+- **Check page, details**: a file with only info findings says "No errors or warnings" instead of "Clean"; findings about terms no open file defines stand under **Not defined in an open file**; Checks, Shapes and Reasoner each have their own button to run again.
+- **Files panel in two tabs**: **Ontology** and **Vocabulary**, each with its count. A vocabulary file opens on the Vocabulary page.
+- **Draft page**: a red line says a draft needs a strong model; questions are typed one per cell; before a questions file is chosen, a window shows the form the Excel has to have and offers a sample.
+- **How a draft is made** is written down in `docs/DRAFT_PIPELINE.md`: what the rules do, what the model is asked, and what is checked afterwards.
+
 ## 2.5.0
 
 - **The Files panel is the file switcher of every page.** Ontology shows the open files together. Check, Competency questions, Mapping and Data show what belongs to them: with several files open, one section or tab per file. Opening a file from one of these pages leaves the page showing.

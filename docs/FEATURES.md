@@ -20,10 +20,11 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 |---|---|
 | Questions per file | Every ontology file has its own questions, typed in place or taken from an Excel or CSV file; kept with the workspace. A file can copy the questions of another |
 | Two panes | The questions on the left with a mark each; the chosen question in full on the right, part by part, the answer as small boxes (`Defect has cause → Cause`) and what is missing |
-| Sample Excel | A sheet that shows the form the app reads: one question per row under the heading "Question"; also offered where a draft takes its questions |
+| Form of the Excel | Before a questions file is chosen, a window shows the form the app reads (one question per row under the heading "Question") and offers a sample sheet to fill in; on the Competency page and where a draft takes its questions |
 | Export | Each question with how it is answered, what is missing and its parts, as Excel or CSV, as a download or into a folder; one sheet per open file; also from the questions of a draft; the file can be imported again |
 | Any ontology | The page shows the ontology files open in the Files panel, drafted or not, a tab each with its score |
 | Part by part | A question that asks several things is split; each part is marked covered, with the path, or open, with what is missing |
+| Close gaps | For a part that is not answered, the model proposes the classes, relations or attributes to add, for one part or for all at once; what you keep is written into the ontology file and the questions are checked again |
 | Check again | After a change to the ontology or the questions, one button recounts; an old check is marked as out of date |
 
 ## A base ontology from documents
@@ -49,6 +50,7 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 | Feature | What it does |
 |---|---|
 | Terms | Each term has a name, a definition, other names, a source and a status: draft, reviewed or approved. Kept as SKOS in `vocabulary.ttl` |
+| Several vocabulary files | A workspace can have several vocabulary files under names you choose; one is being worked on, picked at the top of Vocabulary and Taxonomy, in the import window and in the write bar of a draft. A new one is made by typing its name; a file can be renamed or deleted. The Files panel has a tab for ontology files and one for vocabulary files |
 | Read documents | Terms and their definitions are found in PDF, Word and PowerPoint files, spreadsheets, web pages, scans and pictures, in English and German, on your computer |
 | Read a zip | A zip of documents is read as the files in it, through all its folders and inner zips, up to 200 files in one go; what is left out is listed with the reason |
 | Review list | Proposed terms with relevance and how often they stand in the text; tick what to keep |
@@ -62,6 +64,7 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 | Feature | What it does |
 |---|---|
 | Trees | The terms arranged from broad to narrow, one broader term per term, by dragging or with **Place under…** |
+| Diagram | The trees are drawn as boxes joined by lines, broad terms on the left and narrower ones to the right; branches fold, the view zooms, fits the width, can be dragged, and can fill the window |
 | Proposals | Where a term could belong, from what a document said and from its name; nothing is placed until it is ticked |
 | One with the vocabulary | A List and Tree switch on both pages; the broader term shows beside each name; export takes the tree along |
 
@@ -104,6 +107,7 @@ a published package. It runs in the browser with Docker, or as a desktop app.
 | Feature | What it does |
 |---|---|
 | Quality report | Missing labels and definitions, duplicate labels, undeclared classes and properties, untyped resources, domain and range violations, hierarchy loops, redundant superclass links, orphan classes, deprecated terms still in use |
+| Check page | The file being checked is named at the top with how it stands; a tab per open file. Left: the checks that found something, Shapes and Reasoner, each with a count or a tick. Right: the chosen one in full, with how to fix it and its findings |
 | Quality download | All findings of the open files as one CSV file: severity, check, term, address, message, related terms, file |
 | Git in WSL | A workspace on the WSL drive, opened by the Windows app, uses the Git inside that Linux system with its name, email and SSH keys |
 | Git | A workspace as a Git repository: changed files and terms since the last commit, commit, push, pull, what others changed (per term), recent commits, clone a repository as a workspace, branches, history graph, merge and rebase with a side chosen per term where both changed, abort. Uses the Git installed on the computer and its sign-in |

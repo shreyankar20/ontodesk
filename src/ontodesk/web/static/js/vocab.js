@@ -23,7 +23,7 @@ function startVocab() {
   const placedIn = t => (t.broader || []).length > 0 || hasChild.has(t.iri);
   const FLAGS = [['nodef', 'No definition', t => !t.definition.trim()], ['suggested', 'Suggested', t => t.suggested], ['dup', 'Possible duplicate', t => t.duplicate], ['loose', 'Not in the tree', t => !placedIn(t)]];
   // Vocabulary and Taxonomy are two views of the same terms: a list and a tree. This switch stands at the top of both.
-  R.wordsSwitch = (now, terms, placed) => h('div', { class: 'ws-switch', role: 'tablist', 'aria-label': 'Two views of the same terms' },
+  const viewTabs = (now, terms, placed) => h('div', { class: 'ws-switch', role: 'tablist', 'aria-label': 'Two views of the same terms' },
     ...[['vocab', 'List', `${Number(terms).toLocaleString()} ${terms === 1 ? 'term' : 'terms'}`, 'M5 6h14M5 12h14M5 18h14'], ['tax', 'Tree', `${Number(placed).toLocaleString()} placed`, 'M6 5v14M6 9h6v0M6 15h10M12 9v0']].map(([k, label, n, d]) =>
       h('button', { type: 'button', role: 'tab', class: 'ws-tab' + (now === k ? ' on' : ''), 'aria-selected': String(now === k), title: k === 'vocab' ? 'The terms as a list: names, definitions, status' : 'The same terms as trees, from broad to narrow',
         onclick: () => { if (now !== k) R.stage(k); } },
@@ -31,10 +31,90 @@ function startVocab() {
           const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.8'); path.setAttribute('stroke-linecap', 'round'); svg.append(path); return svg; })(),
         h('strong', {}, label), h('span', {}, n))),
     h('span', { class: 'ws-note' }, 'Two views of the same terms'));
+
+  // ---------- several vocabulary files: which one is being worked on ----------
+  // A workspace can have several vocabulary files, each under the name the person gave it. They are ordinary files.
+  // One is being worked on; this picker changes it or makes a new one. It stands at the top of Vocabulary and
+  // Taxonomy, in the import window and in the write bar of a draft.
+  let vfiles = { file: 'vocabulary.ttl', files: ['vocabulary.ttl'], none: false };
+  R.vocabFilesLoad = async () => { try { vfiles = await api('/api/vocab/files'); } catch (_) { /* the list stays as it was */ } return vfiles; };
+  R.vocabFiles = () => vfiles;
+  R.vocabFilesLoad();                    // known from the start, for the write bar of a draft
+  const ndlg = h('dialog', { class: 'ontodesk' });
+  document.body.append(ndlg);
+  // ask for the name of a new vocabulary file, make it, and work on it
+  function newVocabFile(done, cancel) {
+    const name = text('', { placeholder: 'For example: bindery-terms', spellcheck: 'false' });
+    const err = h('div', { class: 'err', role: 'alert' });
+    const ok = h('button', { class: 'btn primary', type: 'button' }, 'Create');
+    let made = false;
+    const go = async () => {
+      if (!allowed()) return;
+      err.textContent = ''; ok.disabled = true;
+      try { const got = await send('/api/vocab/files', 'POST', { name: name.value }); vfiles = { file: got.file, files: got.files, none: !!got.none }; made = true; ndlg.close(); toast(`Made ${got.file}.`); if (typeof refreshFiles === 'function') refreshFiles(); if (done) done(got.file); }
+      catch (e) { err.textContent = e.message; }
+      ok.disabled = false;
+    };
+    ok.addEventListener('click', go);
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    put(ndlg, h('div', { class: 'body' }, h('h2', {}, 'New vocabulary file'), h('p', {}, 'An empty vocabulary under a name you choose. It is an ordinary file of the workspace.'),
+      field('Name of the file', name, 'A plain name. ".ttl" is added.'), err,
+      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => ndlg.close() }, 'Cancel'), ok)));
+    ndlg.onclose = () => { if (!made && cancel) cancel(); };
+    ndlg.showModal(); name.focus();
+  }
+  // the picker itself: the files there are, and "New vocabulary file…" at the end
+  function vocabPicker(done, label) {
+    const NEW = '\u0000new';
+    const pick = h('select', { class: 'vf-pick', 'aria-label': 'Vocabulary file', title: 'The vocabulary file being worked on' },
+      vfiles.files.map(n => h('option', { value: n }, n)), h('option', { value: NEW }, '+ New vocabulary file…'));
+    pick.value = vfiles.file;
+    pick.addEventListener('change', async () => {
+      if (pick.value === NEW) { newVocabFile(done, () => { pick.value = vfiles.file; }); return; }
+      try { const got = await send('/api/vocab/file', 'POST', { name: pick.value }); vfiles = { file: got.file, files: got.files, none: !!got.none }; if (done) done(got.file); }
+      catch (e) { toast(e.message, true); pick.value = vfiles.file; }
+    });
+    return h('label', { class: 'vf' }, h('span', { class: 'vf-lab' }, label || 'Vocabulary file'), pick);
+  }
+  R.vocabPicker = vocabPicker;
+  // from the Files panel: work on this vocabulary file and show it
+  R.vocabOpen = async name => { try { const got = await send('/api/vocab/file', 'POST', { name }); vfiles = { file: got.file, files: got.files, none: !!got.none }; } catch (e) { toast(e.message, true); return; } sel = null; adding = false; picks.clear(); pageNo = 0; if (R.stageNow() === 'vocab') show(); else R.stage('vocab'); };
+  // the vocabulary file itself: another name, or out of the workspace (into its trash)
+  function renameVocabFile() {
+    const name = text(vfiles.file.replace(/\.ttl$/i, ''), { spellcheck: 'false' });
+    const err = h('div', { class: 'err', role: 'alert' });
+    const ok = h('button', { class: 'btn primary', type: 'button' }, 'Rename');
+    const go = async () => { if (!allowed()) return; err.textContent = ''; ok.disabled = true; try { const got = await send('/api/vocab/file', 'PUT', { name: name.value }); vfiles = { file: got.file, files: got.files, none: !!got.none }; ndlg.close(); toast(`The file is now ${got.file}.`); if (typeof refreshFiles === 'function') refreshFiles(); afterSwitch(); } catch (e) { err.textContent = e.message; } ok.disabled = false; };
+    ok.addEventListener('click', go);
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    put(ndlg, h('div', { class: 'body' }, h('h2', {}, 'Rename the vocabulary file'), field('Name of the file', name, 'A plain name. ".ttl" is added.'), err,
+      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => ndlg.close() }, 'Cancel'), ok)));
+    ndlg.onclose = null; ndlg.showModal(); name.focus(); name.select();
+  }
+  function deleteVocabFile() {
+    const err = h('div', { class: 'err', role: 'alert' });
+    const ok = h('button', { class: 'btn vc-del armed', type: 'button' }, 'Delete the file');
+    ok.addEventListener('click', async () => {
+      if (!allowed()) return;
+      err.textContent = ''; ok.disabled = true;
+      try { const r = await fetch('/api/vocab/file', { method: 'DELETE', headers: { 'X-OntoDesk': '1' } }); const got = await r.json(); if (!r.ok) throw new Error(got.detail || r.statusText); vfiles = { file: got.file, files: got.files, none: !!got.none }; named = false; ndlg.close(); toast(`Removed ${got.removed}. It is in the trash of the workspace.`); if (typeof refreshFiles === 'function') refreshFiles(); afterSwitch(); }
+      catch (e) { err.textContent = e.message; }
+      ok.disabled = false;
+    });
+    put(ndlg, h('div', { class: 'body' }, h('h2', {}, `Delete ${vfiles.file}?`), h('p', {}, 'The file with all its terms and its tree leaves the workspace. It is moved to the trash folder of the workspace, not erased.'), err,
+      h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: () => ndlg.close() }, 'Cancel'), ok)));
+    ndlg.onclose = null; ndlg.showModal();
+  }
+  const afterSwitch = () => { sel = null; adding = false; picks.clear(); pageNo = 0; const st = R.stageNow && R.stageNow(); if (st === 'tax' && R.taxonomyStage) R.taxonomyStage(); else show(); };
+  // beside the picker, in plain sight: a new vocabulary file
+  const newBtn = () => h('button', { class: 'btn vf-new', type: 'button', title: 'A new, empty vocabulary file under a name you choose', onclick: () => newVocabFile(afterSwitch) }, '+ New');
+  R.wordsSwitch = (now, terms, placed) => h('div', { class: 'ws-row' }, vocabPicker(afterSwitch), newBtn(), viewTabs(now, terms, placed));
+  R.vocabBar = () => (vfiles.none ? null : h('div', { class: 'ws-row' }, vocabPicker(afterSwitch), newBtn()));      // for the pages of a vocabulary without terms; nothing before a file is named
   const RANK = { draft: 0, reviewed: 1, approved: 2 };
 
   async function load() {
     data = await api('/api/vocab');
+    vfiles = { file: data.file, files: data.files, none: !!data.none };
     labelOf = new Map(data.terms.map(t => [t.iri, t.label]));
     hasChild.clear(); for (const t of data.terms) for (const b of t.broader || []) hasChild.add(b);
     if (sel && !data.terms.some(t => t.iri === sel)) sel = null;
@@ -197,7 +277,10 @@ function startVocab() {
           ['Clean up with the model…', 'Lists terms that are no real concept.', () => R.vocabCleanup && R.vocabCleanup()],
           ['Export…', 'The terms shown, as SKOS, Excel or CSV.', () => openExport(matches())],
           null,
-          ['Clear all…', 'Removes every term. A copy is kept.', openClear, 'danger']]),
+          ['Clear all…', 'Removes every term. A copy is kept.', openClear, 'danger'],
+          null,
+          ['Rename this vocabulary file…', 'Another name for ' + vfiles.file + '.', renameVocabFile],
+          ['Delete this vocabulary file…', 'The file goes to the trash of the workspace.', deleteVocabFile, 'danger']]),
           btn('Add to ontology…', '', openOntology), btn('Import…', '', openImport), btn('+ Term', 'primary', () => { adding = true; sel = null; paint(); }))),
       h('div', { class: 'vt-tools' },
         h('div', { class: 'vt-tabs', role: 'group', 'aria-label': 'Show terms by status' }, chip('', 'All', terms.length), ...STATES.map(([k, l]) => chip(k, l, c[k]))),
@@ -226,16 +309,43 @@ function startVocab() {
       err, foot(go)));
     if (!dlg.open) dlg.showModal();
   }
+  // No vocabulary file has a name from the person yet (none exists, or only an empty one under the app's first
+  // name): the page asks for the name before anything else.
+  const unnamed = () => !data.terms.length && (data.none || (data.file === 'vocabulary.ttl' && data.files.length <= 1));
+  function paintName() {
+    const name = text('', { placeholder: 'For example: bindery-terms', spellcheck: 'false', 'aria-label': 'Name of the vocabulary file' });
+    const err = h('div', { class: 'err', role: 'alert' });
+    const ok = h('button', { class: 'btn primary', type: 'button' }, 'Create the vocabulary');
+    const go = async () => {
+      if (!allowed()) return;
+      err.textContent = ''; ok.disabled = true;
+      try {
+        // an empty file under the app's first name is given the name; otherwise a new file is made
+        const got = data.exists ? await send('/api/vocab/file', 'PUT', { name: name.value }) : await send('/api/vocab/files', 'POST', { name: name.value });
+        vfiles = { file: got.file, files: got.files, none: !!got.none }; named = true; toast(`Made ${got.file}.`); if (typeof refreshFiles === 'function') refreshFiles(); await show();
+      } catch (e) { err.textContent = e.message; ok.disabled = false; }
+    };
+    ok.addEventListener('click', go);
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    put(page, h('div', { class: 'vocab words v0' },
+      h('div', { class: 'v0-head' }, h('h1', {}, 'Vocabulary'), h('p', {}, 'The words your organisation uses, each with a definition.')),
+      h('div', { class: 'v0-name' }, h('strong', {}, 'Name your vocabulary file'), h('p', {}, 'The terms are kept in a file of the workspace under this name. You can have several, and rename them later.'),
+        h('div', { class: 'v0-namerow' }, name, h('span', { class: 'v0-ext' }, '.ttl'), ok), err)));
+    setTimeout(() => name.focus(), 0);
+  }
+  let named = false;                   // the person has just named the file: the empty page that follows is the normal one
   function paintEmpty() {
+    if (unnamed() && !named) { paintName(); return; }
     const ns = text(data.namespace, { spellcheck: 'false', 'aria-label': 'Address for terms' });
     const keep = () => { data.namespace = ns.value.trim() || data.namespace; };
     const svg = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '26'); s.setAttribute('height', '26'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '1.7'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = d; return s; };
     const card = (icon, title, line, run, main) => h('button', { class: 'v0-card' + (main ? ' main' : ''), type: 'button', onclick: run }, h('span', { class: 'v0-ico' }, svg(icon)), h('strong', {}, title), h('span', {}, line));
     put(page, h('div', { class: 'vocab words v0' },
-      h('div', { class: 'v0-head' }, h('h1', {}, 'Vocabulary'), h('p', {}, 'The words your organisation uses, each with a definition.')),
+      h('div', { class: 'v0-head' }, R.vocabBar(), h('h1', {}, 'Vocabulary'), h('p', {}, 'The words your organisation uses, each with a definition.')),
       h('div', { class: 'v0-cards' },
         card('<path d="M12 15V4M8 8l4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', 'Import from a file', 'PDF, Word, PowerPoint, Excel, CSV or SKOS. You see every term before it is added.', () => { keep(); openImport(); }, true),
         card('<path d="M12 5v14M5 12h14"/>', 'Add a term by hand', 'Start with one term and its definition.', () => { keep(); adding = true; paint(); })),
+      data.exists ? h('p', { class: 'v0-file' }, h('code', {}, data.file), h('button', { class: 'btn link', type: 'button', onclick: renameVocabFile }, 'Rename…'), h('button', { class: 'btn link', type: 'button', onclick: deleteVocabFile }, 'Delete…')) : null,
       h('details', { class: 'v0-adv' }, h('summary', {}, 'Address for terms: ', h('code', {}, data.namespace)),
         ns, h('span', { class: 'vc-hint' }, 'Every term gets a web address under this one. It is fixed with the first term.'))));
   }
@@ -421,7 +531,7 @@ function startVocab() {
         preview(got);
       } catch (e) { err.textContent = e.message; read.disabled = false; }
     });
-    put(dlg, h('div', { class: 'body' }, h('h2', {}, 'Import terms'),
+    put(dlg, h('div', { class: 'body' }, h('h2', {}, 'Import terms'), h('div', { class: 'vi-into' }, vocabPicker(() => load().catch(() => {}), 'Terms go to')),
       h('p', { class: 'chg-note' }, 'Nothing is added until you have seen it.'),
       file, drop, paste,
       h('div', { class: 'vi-label' }, 'How to read it'), hows,

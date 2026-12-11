@@ -42,7 +42,7 @@
     <div class="files-wrap">
       <button id="filesBtn" class="btn" type="button" aria-expanded="false" aria-controls="filesPanel"><svg class="tb-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 9.7v8.8A1.5 1.5 0 0 1 19.5 20h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><span class="tb-lbl">Files</span> <span class="ws-name" id="filesWs" hidden></span><span class="count" id="filesCount">0</span></button>
       <div id="filesPanel" class="files-panel" hidden>
-        <div class="fp-head"><div class="fp-title"><b>Files</b><div class="ws-wrap" id="wsWrap" hidden><button class="ws-btn" type="button" id="wsBtn" aria-haspopup="menu" aria-expanded="false" title="Switch workspace, or make a new one"></button><div class="ws-menu" id="wsMenu" role="menu" hidden></div></div></div><span>Tick several to view them as one graph.</span><span id="wsWhere" hidden></span></div>
+        <div class="fp-head"><div class="fp-title"><b>Files</b><div class="ws-wrap" id="wsWrap" hidden><button class="ws-btn" type="button" id="wsBtn" aria-haspopup="menu" aria-expanded="false" title="Switch workspace, or make a new one"></button><div class="ws-menu" id="wsMenu" role="menu" hidden></div></div></div><span id="fpHint">Tick several to view them as one graph.</span><span id="wsWhere" hidden></span></div>
         <div id="filesList" class="fp-list"></div>
         <div class="fp-foot">
           <button class="btn" type="button" id="openFile" title="Open a Turtle file as a copy in the workspace">Open file…</button>
@@ -200,9 +200,9 @@
       </section>
       <section class="stage" id="stage-check" data-stage="check" aria-label="Check" hidden>
         <div class="stage-page check-page">
-          <div class="home-head"><h1>Check</h1><p>Problems found in the open files. Click a term to go to it.</p></div>
+          <div class="home-head"><h1>Check</h1><p>What is wrong in an ontology file, and what to do about it. Click a term to go to it.</p></div>
             <div class="details pane nofile" id="qualityPane" aria-label="Checks">
-              <div class="q-head"><div id="qSummary" class="q-tabs" role="tablist" aria-label="Parts of the quality report"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun">Re-run</button></span></div>
+              <div class="q-head"><div id="qSummary" role="tablist" aria-label="Open files"></div><span class="q-acts"><a class="btn" id="qDownload" hidden title="All issues of the open files in one CSV file, one row per issue">Download</a><button class="btn" type="button" id="qRun" hidden>Check again</button></span></div>
               <div id="qList"></div>
               <div class="q-nofile" id="qEmpty"><strong>Nothing to check yet</strong><span>Open an ontology file and its checks appear here.</span><button class="btn primary" type="button" id="qOpen">Open a file</button></div>
             </div>

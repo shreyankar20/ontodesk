@@ -81,16 +81,17 @@ function startReasoner() {
     pick.value = S.reasonWith || 'elk';
     const run = h('button', { class: 'btn', type: 'button' }, r ? 'Run again' : 'Run reasoner');
     const state = h('span', { class: 'hint' }, r ? `${r.reasoner === 'elk' ? 'ELK' : 'HermiT'} · ${r.seconds} s` : '');
-    run.addEventListener('click', async () => {
+    const start = async () => {
       const view = S;
-      run.disabled = true; state.textContent = 'Reasoning…'; S.reasonWith = pick.value;
+      run.disabled = true; pick.disabled = true; state.className = 'hint'; state.textContent = 'Reasoning…'; S.reasonWith = pick.value;
       try {
         const got = await api('/api/reason', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: S.fileIds, reasoner: pick.value }) });
         if (S !== view) return;
         S.reason = got; undraw(); if (S.reasonShown) draw(got);
-      } catch (err) { if (S === view) { S.reason = null; state.className = 'hint rs-bad'; state.textContent = err.message; run.disabled = false; } return; }
+      } catch (err) { if (S === view) { S.reason = null; state.className = 'hint rs-bad'; state.textContent = err.message; run.disabled = false; pick.disabled = false; } return; }
       if (box.isConnected) paint(box, ui);
-    });
+    };
+    run.addEventListener('click', start);
     const bad = r && (!r.consistent || r.unsatisfiable.length);
     ui.mark('reason', !r ? null : bad ? (r.consistent ? r.unsatisfiableCount : 1) : 0, 'error');
     box.replaceChildren(...[
@@ -103,7 +104,7 @@ function startReasoner() {
     if (!offer) { try { offer = await api('/api/reason'); } catch (_) { offer = { available: false }; } }
     if (!offer.available || !S || !ui.panes.reason.isConnected) return;
     const box = h('div', { class: 'rs-box' });
-    ui.panes.reason.replaceChildren(box);
+    ui.panes.reason.replaceChildren(h('h3', { class: 'q-h' }, 'Reasoner'), box);
     paint(box, ui);
   });
   R.hooks.view.push(view => { if (view && view.reasonShown && view.reason) draw(view.reason); });

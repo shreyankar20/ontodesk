@@ -5,8 +5,10 @@
 async function refreshFiles() {
   try {
     const listing = await api('/api/files');
-    // the vocabulary has a stage of its own: its file is not one of the ontology files listed, opened and saved here
-    FILES = listing.files.filter(f => !(f.source === 'workspace' && f.name === 'vocabulary.ttl'));
+    // the vocabulary has a stage of its own: its files are not among the ontology files listed, opened and saved here
+    const words = f => f.source === 'workspace' && (f.vocabulary || f.name === 'vocabulary.ttl');
+    FILES = listing.files.filter(f => !words(f));
+    VOCAB_FILES = listing.files.filter(words);      // listed in the panel under their own heading: they open on the Vocabulary page
     LOCAL_FILES = !!listing.localFiles;
     CAN_REVEAL = !!listing.canReveal;
     const waiting = FILES.filter(f => f.sync && (f.sync.state === 'ontologyChanged' || f.sync.state === 'bothChanged'));
@@ -27,16 +29,48 @@ async function refreshFiles() {
       if (listing.workspace) { where.textContent = listing.workspace.label; where.title = 'The folder of this workspace. Click to copy the path' + (listing.canReveal ? '; double-click to open it' : '') + (listing.workspace.exportFolder ? '. Export writes to ' + listing.workspace.exportFolder : ''); where.style.cursor = 'pointer'; where.onclick = () => copyPath(listing.workspace.label); where.ondblclick = () => { if (listing.canReveal) revealPath({ what: 'workspace' }); }; }
     }
   }
-  catch (err) { toast('Could not reach the server: ' + err.message, true); FILES = []; }
+  catch (err) { toast('Could not reach the server: ' + err.message, true); FILES = []; VOCAB_FILES = []; }
   $('#filesCount').textContent = FILES.length;
   renderFilesPanel();
   renderRecent();
 }
+let VOCAB_FILES = [];
+// a vocabulary file in the panel: a tag, no tick box (it is no ontology to open in the graph); a click opens it on the Vocabulary page
+function vocabRow(f) {
+  const del = !f.deletable ? null : h('button', { class: 'del', type: 'button', title: 'Remove this file from the workspace (it is moved to the .ontodesk/trash folder, not erased)' }, 'Delete');
+  if (del) del.addEventListener('click', async e => {
+    e.preventDefault(); e.stopPropagation();
+    if (OntoDesk.guardEdit && !OntoDesk.guardEdit()) return;
+    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'Confirm'; setTimeout(() => { del.classList.remove('armed'); del.textContent = 'Delete'; }, 3000); return; }
+    try { await api('/api/files/' + f.id, { method: 'DELETE' }); toast('Deleted ' + f.name + '.'); await refreshFiles(); if (OntoDesk.vocabFilesLoad) await OntoDesk.vocabFilesLoad(); const st = OntoDesk.stageNow && OntoDesk.stageNow(); if (st === 'vocab' && OntoDesk.vocabStage) OntoDesk.vocabStage(); else if (st === 'tax' && OntoDesk.taxonomyStage) OntoDesk.taxonomyStage(); else if (OntoDesk.refreshShell) OntoDesk.refreshShell(); }
+    catch (err) { toast('Delete failed: ' + err.message, true); }
+  });
+  const open = e => { if (e.target.closest('button')) return; toggleFilesPanel(false); if (OntoDesk.vocabOpen) OntoDesk.vocabOpen(f.name); };
+  const facts = f.error ? f.error : `${fmtSize(f.size)} · ${fmtDate(f.uploaded)}`;
+  return h('div', { class: 'fp-row fp-words', role: 'button', tabindex: '0', title: 'Open on the Vocabulary page', onclick: open, onkeydown: e => { if (e.key === 'Enter') open(e); } },
+    h('span', { class: 'fp-wico', 'aria-hidden': 'true' }, '≡'),
+    h('span', { class: 'fp-main' }, h('span', { class: 'nm', title: f.name }, f.name), h('span', { class: 'meta' }, h('span', { class: 'ftags' }, h('span', { class: 'ftag words', title: 'A vocabulary file: terms, not an ontology' }, 'vocabulary')), facts),
+      f.where ? h('span', { class: 'fl-where' }, pathChip(f.where, { id: f.id })) : null),
+    h('span', { class: 'acts' }, del));
+}
+// the panel has two tabs, so that neither list grows under the other: ontology files (ticked to open in the graph) and vocabulary files
+let FP_TAB = 'onto';
+try { if (localStorage.getItem('ontodesk.filesTab') === 'words') FP_TAB = 'words'; } catch (_) { /* no storage: the ontology files first */ }
 function renderFilesPanel() {
   const list = $('#filesList');
-  if (!FILES.length) { list.replaceChildren(h('div', { class: 'fp-empty' }, 'Nothing here yet. Use Open file… below, or drag a file onto the window.')); return; }
+  const tab = (key, label, n) => h('button', { type: 'button', role: 'tab', class: 'fp-tab' + (FP_TAB === key ? ' on' : ''), 'aria-selected': String(FP_TAB === key),
+    onclick: e => { e.stopPropagation(); FP_TAB = key; try { localStorage.setItem('ontodesk.filesTab', key); } catch (_) { /* not kept */ } renderFilesPanel(); } }, label, h('span', { class: 'ct' }, String(n)));
+  const tabs = h('div', { class: 'fp-tabs', role: 'tablist', 'aria-label': 'Kinds of file' }, tab('onto', 'Ontology', FILES.length), tab('words', 'Vocabulary', VOCAB_FILES.length));
+  const view = $('#viewSelected'); if (view) view.hidden = FP_TAB === 'words';      // vocabulary files are not opened in the graph
+  const hint = $('#fpHint'); if (hint) hint.textContent = FP_TAB === 'words' ? 'Click a vocabulary file to open it on the Vocabulary page.' : 'Tick several to view them as one graph.';
+  if (FP_TAB === 'words') {
+    list.replaceChildren(tabs, ...(VOCAB_FILES.length ? VOCAB_FILES.map(vocabRow) : [h('div', { class: 'fp-empty' }, 'No vocabulary file yet. Make one on the Vocabulary page.')]));
+    return;
+  }
+  if (!FILES.length) { list.replaceChildren(tabs, h('div', { class: 'fp-empty' }, 'Nothing here yet. Use Open file… below, or drag a file onto the window.')); return; }
   const current = new Set(S ? S.fileIds : []);
-  list.replaceChildren(...FILES.map(f => {
+  const ontoHead = [tabs], wordsPart = [];
+  list.replaceChildren(...ontoHead, ...FILES.map(f => {
     const cb = h('input', { type: 'checkbox', value: f.id, 'aria-label': 'Select ' + f.name });
     cb.checked = current.has(f.id);
     cb.disabled = !!f.error;
@@ -78,7 +112,7 @@ function renderFilesPanel() {
       h('span', { class: 'fp-main' }, h('span', { class: 'nm', title: f.name }, f.name), h('span', { class: 'meta' }, h('span', { class: 'ftags' }, tags), facts),
         f.where ? h('span', { class: 'fl-where' }, pathChip(f.where, f.source === 'upload' ? null : { id: f.id })) : null),
       h('span', { class: 'acts' }, del));
-  }));
+  }), ...wordsPart);
 }
 function renderRecent() {
   const box = $('#recent');

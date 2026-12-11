@@ -199,16 +199,20 @@ There the file you save is the real file, so saving is shorter:
 
 ## 8. Check quality
 
-Open the **Check** page. It has three parts, each with a count, or a tick when it is clean: **Checks** (what
-is wrong in the files), **Shapes** (SHACL, on the files and on loaded data) and **Reasoner**. Click a term in a
-finding to select it. With several files open, each file has a tab with its count: **Checks** and **Shapes**
-then show the findings of that file (a finding belongs to the file that defines its term). The reasoner works on
-all open files together.
+Open the **Check** page. The line at the top says how the file stands and which file it is; **Other file…**
+opens the Files panel. With several files open, each file has a tab with its count, and the page shows the
+findings of that file (a finding belongs to the file that defines its term).
+
+On the left stand the checks that found something, each with its count, then **Shapes** (SHACL, on the files and
+on loaded data) and **Reasoner**, and the checks that passed. A click shows it in full on the right: what the check
+looks for, how to fix it, and the findings. Click a term in a finding to go to it. Each part has its own button to
+run it anew: **Check again** for the checks, **Check shapes again** for the shapes, **Run again** for the reasoner.
+
 **Reasoner** checks that the ontology does not contradict itself and shows what follows
 from it. Choose **ELK** (fast, covers the simpler part of OWL) or **HermiT** (complete, slower) and press **Run
 reasoner**. A class that can never have a member is listed with the statements that cause it. Inferred
 statements are listed, each with **why?**, which shows the written statements it follows from, and, with **Show inferred links in the graph**, drawn as dashed purple links. Nothing is
-written to the files. The reasoner works on the open files, unsaved edits included, not on loaded data.
+written to the files. The reasoner works on all open files together, unsaved edits included, not on loaded data.
 
 With shapes open, **Shapes** lists what breaks a shape: terms **in the files**, and instances **in loaded data**.
 
@@ -354,6 +358,25 @@ definition, other names, a source and a status: draft, reviewed or approved. The
 `vocabulary.ttl` in the workspace, an ordinary Turtle file that Git carries like the others. The address for terms is
 set with the first term and stays as it is.
 
+### Several vocabulary files
+
+A workspace can have several vocabulary files, each under a name you choose. The first time, the Vocabulary page
+asks for that name before anything else (**Name your vocabulary file**); the app does not pick one for you.
+
+- **Vocabulary file** at the top of the Vocabulary and Taxonomy pages names the file being worked on. Choose another
+  one there. **+ New** beside it makes a new vocabulary file under the name you type. The app remembers the one you worked on last.
+- Everything on the two pages belongs to that file: the terms, the tree, import, export, **Add to ontology…**,
+  Publish.
+- **Import…** has the same choice at its top (**Terms go to**), and so has the write bar of a draft (**Vocabulary
+  file**): pick a file that is there, or name a new one.
+- **More → Rename this vocabulary file…** and **Delete this vocabulary file…** change the file itself. A deleted file
+  is moved to the trash folder of the workspace.
+- A vocabulary file is an ordinary file of the workspace and travels with Git. One that comes from a colleague is
+  offered in the list by itself.
+- The **Files** panel has two tabs, **Ontology** and **Vocabulary**, each with its count. A vocabulary file shows a
+  **vocabulary** tag and its path. It has no tick box, because it is not opened in the graph; a click opens it on the
+  Vocabulary page.
+
 - **+ Term** adds one term. Pick a term in the list to change it on the right.
 - **Import…** reads a spreadsheet (CSV or Excel, one term per row; you say which column holds what), a SKOS file, or
   text with one term per line such as "Overdue fee: a charge for returning an item late". You see what would come in
@@ -414,7 +437,9 @@ Vocabulary and Taxonomy are **two views of the same terms**: a list and a tree. 
 (**List** | **Tree**) goes from one to the other. In the list, a small mark beside a name says what the term stands
 under; the filter **Not in the tree** shows the terms that still need a place.
 
-The page shows the trees on the left and, on the right, the term you picked and the terms **not placed yet**.
+The page shows the trees on the left as a diagram: each term is a box, lines join a term to its narrower terms,
+broad terms stand on the left and narrower ones to the right. On the right are the term you picked and the terms
+**not placed yet**.
 
 | To do this | Do this |
 |---|---|
@@ -423,7 +448,9 @@ The page shows the trees on the left and, on the right, the term you picked and 
 | Move a term with all below it | Drag it, or pick it and press **Move…** |
 | Move a term to the top | Drop it on the heading **Trees**, or press **Move to the top** |
 | Take a term out of its tree | Drop it on the heading **Not placed yet** |
-| Open or fold a tree | The arrow before its name; **Open all** / **Fold all** at the top |
+| Open or fold a branch | Click a folded box to open it; the count with the arrow at the end of a box folds or opens it; **Open all** / **Fold all** at the top |
+| See more or less of the diagram | **Fit** makes the whole width fit; **−** and **+** make it smaller or larger; drag the empty part to move the view; **Full screen** lets the diagram fill the window (Esc goes back) |
+| Pick where a term goes from a list | Double-click its box, or pick it and press **Move…** on the right |
 | Find a term | The search field in the top bar; the trees narrow to what fits |
 | Work with the keyboard | Up and down between terms, right opens, left folds or goes up, Enter moves |
 
@@ -511,6 +538,12 @@ The package also holds `README.txt` and `manifest.json`, which name the version,
 ## Draft a base ontology from documents
 
 The **Draft** page (under Home) makes a first ontology out of unstructured files, for you to correct and build on.
+The page says so in a red line: it needs a strong model, because a small or weak one drafts a poor ontology.
+When a finished draft is poorer than it should be because of the model, a red line above the draft says so and
+names what the model left unanswered (for example, no usable answer for many of the phrases, or nothing on how the
+kinds are connected), with a link to change the model.
+A slow model does not end a draft: a request that is not answered within ten minutes is asked again in smaller
+pieces, and what is too slow even then is left out and named; the draft is made from the rest.
 It needs the assistant, because telling a concept of your field from mere wording is a judgement about meaning.
 
 1. **Choose the documents**: PDF, Word, PowerPoint, Excel, CSV, web pages, text, or a zip of them. Mails, reports and
@@ -518,7 +551,7 @@ It needs the assistant, because telling a concept of your field from mere wordin
 2. **Guide the model, if you like.** Two cards, both optional:
    - **What it is about**: a sentence or two. Left empty, the model works it out from the documents.
    - **Questions it should answer** (competency questions): one per line, typed or pasted, or taken from an Excel or
-     CSV file with one question per row (**Sample Excel** shows the form). A question that asks several things is split into its simple parts, and
+     CSV file with one question per row (a window shows the form before you choose the file, and offers a sample sheet). A question that asks several things is split into its simple parts, and
      the draft gets a kind and a relation for every part, also where the documents seldom name it.
 3. **Draft the ontology.** The page shows the steps as they pass: reading, the kinds of thing, the concepts, the
    tree, the relations, the questions. You can work on other pages meanwhile; the dot beside **Draft** shows it runs.
@@ -539,7 +572,8 @@ It needs the assistant, because telling a concept of your field from mere wordin
    want. The cover is then counted again. A question that asks what is absent, or for a judgement, stays open.
 5. **Write.** One button writes a new ontology file: the kinds as top classes, the concepts as classes under them,
    the relations as properties between the kinds, the attributes as datatype properties, each with its definition and source. With the tick beside
-   it, the kinds and concepts are added to the vocabulary too, with their tree.
+   it, the kinds and concepts are added to a vocabulary too, with their tree: **Vocabulary file** says which one, a
+   file that is there or a new one under a name you type.
    After that the Draft page is empty again: the result is in the file, the vocabulary and the taxonomy, and the
    questions go on under **Competency questions**, as the questions of the new file.
 
@@ -556,8 +590,8 @@ file. Every file has its own questions and its own result. It needs the assistan
 2. **The questions** stand on the left, one line each, with a mark for where they stand. Type a new one at the
    bottom and press Enter. A click on a question shows it in full on the right, where it can be changed or removed.
    They are kept with the workspace.
-   - **Sample Excel** gives a sheet in the form the app reads: column A, the heading "Question", one question per
-     row. Fill it in and bring it back with **Import from Excel…**. CSV with the same column works too.
+   - **Import from Excel…** first shows the form the app reads: column A, the heading "Question", one question per
+     row. From there, **Choose the file…**, or **Get the sample Excel** to fill in. CSV with the same column works too.
    - A file without questions can copy those of another file, or take those of the open draft.
    - **Export…** gives each question with where it stands, how it is answered and what is missing, and under it one
      row per part, as Excel or CSV: as a download or into a folder you name. With several files open, Excel has
@@ -567,7 +601,12 @@ file. Every file has its own questions and its own result. It needs the assistan
    says **answered**, with the relations and attributes that answer it as small boxes
    (`Defect has cause → Cause`), or **missing**, with what is lacking ("no class for supplier"). A question counts
    as answered when all its parts are.
-4. After changing the ontology or the questions, press **Check again**. A check that no longer fits is marked as out
+4. **Close gaps.** A part that is missing has **Suggest what to add…**: the model proposes the classes, relations
+   or attributes that would answer it. **Close N gaps…** at the top does this for all open parts at once. You see
+   the proposals, untick what you do not want and may change names; **Add to the ontology** writes the rest into the
+   file, each with a note saying which question it was proposed for, and the questions are checked again. A question
+   that asks for a judgement, or for what is absent, gets no proposal.
+5. After changing the ontology or the questions, press **Check again**. A check that no longer fits is marked as out
    of date.
 
 The check reads the classes, relations and attributes of the file. It does not run the questions against data.

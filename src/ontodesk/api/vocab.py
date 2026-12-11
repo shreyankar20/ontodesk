@@ -47,6 +47,44 @@ def vocab_list() -> dict:
     return vocab.listing()
 
 
+class FileNameBody(BaseModel):
+    name: str
+
+
+@router.get("/api/vocab/files")
+def vocab_files() -> dict:
+    """The vocabulary files of the workspace and the one being worked on."""
+    name, have = vocab.current(), vocab.files()
+    return {"file": name, "files": sorted({*have, name}, key=str.lower), "none": not have}       # none: no vocabulary file has been named yet
+
+
+@router.post("/api/vocab/file")
+def vocab_use(body: FileNameBody) -> dict:
+    """Work on another vocabulary file of the workspace."""
+    return vocab.use(body.name)
+
+
+@router.put("/api/vocab/file")
+def vocab_rename_file(body: FileNameBody, request: Request) -> dict:
+    """Give the vocabulary file being worked on another name."""
+    write_guard(request)
+    return vocab.rename_file(body.name)
+
+
+@router.delete("/api/vocab/file")
+def vocab_delete_file(request: Request) -> dict:
+    """Move the vocabulary file being worked on to the trash of the workspace."""
+    write_guard(request)
+    return vocab.delete_file()
+
+
+@router.post("/api/vocab/files", status_code=201)
+def vocab_new_file(body: FileNameBody, request: Request) -> dict:
+    """A new, empty vocabulary file under the name given; it becomes the one being worked on."""
+    write_guard(request)
+    return vocab.create(body.name)
+
+
 @router.post("/api/vocab/terms", status_code=201)
 def vocab_add(body: TermBody, request: Request) -> dict:
     write_guard(request)

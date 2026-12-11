@@ -125,10 +125,34 @@ function startDraft() {
     const about = h('textarea', { rows: '3', spellcheck: 'true', placeholder: 'For example: Faults of bookbinding in a library: the faults, what causes them, the materials and machines used, and the checks.' });
     about.value = field;
     about.addEventListener('input', () => { field = about.value; remember(); });
-    const wanted = h('textarea', { rows: '6', spellcheck: 'true', placeholder: 'One question per line, for example:\nWhich cause leads to a spine break?\nWhich check measures the strength of a binding?' });
-    wanted.value = asked;
-    wanted.addEventListener('input', () => { asked = wanted.value; remember(); });
     const questions = () => asked.split('\n').map(x => x.trim()).filter(x => x.length >= 8);
+    // the questions as cells: one question per cell, a last cell to type the next one into
+    const qcells = () => {
+      const rowsQ = asked.split('\n').map(x => x.trim()).filter(Boolean);
+      const box = h('div', { class: 'dr-qcells' });
+      const sync = () => { asked = rowsQ.join('\n'); remember(); };
+      const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+      const flat = v => v.replace(/\s*\n\s*/g, ' ');
+      const draw = focusNew => {
+        const fresh = h('textarea', { rows: '1', spellcheck: 'true', placeholder: 'Type a question and press Enter', 'aria-label': 'A new question' });
+        const add = quiet => { const v = flat(fresh.value).trim(); if (v.length < 8) { if (v && !quiet) toast('A question needs a few more words.', true); return false; } rowsQ.push(v); sync(); if (!quiet) draw(true); return true; };
+        fresh.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); add(); } });
+        fresh.addEventListener('input', () => grow(fresh));
+        box.commit = () => add(true);                 // what stands in the last cell counts too when the card is closed
+        put(box, rowsQ.map((q, i) => {
+          const t = h('textarea', { rows: '1', spellcheck: 'true', 'aria-label': `Question ${i + 1}` }); t.value = q;
+          t.addEventListener('input', () => { rowsQ[i] = flat(t.value); sync(); grow(t); });
+          t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fresh.focus(); } });
+          setTimeout(() => grow(t), 0);
+          return h('div', { class: 'dr-qcell' }, h('span', { class: 'cq-no' }, String(i + 1)), t,
+            h('button', { class: 'dr-qx', type: 'button', title: 'Remove this question', 'aria-label': `Remove question ${i + 1}`, onclick: () => { rowsQ.splice(i, 1); sync(); draw(); } }, '×'));
+        }), h('div', { class: 'dr-qcell dr-qnew' }, h('span', { class: 'cq-no' }, '+'), fresh, h('button', { class: 'btn', type: 'button', onclick: () => add() }, 'Add')));
+        if (focusNew) fresh.focus();
+      };
+      draw();
+      return box;
+    };
+    const cellsEl = openAsked ? qcells() : null;
     const sheet = h('input', { type: 'file', hidden: '', accept: '.xlsx,.xlsm,.csv,.tsv,.txt,.md' });
     sheet.addEventListener('change', async () => {
       if (!sheet.files.length) return;
@@ -143,7 +167,6 @@ function startDraft() {
     });
     const link = (text, run) => h('button', { class: 'btn link', type: 'button', onclick: run }, text);
     const opt = () => h('span', { class: 'dr-opt' }, 'optional');
-    const sample = () => link('Sample Excel', () => R.questionsFile && R.questionsFile('sample'));
     const aboutCard = h('div', { class: 'dr-card' + (field.trim() ? ' filled' : '') },
       h('div', { class: 'dr-chead' }, h('strong', {}, 'What it is about'), opt()),
       openAbout ? [about, h('div', { class: 'dr-cfoot' }, h('small', {}, 'One or two sentences.'), link('Done', () => { openAbout = false; begin(); }))]
@@ -152,13 +175,12 @@ function startDraft() {
     const qs = questions();
     const askedCard = h('div', { class: 'dr-card' + (qs.length ? ' filled' : '') },
       h('div', { class: 'dr-chead' }, h('strong', {}, 'Questions it should answer'), opt()),
-      openAsked ? [wanted, h('div', { class: 'dr-cfoot' }, h('small', {}, 'One per line.'), link('Take them from an Excel or CSV file…', () => sheet.click()), sample(), link('Done', () => { openAsked = false; begin(); }))]
+      openAsked ? [cellsEl, h('div', { class: 'dr-cfoot' }, h('small', {}, 'One question per cell.'), link('Take them from an Excel or CSV file…', () => (R.questionsImport ? R.questionsImport(() => sheet.click()) : sheet.click())), link('Done', () => { cellsEl.commit(); openAsked = false; begin(); }))]
         : qs.length ? [showAsked ? [h('p', { class: 'dr-preview' }, h('b', {}, count(qs.length, 'question'))), h('ol', { class: 'dr-qlist' }, qs.map(q => h('li', {}, q)))]
           : h('p', { class: 'dr-preview' }, h('b', {}, count(qs.length, 'question') + ': '), qs.slice(0, 2).join(' · ') + (qs.length > 2 ? ' …' : '')),
-          h('div', { class: 'dr-cfoot' }, link(showAsked ? 'Hide' : 'Show all', () => { showAsked = !showAsked; begin(); }), link('Edit', () => { openAsked = true; begin(); }), link('Take them from another file…', () => sheet.click()), link('Remove', () => { asked = ''; begin(); }))]
+          h('div', { class: 'dr-cfoot' }, link(showAsked ? 'Hide' : 'Show all', () => { showAsked = !showAsked; begin(); }), link('Edit', () => { openAsked = true; begin(); }), link('Take them from another file…', () => (R.questionsImport ? R.questionsImport(() => sheet.click()) : sheet.click())), link('Remove', () => { asked = ''; begin(); }))]
           : [h('p', { class: 'dr-hint' }, 'The draft is then built so that they can be answered, and you see which are covered.'),
-            h('div', { class: 'dr-cfoot' }, link('Add questions', () => { openAsked = true; begin(); }), link('Take them from an Excel or CSV file…', () => sheet.click()), sample()),
-            h('p', { class: 'dr-hint' }, 'Excel: one question per row in column A, under the heading "Question".')]);
+            h('div', { class: 'dr-cfoot' }, link('Add questions', () => { openAsked = true; begin(); }), link('Take them from an Excel or CSV file…', () => (R.questionsImport ? R.questionsImport(() => sheet.click()) : sheet.click())))]);
 
     const err = h('div', { class: 'err', role: 'alert' }, error || '');
     const go = h('button', { class: 'btn primary dr-gobtn', type: 'button' }, 'Draft the ontology');
@@ -188,6 +210,7 @@ function startDraft() {
         !field.trim() && !questions().length ? h('p', { class: 'dr-tip' }, h('b', {}, 'Tip: '), 'give at least one of the two. The ontology gets better when the model knows what it is for.') : null,
         h('div', { class: 'dr-cards' }, aboutCard, askedCard)),
       h('section', { class: 'dr-go' },
+        h('p', { class: 'dr-need', role: 'note' }, h('b', {}, 'Needs a strong model. '), 'A small or weak model drafts a poor ontology. Use the best model you have.'),
         on ? h('p', { class: 'dr-model' }, 'Model ', h('code', {}, model), A.state() && A.state().settings.external ? ' · the text of the documents is sent to that service ' : ' ',
           h('button', { class: 'btn link', type: 'button', onclick: () => A.open() }, 'Change'))
           : h('p', { class: 'as-out' }, h('b', {}, 'This needs the assistant. '), 'Telling a concept from mere wording is a judgement about meaning, which rules cannot make. ',
@@ -195,7 +218,7 @@ function startDraft() {
         go),
       err,
       h('p', { class: 'dr-what' }, 'The model proposes the kinds of thing, the concepts with their meaning, and how they hang together. You see the sentence behind every item. Nothing is written before you confirm it.')));
-    if (openAbout) about.focus(); else if (openAsked) wanted.focus();
+    if (openAbout) about.focus(); else if (openAsked) { const n = page.querySelector('.dr-qnew textarea'); if (n) n.focus(); }
   }
 
   // ---------- 2. while it works ----------
@@ -216,7 +239,7 @@ function startDraft() {
         s.running ? h('ol', { class: 'dr-steps' }, STEPS.map(([, label], i) => h('li', { class: s.step === 'done' || at > i ? 'done' : at === i ? 'now' : '' }, label))) : null,
         h('p', { class: 'dt-muted' }, `${read} of ${count((s.files || []).length, 'file')} read` + (s.questions ? ` · ${s.questionsDone || 0} of ${count(s.questions, 'request')} answered by the model` : '')
           + (s.waitingSince ? ` · waiting ${time} for the next answer` : '') + '.'),
-        slow && s.running ? h('p', { class: 'rd-slow df-slow' }, (s.trouble ? s.trouble + ' ' : `The model has not answered for ${time}. It may be slow or overloaded. `) + 'You can go on waiting, or stop.') : null,
+        slow && s.running ? h('p', { class: 'rd-slow df-slow' }, (s.trouble ? s.trouble + ' ' : `The model has not answered for ${time}. It may be slow or overloaded. After 10 minutes a request is asked again in smaller pieces; the draft goes on. `) + 'You can go on waiting, or stop.') : null,
         failed.length ? h('p', { class: 'dt-muted' }, `Not read: ${failed.map(f => f.name).join(', ')}.`) : null,
         (s.leftOutFiles || []).length ? h('p', { class: 'dt-muted' }, `${count(s.leftOutFiles.length, 'file')} of the zip left out as not readable.`) : null,
         h('div', { class: 'dr-racts' },
@@ -413,8 +436,20 @@ function startDraft() {
     const ns = h('input', { type: 'text', value: w.namespace, spellcheck: 'false', placeholder: 'https://example.org/ontology#', 'aria-label': 'Address of the ontology' });
     ns.addEventListener('change', () => { w.namespace = ns.value.trim(); });
     const voc = h('input', { type: 'checkbox' }); voc.checked = w.vocabulary; voc.addEventListener('change', () => { w.vocabulary = voc.checked; });
+    // which vocabulary file the terms go to: one that is there, or a new one under a name the person types
+    const VF = R.vocabFiles ? R.vocabFiles() : { file: 'vocabulary.ttl', files: ['vocabulary.ttl'] };
+    const NEWF = '\u0000new';
+    if (VF.none && w.vocabNew == null) w.vocabNew = '';      // no vocabulary file has a name yet: the person gives one here
+    if (w.vocabFile == null) w.vocabFile = VF.file;
+    const vsel = h('select', { 'aria-label': 'Vocabulary file' }, VF.none ? null : VF.files.map(n => h('option', { value: n }, n)), h('option', { value: NEWF }, '+ New vocabulary file…'));
+    vsel.value = w.vocabNew != null ? NEWF : (VF.files.includes(w.vocabFile) ? w.vocabFile : VF.file);
+    const vnew = h('input', { type: 'text', value: w.vocabNew || '', spellcheck: 'false', placeholder: 'Name of the new file', 'aria-label': 'Name of the new vocabulary file', hidden: w.vocabNew != null ? null : '' });
+    vsel.addEventListener('change', () => { if (vsel.value === NEWF) { w.vocabNew = w.vocabNew || ''; vnew.hidden = false; vnew.focus(); } else { w.vocabNew = null; w.vocabFile = vsel.value; vnew.hidden = true; } });
+    vnew.addEventListener('input', () => { w.vocabNew = vnew.value; });
+    const vwhere = h('label', { class: 'dr-vfile', hidden: w.vocabulary ? null : '' }, h('span', {}, 'Vocabulary file'), h('span', { class: 'dr-vrow' }, vsel, vnew));
+    voc.addEventListener('change', () => { vwhere.hidden = !voc.checked; });
     const drafted = kept.filter(x => x.origin !== 'document' && x.origin !== 'person').length;
-    const payload = () => ({ file: w.file || 'base-ontology.ttl', namespace: w.namespace, field: w.field, vocabulary: w.vocabulary,
+    const payload = () => ({ file: w.file || 'base-ontology.ttl', namespace: w.namespace, field: w.field, vocabulary: w.vocabulary, vocabularyFile: w.vocabNew != null ? w.vocabNew.trim() : w.vocabFile,
       kinds: liveKinds.map(k => ({ name: k.name, about: k.about })),
       concepts: kept.map(x => ({ id: x.id, name: x.name, kind: nameOf(x.kind), definition: x.definition, origin: x.origin === 'person' ? 'document' : x.origin, also: x.also, files: x.files, individual: !!x.individual,
         parent: x.parent && byId.get(x.parent) && byId.get(x.parent).on && kindNow(byId.get(x.parent)) ? x.parent : null })),
@@ -438,6 +473,7 @@ function startDraft() {
     write.disabled = !kept.length;
     write.addEventListener('click', async () => {
       if (!allowed()) return;
+      if (w.vocabulary && w.vocabNew != null && !w.vocabNew.trim()) { toast('Give the new vocabulary file a name.', true); vnew.focus(); return; }
       write.disabled = true; write.textContent = 'Writing…';
       try {
         const out = await send('/api/draft/write', 'POST', payload());
@@ -459,13 +495,17 @@ function startDraft() {
         h('button', { class: 'btn', type: 'button', onclick: openClearAll }, 'Clear all…'), h('button', { class: 'btn', type: 'button', onclick: () => begin() }, 'Other documents…')),
       w.partial ? h('p', { class: 'as-partly' }, h('b', {}, 'The model is still working. '), 'This is what is there so far; the tree and the relations follow.') : null,
       w.fieldGuessed && w.field ? h('p', { class: 'dr-took' }, h('b', {}, 'The model took the documents to be about: '), w.field) : null,
+      // a draft that is poorer than it should be because of the model: said plainly, with what the model left unanswered
+      st && st.weak && st.weak.length && !w.partial ? h('p', { class: 'dr-need', role: 'alert' }, h('b', {}, 'This draft is weak because of the model. '),
+        `With ${st.model || 'this model'}, ${st.weak.join('; ')}. `, 'Draft again with a stronger model. ',
+        R.assistant ? h('button', { class: 'btn link', type: 'button', onclick: () => R.assistant.open() }, 'Change the model') : null) : null,
       st && st.trouble && !w.partial ? h('p', { class: 'as-partly' }, st.trouble) : null,
       covCard,
       h('div', { class: 'dr-split' }, h('div', { class: 'dr-tree' }, groups, relRows, attrRows), h('aside', { class: 'dr-side' }, detail)),
       error ? h('p', { class: 'err' }, error) : null,
       h('div', { class: 'dr-bar' },
         h('label', {}, h('span', {}, 'File'), file), h('label', { class: 'dr-ns' }, h('span', {}, 'Address of the ontology (optional)'), ns),
-        h('label', { class: 'dr-voc' }, voc, h('span', {}, 'Also add to the vocabulary')),
+        h('label', { class: 'dr-voc' }, voc, h('span', {}, 'Also add to the vocabulary')), vwhere,
         h('span', { class: 'dr-sp' }), h('span', { class: 'dr-note' }, 'Untick what is wrong.'), peek, write)));
   }
 

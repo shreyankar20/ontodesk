@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -62,7 +63,8 @@ def _save(st: dict) -> None:
 
 def _files() -> dict:
     """The ontology files of the workspace by name; the vocabulary is no ontology."""
-    return {i.name: i for i in store.WORKSPACE.files(max_age=0).values() if i.name != vocab.FILE}
+    mine = set(vocab.files())
+    return {i.name: i for i in store.WORKSPACE.files(max_age=0).values() if i.name not in mine}
 
 
 def _entry(e: dict) -> dict:
@@ -210,6 +212,192 @@ def check(file) -> dict:
                        "classes": onto["classes"], "relations": onto["relations"], "attributes": onto["attributes"]}})
         _save(now)
     return state()
+
+
+# ---------------------------------------------------------------- closing gaps: what to add so that an open part can be answered
+
+MOST_GAPS = 30                 # open parts put to the model in one go
+_TYPE_WORDS = {"text": "string", "number": "decimal", "whole number": "integer", "date": "date", "date and time": "dateTime", "yes/no": "boolean"}
+
+
+def _open_parts(entry: dict) -> list[dict]:
+    """The parts of the questions the last check found no answer for, each with what was said to be missing."""
+    out = []
+    for c in ((entry.get("result") or {}).get("coverage") or []):
+        for p in (c.get("parts") or [{"text": c["question"], "covered": c.get("covered"), "missing": c.get("missing")}]):
+            if p.get("covered") is False and str(p.get("text") or "").strip():
+                out.append({"text": str(p["text"]).strip(), "missing": str(p.get("missing") or "")})
+    return out
+
+
+def _classes(file: str) -> tuple[Graph, dict]:
+    """The file as a graph, and its classes by name (label, and the name in the address), for looking one up."""
+    there = _files()
+    g = Graph()
+    try:
+        g.parse(data=Path(there[file].path).read_text(encoding="utf-8-sig"), format="turtle")
+    except Exception as err:                          # noqa: BLE001
+        raise ApiError(422, "bad_file", f"{file} could not be read as Turtle: {str(err).splitlines()[0][:160]}") from err
+    by: dict = {}
+    for t in (OWL.Class, RDFS.Class):
+        for c in g.subjects(RDF.type, t):
+            if isinstance(c, URIRef):
+                local = str(c).rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+                for name in (_name(g, c), local):
+                    by.setdefault(draft._key(name), c)
+    return g, by
+
+
+def _gaps_question(text: str, parts: list[dict]) -> str:
+    return ("An ontology has this:\n\n" + text + "\n\n"
+            "It cannot answer these questions yet:\n" + "\n".join(f"G{i + 1}. {p['text']}" + (f"  (said to be missing: {p['missing']})" if p["missing"] else "") for i, p in enumerate(parts)) + "\n\n"
+            "Propose the least that has to be added so that each can be answered: a class for a kind of thing that has none, a relation between two classes, "
+            "or an attribute (a value a thing of a class has: a date, a number, a text). Use the classes that are there wherever one fits; name a new class only when none does. "
+            "\"from\", \"to\", \"of\" and \"under\" must each be a class named above or one you propose here; \"under\" is the class a new class is a sort of, or empty. "
+            "Short names in the language and style of the ontology. \"type\" is one of: text, number, whole number, date, date and time, yes/no. "
+            "\"gap\" is the number of the question it is for. Propose nothing for a question that asks for a judgement or for what is absent.\n"
+            'Answer as {"classes": [{"name": "Supplier", "about": "A company that delivers material.", "under": "", "gap": 1}], '
+            '"relations": [{"name": "delivered by", "from": "Material", "to": "Supplier", "meaning": "Who delivered a material.", "gap": 1}], '
+            '"attributes": [{"name": "delivery date", "of": "Material", "type": "date", "meaning": "When a material was delivered.", "gap": 2}]}')
+
+
+def gaps(file, parts: list[str] | None = None) -> dict:
+    """What the model proposes to add to the file so that open parts of its questions can be answered: classes,
+    relations and attributes, each for one part. `parts`: only these parts; none: all that are open. Nothing is
+    written; `add` does that for what the person keeps."""
+    s_ = assistant.settings()
+    if s_["mode"] == "off" or not s_.get("model"):
+        raise ApiError(409, "llm_off", "This needs the assistant. Switch it on under Assistant and choose a model.")
+    file = _known(file)
+    waiting = _open_parts(_load()["byFile"].get(file) or {})
+    if parts:
+        waiting = [p for p in waiting if p["text"] in set(parts)]
+    waiting = waiting[:MOST_GAPS]
+    if not waiting:
+        raise ApiError(422, "bad_request", "No part of a question is open. Check the questions first.")
+    onto = outline([file])
+    _, by = _classes(file)
+    got = _ask(_gaps_question(onto["text"], waiting), 160 * len(waiting) + 600) or {}
+    word = lambda v, n=80: " ".join(str(v or "").split())[:n]      # noqa: E731
+    part_of = lambda r: waiting[r["gap"] - 1]["text"] if isinstance(r.get("gap"), int) and 1 <= r["gap"] <= len(waiting) else ""      # noqa: E731
+    classes, seen = [], set()
+    for r in got.get("classes") or []:
+        if not isinstance(r, dict):
+            continue
+        name = word(r.get("name"))
+        if name and draft._key(name) not in by and draft._key(name) not in seen:      # a class that is there needs no proposing
+            seen.add(draft._key(name))
+            classes.append({"name": name, "about": word(r.get("about"), 300), "under": word(r.get("under")), "for": part_of(r)})
+    ok = lambda n: bool(n) and (draft._key(n) in by or draft._key(n) in seen)      # noqa: E731  (a class of the file, or one proposed here)
+    relations, attributes, taken = [], [], set()
+    for r in got.get("relations") or []:
+        if isinstance(r, dict) and word(r.get("name")) and ok(word(r.get("from"))) and ok(word(r.get("to"))) and draft._key(word(r.get("name"))) not in taken:
+            taken.add(draft._key(word(r.get("name"))))
+            relations.append({"name": word(r.get("name")), "from": word(r.get("from")), "to": word(r.get("to")), "meaning": word(r.get("meaning"), 300), "for": part_of(r)})
+    for r in got.get("attributes") or []:
+        if isinstance(r, dict) and word(r.get("name")) and ok(word(r.get("of"))) and draft._key(word(r.get("name"))) not in taken:
+            taken.add(draft._key(word(r.get("name"))))
+            kind = word(r.get("type")).lower()
+            attributes.append({"name": word(r.get("name")), "of": word(r.get("of")), "type": kind if kind in _TYPE_WORDS else "text", "meaning": word(r.get("meaning"), 300), "for": part_of(r)})
+    for c in classes:
+        if not ok(c["under"]) or draft._key(c["under"]) == draft._key(c["name"]):
+            c["under"] = ""
+    return {"file": file, "parts": [p["text"] for p in waiting], "classes": classes, "relations": relations, "attributes": attributes}
+
+
+def add(file, classes: list[dict] | None, relations: list[dict] | None, attributes: list[dict] | None) -> dict:
+    """Write the proposals the person kept into the ontology file: classes, relations as object properties,
+    attributes as datatype properties, each with a note saying which question it was proposed for. The file is added
+    to at its end; what is there stays as it is."""
+    from rdflib import Literal
+
+    from ontodesk.core import promote
+    file = _known(file)
+    info = next((f for f in promote._ontology_files() if f["name"] == file), None)
+    if info is None:
+        raise ApiError(404, "not_found", "That ontology file is not in this workspace.")
+    path, text, ns, _ = promote._target({"file": info["id"]})          # says so when the file is read-only or has unsaved changes
+    g, by = _classes(file)
+    have = {str(x) for x in g.subjects() if isinstance(x, URIRef)}
+    lit = lambda t: Literal(t, lang="en").n3()                         # noqa: E731
+    name_of = lambda iri: ":" + iri[len(ns):] if iri.startswith(ns) and re.fullmatch(r"[A-Za-z_][\w\-]*", iri[len(ns):]) else f"<{iri}>"      # noqa: E731
+    word = lambda v, n=80: " ".join(str(v or "").split())[:n]          # noqa: E731
+    blocks, added, skipped = [], [], []
+    new_class: dict = {}
+
+    def address(label: str, kind: str) -> str | None:
+        iri = ns + promote._local(label, kind)
+        if iri in have:
+            return None
+        have.add(iri)
+        return iri
+
+    def note(row: dict) -> list[str]:
+        return [f"skos:editorialNote {lit('Proposed to answer: ' + word(row.get('for'), 300))}"] if word(row.get("for")) else []
+
+    rows = [r for r in classes or [] if isinstance(r, dict) and word(r.get("name"))]
+    for r in rows:                                    # the addresses first: a new class may stand under another new one
+        if draft._key(word(r["name"])) in by:
+            skipped.append(word(r["name"]))
+            continue
+        iri = address(word(r["name"]), "class")
+        if iri is None:
+            skipped.append(word(r["name"]))
+            continue
+        new_class[draft._key(word(r["name"]))] = iri
+    cls = lambda n: str(by[draft._key(n)]) if draft._key(n) in by else new_class.get(draft._key(n))      # noqa: E731
+    for r in rows:
+        iri = new_class.get(draft._key(word(r["name"])))
+        if not iri:
+            continue
+        lines = [f"{name_of(iri)} a owl:Class", f"rdfs:label {lit(word(r['name']))}"]
+        if word(r.get("about"), 300):
+            lines.append(f"skos:definition {lit(word(r['about'], 300))}")
+        up = cls(word(r.get("under"))) if word(r.get("under")) else None
+        if up and up != iri:
+            lines.append(f"rdfs:subClassOf {name_of(up)}")
+        blocks.append(" ;\n    ".join(lines + note(r)) + " .")
+        added.append({"name": word(r["name"]), "kind": "class"})
+    for r in relations or []:
+        if not isinstance(r, dict) or not word(r.get("name")):
+            continue
+        a, b = cls(word(r.get("from"))), cls(word(r.get("to")))
+        iri = address(word(r["name"]), "object") if a and b else None
+        if iri is None:
+            skipped.append(word(r["name"]))
+            continue
+        lines = [f"{name_of(iri)} a owl:ObjectProperty", f"rdfs:label {lit(word(r['name']))}", f"rdfs:domain {name_of(a)}", f"rdfs:range {name_of(b)}"]
+        if word(r.get("meaning"), 300):
+            lines.append(f"skos:definition {lit(word(r['meaning'], 300))}")
+        blocks.append(" ;\n    ".join(lines + note(r)) + " .")
+        added.append({"name": word(r["name"]), "kind": "relation"})
+    for r in attributes or []:
+        if not isinstance(r, dict) or not word(r.get("name")):
+            continue
+        a = cls(word(r.get("of")))
+        iri = address(word(r["name"]), "data") if a else None
+        if iri is None:
+            skipped.append(word(r["name"]))
+            continue
+        lines = [f"{name_of(iri)} a owl:DatatypeProperty", f"rdfs:label {lit(word(r['name']))}", f"rdfs:domain {name_of(a)}",
+                 f"rdfs:range xsd:{_TYPE_WORDS.get(word(r.get('type')).lower(), 'string')}"]
+        if word(r.get("meaning"), 300):
+            lines.append(f"skos:definition {lit(word(r['meaning'], 300))}")
+        blocks.append(" ;\n    ".join(lines + note(r)) + " .")
+        added.append({"name": word(r["name"]), "kind": "attribute"})
+    if not blocks:
+        return {"file": file, "added": [], "skipped": skipped}
+    missing = [f"@prefix {p}: <{b}> ." for p, b in promote._PREFIXES.items() if p in ("owl", "rdfs", "skos", "xsd") and not re.search(rf"@prefix\s+{p}:\s|PREFIX\s+{p}:\s", text)]
+    if not re.search(r"@prefix\s+:\s|PREFIX\s+:\s", text) and any(b.startswith(":") or " :" in b for b in blocks):
+        missing.insert(0, f"@prefix : <{ns}> .")
+    out = text.rstrip("\n") + f"\n\n# Proposed for competency questions and added on {now_iso()[:10]}\n" + ("\n".join(missing) + "\n\n" if missing else "\n") + "\n\n".join(blocks) + "\n"
+    try:
+        Graph().parse(data=out, format="turtle")      # what is written must read back; otherwise nothing is written
+    except Exception as err:                          # noqa: BLE001
+        raise ApiError(500, "write_failed", f"The result would not be valid Turtle, so nothing was written: {str(err).splitlines()[0][:200]}") from err
+    wsmod.atomic_write(path, out.encode("utf-8"))
+    store.WORKSPACE.files(max_age=0)
+    return {"file": file, "added": added, "skipped": skipped}
 
 
 # ---------------------------------------------------------------- files: a sample to fill in, and the questions with their result
